@@ -18,7 +18,10 @@ class Settings:
     max_runtime: float = 60.0
     max_findings_data_size: int = 10240
     log_level: str = "INFO"
-    user_agent: str = "OpenTrace/0.1 (OSINT research tool)"
+    user_agent: str = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
+        " Chrome/128.0.0.0 Safari/537.36 (compatible; OpenTraceOSINT/1.0)"
+    )
     api_key: str | None = None
     cors_origins: list[str] = field(
         default_factory=lambda: [
@@ -77,7 +80,11 @@ def load_settings() -> Settings:
 
     max_findings_data_size = int(os.getenv("OPENTRACE_MAX_FINDINGS_DATA_SIZE", "10240"))
     log_level = os.getenv("OPENTRACE_LOG_LEVEL", "INFO")
-    user_agent = os.getenv("OPENTRACE_USER_AGENT", "OpenTrace/0.1 (OSINT research tool)")
+    user_agent = os.getenv(
+        "OPENTRACE_USER_AGENT",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
+        " Chrome/128.0.0.0 Safari/537.36 (compatible; OpenTraceOSINT/1.0)",
+    )
 
     # API Security Key
     api_key = os.getenv("OPENTRACE_API_KEY")

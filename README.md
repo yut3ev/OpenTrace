@@ -1,12 +1,10 @@
-# OpenTrace OSINT
-
 <p align="center">
-  <img src="docs/assets/opentrace-banner.png" alt="OpenTrace OSINT Banner" width="100%" />
+  <img src="docs/assets/opentrace-banner.png" alt="OpenTrace OSINT - Evidence-First Intelligence Engine" width="100%" />
 </p>
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/tests-136%20passed-brightgreen.svg" alt="136 Tests Passed" />
+  <img src="https://img.shields.io/badge/tests-143%20passed-brightgreen.svg" alt="143 Tests Passed" />
   <img src="https://img.shields.io/badge/sources-149%20active-blue.svg" alt="149 Active Sources" />
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi" alt="FastAPI" />

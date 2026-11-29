@@ -202,7 +202,8 @@ class BaseUsernameAdapter(OSINTModule):
             "User-Agent": settings.user_agent,
             "Accept": "application/json"
             if self.is_json_api
-            else "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            else "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
             **self.custom_headers,
         }
 
@@ -302,8 +303,9 @@ class BaseUsernameAdapter(OSINTModule):
                     }
                 ]
 
-            # 2. Definite 404 Not Found
-            elif status_code == 404:
+            # 2. Definite 404 Not Found or 410 Gone (Permanently removed)
+            elif status_code in (404, 410):
+                status_desc = "HTTP 404 Not Found" if status_code == 404 else "HTTP 410 Gone"
                 return [
                     {
                         **base,
@@ -311,11 +313,13 @@ class BaseUsernameAdapter(OSINTModule):
                         "source_status": SourceStatus.no_match.value,
                         "verification_status": VerificationStatus.unverified.value,
                         "title": f"No profile found for '{target}' on {self.metadata.source_name}",
-                        "evidence": f"{self.metadata.source_name} returned HTTP 404 Not Found.",
+                        "evidence": f"{self.metadata.source_name} returned {status_desc}.",
                         "confidence": Confidence.high.value,
-                        "confidence_reasons": ["HTTP 404 verified non-existence of public profile"],
-                        "data": {"status_code": 404},
-                        "evidence_hash": compute_evidence_hash(url, 404, None),
+                        "confidence_reasons": [
+                            f"{status_desc} verified non-existence of public profile"
+                        ],
+                        "data": {"status_code": status_code},
+                        "evidence_hash": compute_evidence_hash(url, status_code, None),
                     }
                 ]
 
