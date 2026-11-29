@@ -6,7 +6,7 @@ import os
 import uuid
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -520,6 +520,13 @@ class HunterVerifierEmailModule(OSINTModule):
             ]
 
         url = f"https://api.hunter.io/v2/email-verifier?email={quote(target)}&api_key={api_key}"
+        split_url = urlsplit(url)
+        safe_query = urlencode(
+            [(k, v) for k, v in parse_qsl(split_url.query, keep_blank_values=True) if k != "api_key"]
+        )
+        safe_url_for_hash = urlunsplit(
+            (split_url.scheme, split_url.netloc, split_url.path, safe_query, split_url.fragment)
+        )
 
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
@@ -553,7 +560,9 @@ class HunterVerifierEmailModule(OSINTModule):
                             "webmail": webmail,
                             "configured": True,
                         },
-                        "evidence_hash": compute_evidence_hash(url, 200, f"{status}:{score}"),
+                        "evidence_hash": compute_evidence_hash(
+                            safe_url_for_hash, 200, f"{status}:{score}"
+                        ),
                     }
                 ]
             else:
