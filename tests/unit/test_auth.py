@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -10,7 +12,9 @@ from opentrace.api.dependencies import get_storage, reset_dependencies
 from opentrace.core.auth import (
     create_access_token,
     decode_access_token,
+    generate_reset_token,
     hash_password,
+    hash_token,
     verify_password,
 )
 from opentrace.storage.memory import MemoryStorage
@@ -116,18 +120,30 @@ async def test_auth_routes_end_to_end() -> None:
         assert res_new.status_code == 200
         new_token = res_new.json()["access_token"]
 
-        # 8. Password reset flow
+        # 8. Password reset flow (SEC-01: No token leakage in public API)
         res_forgot = await client.post(
             "/api/v1/auth/forgot-password",
             json={"email": "investigator@example.com"},
         )
         assert res_forgot.status_code == 200
-        reset_token = res_forgot.json().get("reset_token")
-        assert reset_token is not None
+        assert "reset_token" not in res_forgot.json()
+        assert "password reset instructions have been sent" in res_forgot.json()["message"]
+
+        # Backend safely stores hashed token; simulate reset using issued token
+        test_reset_token = generate_reset_token()
+        t_hash = hash_token(test_reset_token)
+        await storage.create_password_reset(
+            {
+                "token_hash": t_hash,
+                "user_id": user_id,
+                "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+                "used": False,
+            }
+        )
 
         res_reset = await client.post(
             "/api/v1/auth/reset-password",
-            json={"token": reset_token, "new_password": "FinalPassword789!"},
+            json={"token": test_reset_token, "new_password": "FinalPassword789!"},
         )
         assert res_reset.status_code == 200
 
@@ -140,3 +156,51 @@ async def test_auth_routes_end_to_end() -> None:
         # Profile access now fails
         res_gone = await client.get("/api/v1/auth/me", headers=del_headers)
         assert res_gone.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_sec_01_no_reset_token_leakage_and_no_enumeration() -> None:
+    """SEC-01 Regression: Ensure forgot-password never leaks tokens and returns identical responses."""
+    reset_dependencies()
+    test_storage = MemoryStorage()
+    app = create_app()
+    app.dependency_overrides[get_storage] = lambda: test_storage
+
+    # Create an existing user
+    await test_storage.create_user(
+        {
+            "id": "existing-user",
+            "email": "registered@example.com",
+            "hashed_password": hash_password("Secret123!"),
+            "name": "Registered User",
+            "role": "user",
+            "is_active": True,
+            "created_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # 1. Request for existing user
+        res_existing = await client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "registered@example.com"},
+        )
+        assert res_existing.status_code == 200
+        data_existing = res_existing.json()
+        assert "reset_token" not in data_existing
+        assert "token" not in data_existing
+        assert "password reset instructions have been sent" in data_existing["message"]
+
+        # 2. Request for non-existing user
+        res_non_existing = await client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "nonexistent_ghost@example.com"},
+        )
+        assert res_non_existing.status_code == 200
+        data_non_existing = res_non_existing.json()
+        assert "reset_token" not in data_non_existing
+        assert "token" not in data_non_existing
+
+        # Responses must be structurally identical (no enumeration oracle)
+        assert data_existing == data_non_existing

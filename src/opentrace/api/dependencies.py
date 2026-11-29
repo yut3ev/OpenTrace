@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from opentrace.config import Settings, get_settings
@@ -125,12 +125,21 @@ async def get_optional_user(
 
 
 async def get_investigation_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     storage: Annotated[StorageBackend, Depends(get_storage)],
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> dict[str, Any] | None:
     """Validate user credentials for investigation management, enforcing auth when OPENTRACE_REQUIRE_AUTH is set."""
     user = await get_optional_user(credentials, storage)
+    if user:
+        return user
+    if getattr(request.state, "api_key_authenticated", False):
+        return {
+            "id": "service-account",
+            "email": "api-key@opentrace.local",
+            "role": "admin",
+        }
     if settings.require_auth and not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -141,12 +150,21 @@ async def get_investigation_user(
 
 
 async def get_export_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     storage: Annotated[StorageBackend, Depends(get_storage)],
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> dict[str, Any] | None:
-    """Validate user credentials for file downloads strictly via Authorization header."""
+    """Validate user credentials for file downloads strictly via Authorization header or valid API key."""
     user = await get_optional_user(credentials, storage)
+    if user:
+        return user
+    if getattr(request.state, "api_key_authenticated", False):
+        return {
+            "id": "service-account",
+            "email": "api-key@opentrace.local",
+            "role": "admin",
+        }
     if settings.require_auth and not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

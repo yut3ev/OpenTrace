@@ -26,6 +26,10 @@ from opentrace.logging_config import setup_logging
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application startup and shutdown events."""
     settings = get_settings()
+    app.state.settings = settings
+    from opentrace.config import validate_security_configuration
+
+    validate_security_configuration(settings)
     setup_logging(settings.log_level)
     yield
 
@@ -40,6 +44,7 @@ def create_app() -> FastAPI:
     )
 
     settings = get_settings()
+    app.state.settings = settings
 
     # CORS configuration
     has_wildcard = "*" in settings.cors_origins
@@ -71,7 +76,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(CORSMiddleware, **cors_kwargs)
 
-    # API key authentication middleware
+    # API key and Bearer authentication middleware (SEC-03)
     @app.middleware("http")
     async def api_key_auth_middleware(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
         if request.method == "OPTIONS":
@@ -89,22 +94,58 @@ def create_app() -> FastAPI:
             res_pub: Response = await call_next(request)
             return res_pub
 
-        current_settings = get_settings()
+        current_settings = getattr(request.app.state, "settings", None) or get_settings()
         if current_settings.api_key:
             auth_header = request.headers.get("Authorization")
             api_key_header = request.headers.get("X-API-Key")
 
-            provided_key = api_key_header
-            if not provided_key and auth_header and auth_header.startswith("Bearer "):
-                provided_key = auth_header[7:].strip()
-
-            if not provided_key or provided_key != current_settings.api_key:
+            # 1. Dedicated X-API-Key header
+            if api_key_header:
+                if api_key_header == current_settings.api_key:
+                    request.state.api_key_authenticated = True
+                    res_api: Response = await call_next(request)
+                    return res_api
                 from fastapi.responses import JSONResponse
 
                 return JSONResponse(
                     status_code=401,
-                    content={"error": "Unauthorized: invalid or missing API key"},
+                    content={"error": "Unauthorized: invalid API key"},
                 )
+
+            # 2. Authorization header: Disambiguate Bearer <JWT> vs legacy Bearer <API_KEY>
+            if auth_header and auth_header.startswith("Bearer "):
+                token_val = auth_header[7:].strip()
+                # Check if it matches API key directly for legacy clients
+                if token_val == current_settings.api_key:
+                    request.state.api_key_authenticated = True
+                    res_legacy: Response = await call_next(request)
+                    return res_legacy
+
+                # Check if it is a valid JWT token for web dashboard users
+                from opentrace.core.auth import AuthenticationError, decode_access_token
+
+                try:
+                    payload = decode_access_token(token_val)
+                    request.state.jwt_authenticated = True
+                    request.state.jwt_payload = payload
+                    res_jwt: Response = await call_next(request)
+                    return res_jwt
+                except AuthenticationError:
+                    from fastapi.responses import JSONResponse
+
+                    return JSONResponse(
+                        status_code=401,
+                        content={"error": "Unauthorized: invalid API key or invalid/expired token"},
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                status_code=401,
+                content={"error": "Unauthorized: missing API key (X-API-Key) or Bearer token"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
         res_next: Response = await call_next(request)
         return res_next

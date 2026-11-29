@@ -11,6 +11,10 @@ class ValidationError(OpenTraceError):
     """Invalid input data."""
 
 
+class ConfigurationError(OpenTraceError):
+    """Invalid or insecure application configuration."""
+
+
 class ModuleError(OpenTraceError):
     """Error within an OSINT module."""
 

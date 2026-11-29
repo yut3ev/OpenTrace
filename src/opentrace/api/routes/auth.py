@@ -263,14 +263,22 @@ async def forgot_password(
                 "used": False,
             }
         )
+        # Log event safely without leaking the plain-text token
+        await storage.create_audit_event(
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": user["id"],
+                "action": "user.password_reset_requested",
+                "ip_address": None,
+                "created_at": datetime.now(UTC).isoformat(),
+                "details": {"email": email},
+            }
+        )
 
-    # Return standard response to prevent user enumeration, but include token for self-hosted/demo usage
-    resp: dict[str, Any] = {
-        "message": "If your email is registered, a password reset link/token has been generated."
+    # Constant generic response to completely prevent user enumeration and token exposure (SEC-01)
+    return {
+        "message": "If this email address is registered, password reset instructions have been sent."
     }
-    if token:
-        resp["reset_token"] = token
-    return resp
 
 
 @router.post("/reset-password")

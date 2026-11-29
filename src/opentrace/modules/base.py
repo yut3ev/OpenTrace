@@ -175,7 +175,9 @@ class BaseUsernameAdapter(OSINTModule):
             VerificationStatus,
         )
         from opentrace.config import get_settings
+        from opentrace.core.errors import ValidationError
         from opentrace.core.evidence import compute_evidence_hash
+        from opentrace.core.ssrf import create_safe_client, validate_safe_url
 
         settings = get_settings()
         inv_id = (context or {}).get("investigation_id", "")
@@ -210,7 +212,9 @@ class BaseUsernameAdapter(OSINTModule):
         timeout = httpx.Timeout(self.metadata.timeout, connect=4.0)
 
         try:
-            async with httpx.AsyncClient(
+            # Validate target URL upfront against SSRF
+            validate_safe_url(url)
+            async with create_safe_client(
                 timeout=timeout, follow_redirects=True, headers=headers
             ) as client:
                 res = await client.get(url)
@@ -391,6 +395,23 @@ class BaseUsernameAdapter(OSINTModule):
                     }
                 ]
 
+        except ValidationError as exc:
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.error.value,
+                    "source_status": SourceStatus.blocked.value,
+                    "verification_status": VerificationStatus.unverified.value,
+                    "title": f"SSRF Blocked for {self.metadata.source_name}",
+                    "evidence": f"Request blocked by SSRF egress guard: {exc}",
+                    "confidence": Confidence.none.value,
+                    "confidence_reasons": [
+                        "Target resolved to prohibited host, link-local, or private IP"
+                    ],
+                    "data": {"error": str(exc), "ssrf_blocked": True},
+                    "evidence_hash": compute_evidence_hash(url, None, "ssrf_blocked"),
+                }
+            ]
         except TimeoutError:
             return [
                 {

@@ -1,24 +1,44 @@
-"""Anti-SSRF (Server-Side Request Forgery) protection utilities."""
+"""Anti-SSRF (Server-Side Request Forgery) protection utilities and hardened client factory."""
 
 from __future__ import annotations
 
 import ipaddress
 import socket
 import urllib.parse
+from typing import Any
+
+import httpx
 
 from opentrace.core.errors import ValidationError
 
 BLOCKED_HOSTNAMES = {
     "localhost",
     "metadata.google.internal",
+    "metadata.google",
+    "metadata.aws",
     "instance-data",
+    "169.254.169.254",
+    "metadata",
+    "kubernetes.default",
+    "kubernetes",
 }
+
+BLOCKED_SUFFIXES = (
+    ".internal",
+    ".local",
+    ".lan",
+    ".home",
+    ".corp",
+    ".intranet",
+)
+
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # 5 MB maximum response size to prevent DoS
 
 
 def is_safe_target_host(hostname: str) -> bool:
     """Check if a hostname or IP address resolves to a safe, non-internal destination."""
     lower_host = hostname.strip().lower()
-    if lower_host in BLOCKED_HOSTNAMES or lower_host.endswith(".internal"):
+    if lower_host in BLOCKED_HOSTNAMES or any(lower_host.endswith(s) for s in BLOCKED_SUFFIXES):
         return False
 
     try:
@@ -73,3 +93,51 @@ def validate_safe_url(url: str) -> None:
         raise ValidationError(
             f"Destination host '{parsed.hostname}' is prohibited (SSRF protection)."
         )
+
+
+async def ssrf_request_hook(request: httpx.Request) -> None:
+    """Event hook executed by httpx before sending initial request and before every redirect hop."""
+    validate_safe_url(str(request.url))
+
+
+async def ssrf_response_hook(response: httpx.Response) -> None:
+    """Event hook enforcing response size limits to protect against memory exhaustion."""
+    content_length = response.headers.get("Content-Length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_RESPONSE_BYTES:
+                raise ValidationError(
+                    f"Remote response exceeded maximum permitted size limit ({MAX_RESPONSE_BYTES} bytes)."
+                )
+        except ValueError:
+            pass
+
+
+def create_safe_client(
+    timeout: float | httpx.Timeout | None = None,
+    follow_redirects: bool = True,
+    headers: dict[str, str] | None = None,
+    **kwargs: Any,
+) -> httpx.AsyncClient:
+    """Create an httpx.AsyncClient pre-configured with anti-SSRF redirect and size validation."""
+    if timeout is None:
+        timeout = httpx.Timeout(10.0, connect=4.0)
+
+    hooks = kwargs.pop("event_hooks", {})
+    req_hooks = list(hooks.get("request", []))
+    resp_hooks = list(hooks.get("response", []))
+
+    if ssrf_request_hook not in req_hooks:
+        req_hooks.append(ssrf_request_hook)
+    if ssrf_response_hook not in resp_hooks:
+        resp_hooks.append(ssrf_response_hook)
+
+    event_hooks = {"request": req_hooks, "response": resp_hooks}
+
+    return httpx.AsyncClient(
+        timeout=timeout,
+        follow_redirects=follow_redirects,
+        headers=headers,
+        event_hooks=event_hooks,
+        **kwargs,
+    )

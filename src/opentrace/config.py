@@ -5,11 +5,16 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from opentrace.core.errors import ConfigurationError
+
+INSECURE_DEV_JWT_SECRET = "opentrace-insecure-dev-secret-change-in-production"
+
 
 @dataclass(frozen=True)
 class Settings:
     """Immutable application settings loaded from environment with canonical and alias names."""
 
+    environment: str = "development"
     storage_mode: str = "sqlite"
     sqlite_path: str = "opentrace.db"
     max_concurrency: int = 5
@@ -124,10 +129,18 @@ def load_settings() -> Settings:
     admin_email = os.getenv("OPENTRACE_ADMIN_EMAIL")
     allow_reg_raw = os.getenv("OPENTRACE_ALLOW_REGISTRATION", "true").lower()
     allow_registration = allow_reg_raw in ("1", "true", "yes", "on")
+    environment = (
+        os.getenv("OPENTRACE_ENV")
+        or os.getenv("ENVIRONMENT")
+        or os.getenv("NODE_ENV")
+        or "development"
+    ).lower()
+
     rate_limit_per_minute = int(os.getenv("OPENTRACE_RATE_LIMIT_PER_MINUTE", "60"))
     auth_rate_limit_per_minute = int(os.getenv("OPENTRACE_AUTH_RATE_LIMIT_PER_MINUTE", "10"))
 
-    return Settings(
+    settings = Settings(
+        environment=environment,
         storage_mode=storage_mode,
         sqlite_path=sqlite_path,
         max_concurrency=max_concurrency,
@@ -154,6 +167,37 @@ def load_settings() -> Settings:
         rate_limit_per_minute=rate_limit_per_minute,
         auth_rate_limit_per_minute=auth_rate_limit_per_minute,
     )
+    validate_security_configuration(settings)
+    return settings
+
+
+def validate_security_configuration(settings: Settings) -> None:
+    """Validate critical security settings, failing closed in production or strict validation modes."""
+    is_production = settings.environment in ("production", "prod")
+    strict_validation = os.getenv("OPENTRACE_VALIDATE_SECRETS", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
+    if is_production or strict_validation:
+        # In production environments, insecure default JWT secrets are strictly prohibited
+        if settings.jwt_secret == INSECURE_DEV_JWT_SECRET:
+            raise ConfigurationError(
+                "Insecure default JWT secret detected in production environment. "
+                "Set OPENTRACE_JWT_SECRET to a strong, high-entropy secret (at least 32 characters)."
+            )
+        if len(settings.jwt_secret) < 32:
+            raise ConfigurationError(
+                "OPENTRACE_JWT_SECRET must be at least 32 characters long in production."
+            )
+    elif settings.require_auth and settings.jwt_secret == INSECURE_DEV_JWT_SECRET:
+        import logging
+
+        logging.getLogger("opentrace.config").warning(
+            "Using default insecure JWT secret with OPENTRACE_REQUIRE_AUTH enabled. "
+            "Configure a strong OPENTRACE_JWT_SECRET for production environments."
+        )
 
 
 _settings: Settings | None = None

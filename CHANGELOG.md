@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - Milestone 1: Critical Security Remediations
+
+### Security
+- **SEC-01 (Password Reset Protection):** Eliminated plaintext password reset token leakage in `/api/v1/auth/forgot-password` response. Enforced identical constant response messages to prevent account enumeration oracle.
+- **SEC-02 (JWT Secret Production Gate):** Added startup validation failing closed with `ConfigurationError` when running in production mode (`ENVIRONMENT=production`) with the default insecure JWT secret or secrets shorter than 32 characters.
+- **SEC-03 (Authentication Disambiguation):** Completely separated JWT Bearer token authentication from API key authentication. Added dedicated `X-API-Key` header support while preserving legacy `Bearer <API_KEY>` for automation scripts and allowing concurrent JWT-authenticated frontend users.
+- **SEC-04 (SSRF Egress Guard):** Integrated `create_safe_client` and `validate_safe_url` into all outbound HTTP adapter requests and redirect hops. Added active blocking of cloud metadata endpoints (`169.254.169.254`), private IP subnets, loopbacks, internal host suffixes, and 5MB response size limits.
+
+### Testing
+- Added 15 new security regression tests (`tests/unit/test_security_config.py`, `tests/unit/test_api_key_jwt_auth.py`, `tests/unit/test_ssrf_protection.py`, and updated `test_auth.py`). All 158 tests passing.
+
+---
+
 ## [0.1.0] - 2026-10-16
 
 ### Initial Release — Multi-Source OSINT Search Platform
