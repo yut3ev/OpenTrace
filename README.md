@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
   <img src="https://img.shields.io/badge/tests-143%20passed-brightgreen.svg" alt="143 Tests Passed" />
-  <img src="https://img.shields.io/badge/sources-149%20active-blue.svg" alt="149 Active Sources" />
+  <img src="https://img.shields.io/badge/sources-155%20active-blue.svg" alt="155 Active Sources" />
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React-18.3+-61DAFB.svg?logo=react" alt="React 18" />
@@ -25,7 +25,7 @@ The platform relies **strictly on lawful, public, and open sources** with zero p
 
 ## 2. Key Features
 
-- **Broad Multi-Source Coverage:** 149 fully registered and tested public source adapters spanning social networks, code repositories, gaming platforms, DNS records, public registries, and scholarly indexes.
+- **Broad Multi-Source Coverage:** 155 fully registered and tested public source adapters spanning social networks, code repositories, multilingual name intelligence, gaming platforms, DNS records, Certificate Transparency logs, public registries, and scholarly indexes.
 - **Evidence-First Provenance:** Every observation captures raw cryptographic hashes (`SHA-256`), canonical target references, HTTP status codes, retrieval timestamps, and transparent confidence ratings.
 - **Honest Status Taxonomy:** Distinguishes verified presence (`found`) from clean absence (`no_match`), while explicitly recording service rate-limiting (`rate_limited`), access blocks (`blocked`), network timeouts (`unavailable`), and unsupported inputs (`unsupported`).
 - **Strict Tenant & User Isolation:** Scoped database access ensures multi-user environments cannot access other investigators' results. Cross-tenant access triggers HTTP 404 anti-enumeration responses.

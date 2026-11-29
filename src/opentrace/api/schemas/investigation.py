@@ -45,6 +45,22 @@ class InvestigationRequest(BaseModel):
         le=20,
         description="Maximum number of discovered entities to pivot per layer",
     )
+    profile: str | None = Field(
+        default="standard",
+        description="Investigation profile: quick, standard, deep, selected, custom",
+    )
+    country: str | None = Field(
+        default=None, max_length=100, description="Optional geographical country context"
+    )
+    city: str | None = Field(
+        default=None, max_length=100, description="Optional geographical city context"
+    )
+    organization: str | None = Field(
+        default=None, max_length=150, description="Optional professional organization context"
+    )
+    profession: str | None = Field(
+        default=None, max_length=100, description="Optional profession or role context"
+    )
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:

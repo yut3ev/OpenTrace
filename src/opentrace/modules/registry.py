@@ -35,6 +35,7 @@ from opentrace.modules.people.free_people import (
     WikidataEntityModule,
     WikipediaFullTextSearchModule,
 )
+from opentrace.modules.people.name_intel_module import NameIntelligenceModule
 from opentrace.modules.people.openalex import OpenAlexAuthorModule
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
 from opentrace.modules.phone.extended_phone import (
@@ -184,6 +185,8 @@ from opentrace.modules.usernames.social import (
     MastodonUsernameModule,
     RedditUsernameModule,
 )
+from opentrace.modules.usernames.whatsmyname import load_curated_wmn_rules
+from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
 logger = logging.getLogger("opentrace.modules.registry")
@@ -412,12 +415,20 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WikidataEntityModule())
         reg.register(SemanticScholarAuthorModule())
         reg.register(WikipediaFullTextSearchModule())
+        reg.register(NameIntelligenceModule())
 
         # ------------------------------------------------------------------
-        # WEB SEARCH ADAPTERS
+        # WEB SEARCH & DOMAIN INTEL ADAPTERS
         # ------------------------------------------------------------------
         reg.register(DuckDuckGoInstantModule())
         reg.register(OpenWebSearchModule())
+        reg.register(DomainIntelligenceModule())
+
+        # ------------------------------------------------------------------
+        # WHATSMYNAME CURATED DATASET ADAPTERS
+        # ------------------------------------------------------------------
+        for wmn_adapter in load_curated_wmn_rules():
+            reg.register(wmn_adapter)
 
         _default_registry = reg
     return _default_registry

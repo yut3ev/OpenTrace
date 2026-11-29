@@ -112,8 +112,9 @@ class InvestigationOrchestrator:
         self,
         requested_modules: list[str] | None,
         active_target_types: list[TargetType],
+        profile: str | None = None,
     ) -> tuple[list[tuple[OSINTModule, TargetType]], list[str]]:
-        """Select modules compatible with active targets. Returns (module_list, warnings)."""
+        """Select modules compatible with active targets and profile. Returns (module_list, warnings)."""
         selected: list[tuple[OSINTModule, TargetType]] = []
         warnings: list[str] = []
 
@@ -141,10 +142,13 @@ class InvestigationOrchestrator:
                         f"Module '{mod_id}' does not support any of the provided active targets."
                     )
         else:
-            # Automatic selection: select all enabled modules for each active target type
+            # Automatic selection based on active target types and investigation profile
             for target_type in active_target_types:
                 mods_for_type = self.registry.list_for_target(target_type)
                 for mod in mods_for_type:
+                    # Quick profile prioritizes fast, high-confidence sources (timeout <= 5.0)
+                    if profile == "quick" and mod.metadata.timeout > 5.0:
+                        continue
                     selected.append((mod, target_type))
 
         return selected, warnings
@@ -259,7 +263,7 @@ class InvestigationOrchestrator:
 
         # Select modules
         module_pairs, selection_warnings = self._select_modules(
-            req.modules, list(normalized_targets.keys())
+            req.modules, list(normalized_targets.keys()), profile=req.profile
         )
         warnings.extend(selection_warnings)
 
@@ -326,6 +330,11 @@ class InvestigationOrchestrator:
                     "investigation_id": inv_id,
                     "target_type": target_type.value,
                     "observed_at": created_at.isoformat(),
+                    "profile": req.profile,
+                    "country": req.country,
+                    "city": req.city,
+                    "organization": req.organization,
+                    "profession": req.profession,
                 }
                 tasks.append((mod, target_val, ctx))
 
