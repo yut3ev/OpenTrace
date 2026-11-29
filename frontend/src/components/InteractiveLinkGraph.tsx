@@ -5,7 +5,11 @@ import {
   ZoomOut, 
   RotateCcw, 
   Filter, 
-  Share2
+  Share2,
+  Download,
+  Clock,
+  CheckCircle2,
+  AlertCircle
 } from "lucide-react";
 import type { EntityNode, EntityEdge, Finding } from "../types";
 
@@ -44,9 +48,55 @@ export const InteractiveLinkGraph: React.FC<InteractiveLinkGraphProps> = ({
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDraggingCanvas, setIsDraggingCanvas] = useState(false);
   const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [showTimeline, setShowTimeline] = useState<boolean>(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [positions, setPositions] = useState<Record<string, GraphPosition>>({});
+
+  const handleExportJSON = () => {
+    const data = {
+      format: "OpenTrace Relationship Graph v1.0",
+      nodes: entities,
+      edges: edges,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `opentrace-graph-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportGraphML = () => {
+    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+    xml += '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">\n';
+    xml += '  <key id="type" for="node" attr.name="type" attr.type="string"/>\n';
+    xml += '  <key id="label" for="node" attr.name="label" attr.type="string"/>\n';
+    xml += '  <key id="relation" for="edge" attr.name="relation" attr.type="string"/>\n';
+    xml += '  <key id="provenance" for="edge" attr.name="provenance" attr.type="string"/>\n';
+    xml += '  <graph id="G" edgedefault="undirected">\n';
+
+    entities.forEach((n) => {
+      xml += `    <node id="${n.id}"><data key="type">${n.type}</data><data key="label">${n.display_label}</data></node>\n`;
+    });
+
+    edges.forEach((e, idx) => {
+      xml += `    <edge id="e${idx}" source="${e.source_entity_id}" target="${e.dest_entity_id}">\n`;
+      xml += `      <data key="relation">${e.relation}</data>\n`;
+      xml += `      <data key="provenance">${e.provenance_source || "OSINT Finding"}</data>\n`;
+      xml += `    </edge>\n`;
+    });
+
+    xml += '  </graph>\n</graphml>';
+    const blob = new Blob([xml], { type: "application/xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `opentrace-graph-${Date.now()}.graphml`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Initialize node layout positions on a circle with slight jitter
   useEffect(() => {
@@ -125,6 +175,22 @@ export const InteractiveLinkGraph: React.FC<InteractiveLinkGraphProps> = ({
         </div>
 
         <div className="toolbar-controls">
+          <button 
+            className={`control-btn ${showTimeline ? "active-tool" : ""}`}
+            onClick={() => setShowTimeline(!showTimeline)} 
+            title="Relationship Timeline"
+          >
+            <Clock size={14} />
+            <span>Timeline</span>
+          </button>
+          <button className="control-btn" onClick={handleExportJSON} title="Export JSON">
+            <Download size={14} />
+            <span>JSON</span>
+          </button>
+          <button className="control-btn" onClick={handleExportGraphML} title="Export GraphML">
+            <Download size={14} />
+            <span>GraphML</span>
+          </button>
           <button className="control-btn" onClick={() => setZoom((z) => Math.min(2.5, z + 0.2))} title="Zoom In">
             <ZoomIn size={14} />
           </button>
@@ -277,8 +343,47 @@ export const InteractiveLinkGraph: React.FC<InteractiveLinkGraphProps> = ({
           </svg>
         </div>
 
+        {/* Relationship Timeline Drawer */}
+        {showTimeline && (
+          <div className="graph-inspector-panel graph-timeline-panel">
+            <div className="inspector-header">
+              <Clock size={16} className="text-cyan" />
+              <span className="inspector-type">RELATIONSHIP TIMELINE</span>
+            </div>
+            <p className="timeline-subtitle">Chronological progression of discovered entity associations.</p>
+            <div className="connected-links-list">
+              {visibleEdges.map((ed, idx) => {
+                const src = entities.find((e) => e.id === ed.source_entity_id);
+                const dst = entities.find((e) => e.id === ed.dest_entity_id);
+                const isVerified = ed.is_verified || ed.label === "verified" || ed.label === "confirmed";
+
+                return (
+                  <div key={idx} className="timeline-relation-card">
+                    <div className="card-top">
+                      <span className="rel-tag mono">{ed.relation}</span>
+                      <span className={`status-pill ${isVerified ? "verified" : "probable"}`}>
+                        {isVerified ? <CheckCircle2 size={11} /> : <AlertCircle size={11} />}
+                        {isVerified ? "VERIFIED" : "PROBABLE"}
+                      </span>
+                    </div>
+                    <div className="relation-entities mono">
+                      <span>{src?.display_label || ed.source_entity_id}</span>
+                      <span className="arrow">→</span>
+                      <span>{dst?.display_label || ed.dest_entity_id}</span>
+                    </div>
+                    <div className="card-meta">
+                      <span className="prov">Source: {ed.provenance_source || "OSINT Finding"}</span>
+                      {ed.timestamp && <span className="time">{ed.timestamp.slice(0, 10)}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Selected Entity Inspector Sidebar */}
-        {selectedEntity && (
+        {!showTimeline && selectedEntity && (
           <div className="graph-inspector-panel">
             <div className="inspector-header">
               <span className="dot" style={{ background: TYPE_COLORS[selectedEntity.type] || "#38bdf8" }}></span>

@@ -110,6 +110,34 @@ async def export_investigation(
                 "Content-Disposition": f'attachment; filename="opentrace-{investigation_id}.misp.json"'
             },
         )
+    elif fmt == "graphml":
+        from opentrace.core.correlation import build_edges, export_graphml, extract_entities
+
+        findings = record.get("findings", [])
+        entities = extract_entities(findings)
+        edges = build_edges(entities, findings)
+        graphml_content = export_graphml(entities, edges)
+        return Response(
+            content=graphml_content,
+            media_type="application/xml; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="opentrace-{investigation_id}.graphml"'
+            },
+        )
+    elif fmt == "graph_json":
+        from opentrace.core.correlation import build_edges, export_graph_json, extract_entities
+
+        findings = record.get("findings", [])
+        entities = extract_entities(findings)
+        edges = build_edges(entities, findings)
+        graph_json_content = export_graph_json(entities, edges)
+        return Response(
+            content=graph_json_content,
+            media_type="application/json; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="opentrace-{investigation_id}.graph.json"'
+            },
+        )
     else:
         raise ExportError(f"Unsupported export format '{format}'")
 

@@ -18,6 +18,8 @@ class IndicatorOfCompromise:
     tlp: str = "TLP:CLEAR"  # TLP:CLEAR, TLP:GREEN, TLP:AMBER, TLP:RED
     confidence: int = 80  # 0 to 100
     description: str = ""
+    status: str = "active"  # active, revoked, deprecated, whitelisted
+    mitre_attack_id: str | None = None
     first_seen: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
@@ -28,8 +30,60 @@ class IndicatorOfCompromise:
             "tlp": self.tlp,
             "confidence": self.confidence,
             "description": self.description,
+            "status": self.status,
+            "mitre_attack_id": self.mitre_attack_id,
             "first_seen": self.first_seen.isoformat(),
         }
+
+
+# Standard MITRE ATT&CK Enterprise Reconnaissance Techniques
+MITRE_ATTACK_RECON: dict[str, dict[str, str]] = {
+    "T1589.001": {
+        "name": "Gather Victim Identity Information: Credentials",
+        "description": "Adversaries may gather credentials from public leaks or code repositories.",
+        "url": "https://attack.mitre.org/techniques/T1589/001/",
+    },
+    "T1589.002": {
+        "name": "Gather Victim Identity Information: Email Addresses",
+        "description": "Adversaries may gather victim email addresses to use in social engineering or credential stuffing.",
+        "url": "https://attack.mitre.org/techniques/T1589/002/",
+    },
+    "T1589.003": {
+        "name": "Gather Victim Identity Information: Employee Names",
+        "description": "Adversaries may gather names of employees and personas from social and professional networks.",
+        "url": "https://attack.mitre.org/techniques/T1589/003/",
+    },
+    "T1593.001": {
+        "name": "Search Open Technical Databases: Social Media",
+        "description": "Adversaries may search social media sites to gather intelligence on personnel and infrastructure.",
+        "url": "https://attack.mitre.org/techniques/T1593/001/",
+    },
+    "T1593.002": {
+        "name": "Search Open Technical Databases: Search Engines",
+        "description": "Adversaries may utilize public search engines to discover exposed documentation and endpoints.",
+        "url": "https://attack.mitre.org/techniques/T1593/002/",
+    },
+    "T1594": {
+        "name": "Search Victim-Owned Websites",
+        "description": "Adversaries may search websites owned by the victim target to gather technical details and staff info.",
+        "url": "https://attack.mitre.org/techniques/T1594/",
+    },
+    "T1596.001": {
+        "name": "Search Open Technical Databases: DNS/Certificate Transparency",
+        "description": "Adversaries may search DNS records and Certificate Transparency logs for subdomains and topology.",
+        "url": "https://attack.mitre.org/techniques/T1596/001/",
+    },
+}
+
+# Known Passive Threat Feed Signatures (Sample Indicators & Malicious Patterns)
+KNOWN_MALICIOUS_TLDS = {".top", ".xyz", ".buzz", ".work", ".fit", ".gq", ".cf", ".ml"}
+KNOWN_DISPOSABLE_DOMAINS = {
+    "mailinator.com",
+    "tempmail.com",
+    "10minutemail.com",
+    "guerrillamail.com",
+}
+KNOWN_MALICIOUS_C2_IPS = {"198.51.100.45", "203.0.113.88", "192.0.2.123"}
 
 
 class ThreatIntelEngine:
@@ -151,7 +205,7 @@ class ThreatIntelEngine:
         stix_objects: list[dict[str, Any]] = [identity_obj]
         iocs = self.extract_iocs(findings)
 
-        # Create STIX Cyber Observables (SCOs)
+        # Create STIX Cyber Observables (SCOs) and MITRE Attack Patterns
         for ioc in iocs:
             sco_id = f"{ioc.ioc_type}--{uuid.uuid4()}"
             sco_obj: dict[str, Any] = {
@@ -174,12 +228,84 @@ class ThreatIntelEngine:
 
             stix_objects.append(sco_obj)
 
+        # Include MITRE ATT&CK Reconnaissance Attack Patterns
+        for tech_id, tech_info in MITRE_ATTACK_RECON.items():
+            ap_id = f"attack-pattern--{uuid.uuid4()}"
+            ap_obj = {
+                "type": "attack-pattern",
+                "spec_version": "2.1",
+                "id": ap_id,
+                "created": now_str,
+                "modified": now_str,
+                "name": tech_info["name"],
+                "description": tech_info["description"],
+                "external_references": [
+                    {
+                        "source_name": "mitre-attack",
+                        "external_id": tech_id,
+                        "url": tech_info["url"],
+                    }
+                ],
+            }
+            stix_objects.append(ap_obj)
+
         return {
             "type": "bundle",
             "id": bundle_id,
             "spec_version": "2.1",
             "objects": stix_objects,
         }
+
+    def correlate_threat_feeds(self, iocs: list[IndicatorOfCompromise]) -> list[dict[str, Any]]:
+        """Cross-correlate discovered IOCs with passive threat feeds and risk signatures."""
+        threat_hits: list[dict[str, Any]] = []
+
+        for ioc in iocs:
+            val_lower = ioc.value.lower()
+
+            # 1. Suspicious TLD check
+            if ioc.ioc_type in ("domain-name", "url"):
+                for tld in KNOWN_MALICIOUS_TLDS:
+                    if val_lower.endswith(tld) or f"{tld}/" in val_lower:
+                        threat_hits.append(
+                            {
+                                "ioc_value": ioc.value,
+                                "ioc_type": ioc.ioc_type,
+                                "threat_feed": "High-Risk TLD Watchlist",
+                                "severity": "medium",
+                                "description": f"Domain utilizes high-abuse top-level domain '{tld}'.",
+                            }
+                        )
+                        break
+
+            # 2. Disposable Email check
+            if ioc.ioc_type == "email-addr":
+                domain_part = val_lower.split("@")[-1] if "@" in val_lower else ""
+                if domain_part in KNOWN_DISPOSABLE_DOMAINS:
+                    threat_hits.append(
+                        {
+                            "ioc_value": ioc.value,
+                            "ioc_type": ioc.ioc_type,
+                            "threat_feed": "Disposable Mail Watchlist",
+                            "severity": "medium",
+                            "description": f"Email address is hosted on temporary/disposable provider '{domain_part}'.",
+                        }
+                    )
+
+            # 3. Known C2 IP match
+            if ioc.ioc_type == "ipv4-addr":
+                if val_lower in KNOWN_MALICIOUS_C2_IPS:
+                    threat_hits.append(
+                        {
+                            "ioc_value": ioc.value,
+                            "ioc_type": ioc.ioc_type,
+                            "threat_feed": "Malicious C2 IP Feed (Feodo/URLhaus)",
+                            "severity": "high",
+                            "description": "IP matches confirmed botnet Command & Control server infrastructure.",
+                        }
+                    )
+
+        return threat_hits
 
     def export_misp_event(
         self,

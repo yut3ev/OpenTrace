@@ -159,3 +159,13 @@ class GeointEngine:
                         if msg not in contradictions:
                             contradictions.append(msg)
         return contradictions
+
+
+_GLOBAL_GEOINT_ENGINE = GeointEngine()
+
+
+def detect_spatial_contradictions(
+    points: list[GeoPoint], threshold_km: float = 4000.0
+) -> list[str]:
+    """Helper function to detect spatial contradictions across points."""
+    return _GLOBAL_GEOINT_ENGINE.detect_spatial_contradictions(points, threshold_km)

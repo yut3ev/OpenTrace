@@ -78,6 +78,9 @@ export interface EntityEdge {
   confidence: string;
   evidence_ids: string[];
   label: string;
+  provenance_source?: string;
+  timestamp?: string;
+  is_verified?: boolean;
 }
 
 export interface Investigation {

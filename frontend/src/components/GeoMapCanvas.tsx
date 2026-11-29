@@ -4,7 +4,10 @@ import {
   AlertTriangle, 
   Crosshair, 
   Navigation,
-  Compass
+  Compass,
+  ExternalLink,
+  Upload,
+  Camera
 } from "lucide-react";
 
 export interface GeoPointData {
@@ -23,9 +26,57 @@ interface GeoMapCanvasProps {
 }
 
 export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({ points = [] }) => {
+  const [pointList, setPointList] = useState<GeoPointData[]>(points);
   const [selectedPoint, setSelectedPoint] = useState<GeoPointData | null>(
     points.length > 0 ? points[0] : null
   );
+  const [exifLoading, setExifLoading] = useState(false);
+  const [exifDetails, setExifDetails] = useState<string | null>(null);
+
+  const handleExifUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setExifLoading(true);
+    setExifDetails(null);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch("/api/v1/geoint/exif", {
+        method: "POST",
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const telem = data.telemetry;
+        if (telem.has_gps && telem.latitude && telem.longitude) {
+          const newPt: GeoPointData = {
+            latitude: telem.latitude,
+            longitude: telem.longitude,
+            label: `EXIF: ${file.name}`,
+            country: "Extracted GPS",
+            city: telem.camera_model || "EXIF Photo",
+            source_platform: "ExifTool / Metadata",
+            kind: "exif_gps",
+            confidence: 0.99,
+          };
+          setPointList((prev) => [newPt, ...prev]);
+          setSelectedPoint(newPt);
+          setExifDetails(`Extracted GPS: ${telem.latitude.toFixed(4)}°, ${telem.longitude.toFixed(4)}° (${telem.camera_make || ""} ${telem.camera_model || ""})`);
+        } else {
+          setExifDetails(`No GPS tags found in '${file.name}'. Camera: ${telem.camera_make || "Unknown"} ${telem.camera_model || ""}`);
+        }
+      } else {
+        setExifDetails("Error uploading file to EXIF extraction engine.");
+      }
+    } catch {
+      setExifDetails("Failed to extract EXIF metadata.");
+    } finally {
+      setExifLoading(false);
+    }
+  };
 
   const mapWidth = 860;
   const mapHeight = 440;
@@ -38,8 +89,8 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({ points = [] }) => {
   };
 
   // Check for spatial contradictions (e.g. > 4000 km between points)
-  const hasDiscrepancy = points.length > 1 && points.some((p1, i) =>
-    points.some((p2, j) => j > i && p1.country && p2.country && p1.country !== p2.country)
+  const hasDiscrepancy = pointList.length > 1 && pointList.some((p1, i) =>
+    pointList.some((p2, j) => j > i && p1.country && p2.country && p1.country !== p2.country)
   );
 
   return (
@@ -49,7 +100,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({ points = [] }) => {
         <div className="header-left">
           <Globe2 size={16} className="text-emerald" />
           <span className="geoint-title">GEOSPATIAL INTELLIGENCE & TELEMETRY</span>
-          <span className="geoint-pill mono">{points.length} COORDINATE PINS RESOLVED</span>
+          <span className="geoint-pill mono">{pointList.length} COORDINATE PINS RESOLVED</span>
         </div>
         <div className="header-right">
           <span className="telemetry-item"><Compass size={12} /> WGS 84 DATUM</span>
@@ -131,7 +182,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({ points = [] }) => {
           </g>
 
           {/* Plot Active Coordinate Pins */}
-          {points.map((pt, idx) => {
+          {pointList.map((pt, idx) => {
             const { x, y } = project(pt.latitude, pt.longitude);
             const isSelected = selectedPoint === pt;
 
@@ -167,7 +218,7 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({ points = [] }) => {
         </svg>
       </div>
 
-      {/* Selected Coordinates Inspector Card */}
+      {/* Selected Coordinates Inspector Card with Copernicus & NASA Satellite Integration */}
       {selectedPoint && (
         <div className="geoint-inspector-card">
           <div className="inspector-left">
@@ -182,8 +233,55 @@ export const GeoMapCanvas: React.FC<GeoMapCanvasProps> = ({ points = [] }) => {
             <span>LON: {selectedPoint.longitude.toFixed(4)}°</span>
             <span className="confidence-pill">{selectedPoint.country}</span>
           </div>
+
+          <div className="satellite-actions">
+            <a
+              href={`https://browser.dataprocess.copernicus.eu/?zoom=14&lat=${selectedPoint.latitude}&lng=${selectedPoint.longitude}&themeId=DEFAULT-THEME`}
+              target="_blank"
+              rel="noreferrer"
+              className="sat-btn copernicus"
+              title="Inspect Copernicus Sentinel Satellite Imagery"
+            >
+              <ExternalLink size={12} />
+              <span>Copernicus Sentinel</span>
+            </a>
+            <a
+              href={`https://worldview.earthdata.nasa.gov/?v=${selectedPoint.longitude - 0.1},${selectedPoint.latitude - 0.1},${selectedPoint.longitude + 0.1},${selectedPoint.latitude + 0.1}`}
+              target="_blank"
+              rel="noreferrer"
+              className="sat-btn nasa"
+              title="Inspect NASA Worldview Imagery"
+            >
+              <ExternalLink size={12} />
+              <span>NASA Worldview</span>
+            </a>
+            <a
+              href={`https://www.openstreetmap.org/?mlat=${selectedPoint.latitude}&mlon=${selectedPoint.longitude}#map=14/${selectedPoint.latitude}/${selectedPoint.longitude}`}
+              target="_blank"
+              rel="noreferrer"
+              className="sat-btn osm"
+              title="View on OpenStreetMap"
+            >
+              <ExternalLink size={12} />
+              <span>OpenStreetMap</span>
+            </a>
+          </div>
         </div>
       )}
+
+      {/* EXIF Imagery Upload Section */}
+      <div className="exif-upload-strip">
+        <div className="exif-upload-label">
+          <Camera size={14} className="text-cyan" />
+          <span>Image Forensic Geolocation (ExifTool):</span>
+        </div>
+        <label className="btn-secondary exif-file-btn">
+          <Upload size={13} />
+          <span>{exifLoading ? "Analyzing EXIF..." : "Upload Image to Extract GPS"}</span>
+          <input type="file" accept="image/*" onChange={handleExifUpload} style={{ display: "none" }} />
+        </label>
+        {exifDetails && <span className="exif-status-text mono">{exifDetails}</span>}
+      </div>
     </div>
   );
 };

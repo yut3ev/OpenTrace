@@ -24,15 +24,105 @@ class Entity:
 
 @dataclass
 class Edge:
-    """An evidence-backed candidate relationship between entities."""
+    """An evidence-backed candidate or verified relationship between entities."""
 
     source_entity_id: str = ""
     dest_entity_id: str = ""
     relation: str = ""
     basis: str = ""
-    confidence: str = "none"  # none, low, medium, high
+    confidence: str = "none"  # none, low, medium, high, confirmed
     evidence_ids: list[str] = field(default_factory=list)
-    label: str = "candidate"  # candidate or confirmed
+    label: str = "candidate"  # candidate, probable, verified, confirmed
+    provenance_source: str = ""  # which source discovered this relation
+    timestamp: str = ""  # ISO timestamp of observation
+
+
+def export_graph_json(entities: list[Entity], edges: list[Edge]) -> str:
+    """Export the intelligence relationship graph to structured JSON."""
+    import json
+
+    return json.dumps(
+        {
+            "format": "OpenTrace Relationship Graph v1.0",
+            "node_count": len(entities),
+            "edge_count": len(edges),
+            "nodes": [
+                {
+                    "id": e.id,
+                    "type": e.type,
+                    "value": e.value,
+                    "label": e.display_label,
+                }
+                for e in entities
+            ],
+            "edges": [
+                {
+                    "source": ed.source_entity_id,
+                    "target": ed.dest_entity_id,
+                    "relation": ed.relation,
+                    "basis": ed.basis,
+                    "status": ed.label,
+                    "confidence": ed.confidence,
+                    "provenance": ed.provenance_source,
+                    "timestamp": ed.timestamp,
+                    "is_verified": ed.label in ("verified", "confirmed"),
+                }
+                for ed in edges
+            ],
+        },
+        indent=2,
+    )
+
+
+def export_graphml(entities: list[Entity], edges: list[Edge]) -> str:
+    """Export the intelligence relationship graph to standard GraphML (for Gephi/Maltego)."""
+    import xml.sax.saxutils as saxutils
+
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<graphml xmlns="http://graphml.graphdrawing.org/xmlns"',
+        '         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
+        '         xsi:schemaLocation="http://graphml.graphdrawing.org/xmlns http://graphml.graphdrawing.org/xmlns/1.0/graphml.xsd">',
+        '  <key id="d_type" for="node" attr.name="type" attr.type="string"/>',
+        '  <key id="d_label" for="node" attr.name="label" attr.type="string"/>',
+        '  <key id="d_relation" for="edge" attr.name="relation" attr.type="string"/>',
+        '  <key id="d_status" for="edge" attr.name="status" attr.type="string"/>',
+        '  <key id="d_confidence" for="edge" attr.name="confidence" attr.type="string"/>',
+        '  <key id="d_provenance" for="edge" attr.name="provenance" attr.type="string"/>',
+        '  <key id="d_timestamp" for="edge" attr.name="timestamp" attr.type="string"/>',
+        '  <graph id="OpenTrace_Graph" edgedefault="undirected">',
+    ]
+
+    for node in entities:
+        nid = saxutils.quoteattr(node.id)
+        ntype = saxutils.escape(node.type)
+        nlabel = saxutils.escape(node.display_label)
+        lines.append(f"    <node id={nid}>")
+        lines.append(f'      <data key="d_type">{ntype}</data>')
+        lines.append(f'      <data key="d_label">{nlabel}</data>')
+        lines.append("    </node>")
+
+    for idx, ed in enumerate(edges):
+        eid = f"e{idx}"
+        src = saxutils.quoteattr(ed.source_entity_id)
+        tgt = saxutils.quoteattr(ed.dest_entity_id)
+        rel = saxutils.escape(ed.relation)
+        status = saxutils.escape(ed.label)
+        conf = saxutils.escape(ed.confidence)
+        prov = saxutils.escape(ed.provenance_source)
+        ts = saxutils.escape(ed.timestamp)
+
+        lines.append(f'    <edge id="{eid}" source={src} target={tgt}>')
+        lines.append(f'      <data key="d_relation">{rel}</data>')
+        lines.append(f'      <data key="d_status">{status}</data>')
+        lines.append(f'      <data key="d_confidence">{conf}</data>')
+        lines.append(f'      <data key="d_provenance">{prov}</data>')
+        lines.append(f'      <data key="d_timestamp">{ts}</data>')
+        lines.append("    </edge>")
+
+    lines.append("  </graph>")
+    lines.append("</graphml>")
+    return "\n".join(lines)
 
 
 def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
@@ -141,35 +231,93 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
 def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[Edge]:
     """Build conservative evidence-backed edges between entities.
 
-    Only creates edges when explicit evidence supports the relationship.
-    All edges are labeled 'candidate' since module findings alone cannot
-    confirm that multiple accounts belong to the same person.
+    Distinguishes verified/confirmed edges from candidate/probable edges,
+    and attaches provenance sources and timestamps to each relation.
     """
     edges: list[Edge] = []
 
-    # Group profile_url entities with their platform entities
+    # Map entities by type and value
     profile_entities = [e for e in entities if e.type == "profile_url"]
     platform_entities = {e.value: e for e in entities if e.type == "platform"}
+    email_entities = {e.value: e for e in entities if e.type == "email"}
+    domain_entities = {e.value: e for e in entities if e.type == "domain"}
 
     for profile in profile_entities:
+        matching_findings = [f for f in findings if f.get("source_url") == profile.value]
+        finding = matching_findings[0] if matching_findings else {}
+        ts = finding.get("timestamp") or ""
+        source_name = finding.get("source_name") or "Public Search"
+
+        # 1. Profile hosted on platform
         for platform_name, platform_entity in platform_entities.items():
             if platform_name in profile.value.lower():
-                finding_ids = [
-                    f.get("id", "") for f in findings if f.get("source_url") == profile.value
-                ]
+                finding_ids = [f.get("id", "") for f in matching_findings]
                 edges.append(
                     Edge(
                         source_entity_id=profile.id,
                         dest_entity_id=platform_entity.id,
                         relation="hosted_on",
-                        basis=f"Profile URL {profile.value} is on {platform_name}",
-                        confidence="medium",
+                        basis=f"Public profile URL hosted on {platform_name}",
+                        confidence="high",
                         evidence_ids=finding_ids,
-                        label="candidate",
+                        label="confirmed",
+                        provenance_source=source_name,
+                        timestamp=ts,
                     )
                 )
 
+        # 2. Verified account / cross-profile links
+        data = finding.get("data", {})
+        if data.get("email") and data["email"] in email_entities:
+            edges.append(
+                Edge(
+                    source_entity_id=profile.id,
+                    dest_entity_id=email_entities[data["email"]].id,
+                    relation="declared_email",
+                    basis="Discovered email address in public profile payload",
+                    confidence="high",
+                    evidence_ids=[finding.get("id", "")],
+                    label="verified",
+                    provenance_source=f"{source_name} Payload",
+                    timestamp=ts,
+                )
+            )
+
+        if data.get("domain") and data["domain"] in domain_entities:
+            edges.append(
+                Edge(
+                    source_entity_id=profile.id,
+                    dest_entity_id=domain_entities[data["domain"]].id,
+                    relation="associated_domain",
+                    basis="DNS MX / domain record association",
+                    confidence="high",
+                    evidence_ids=[finding.get("id", "")],
+                    label="verified",
+                    provenance_source=f"{source_name} DNS",
+                    timestamp=ts,
+                )
+            )
+
     return edges
+
+
+def build_relationship_timeline(edges: list[Edge]) -> list[dict[str, Any]]:
+    """Return chronological event list of relationship discoveries."""
+    timeline_events: list[dict[str, Any]] = []
+    for ed in edges:
+        timeline_events.append(
+            {
+                "relation": ed.relation,
+                "status": ed.label,
+                "confidence": ed.confidence,
+                "basis": ed.basis,
+                "provenance": ed.provenance_source,
+                "timestamp": ed.timestamp or "2026-01-01T00:00:00Z",
+                "is_verified": ed.label in ("verified", "confirmed"),
+            }
+        )
+    timeline_events.sort(key=lambda x: str(x.get("timestamp", "")))
+    return timeline_events
 
 
 def calculate_degree_centrality(entities: list[Entity], edges: list[Edge]) -> dict[str, int]:

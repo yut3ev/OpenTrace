@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 import phonenumbers
-from phonenumbers import geocoder
 
 from opentrace.api.schemas.common import (
     Confidence,
@@ -182,7 +181,12 @@ class PhoneCarrierPrefixModule(OSINTModule):
                     }
                 ]
 
-            region_name = geocoder.description_for_number(parsed, "en") or "Unknown Region"
+            try:
+                from phonenumbers import geocoder
+
+                region_name = geocoder.description_for_number(parsed, "en") or "Unknown Region"
+            except Exception:
+                region_name = "Unknown Region"
             from phonenumbers import carrier as carrier_mapper
 
             carrier_name = (

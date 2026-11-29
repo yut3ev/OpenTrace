@@ -66,12 +66,13 @@ class LocalAIAnalyst:
         findings: list[dict[str, Any]],
         profile: UnifiedIntelligenceProfile | None = None,
     ) -> str:
-        """Construct sanitized factual prompt for local LLM."""
+        """Construct sanitized factual prompt for local LLM with mandatory Evidence ID citation."""
         lines = [
             f"You are a Senior OSINT Intelligence Analyst. Review these findings for target '{target}'.",
-            "Synthesize the findings into an objective intelligence briefing without speculating beyond the evidence.",
+            "Synthesize the findings into an objective, evidentiary intelligence briefing.",
+            "CRITICAL INSTRUCTION: You MUST cite the exact evidence identifier (e.g., [Evidence #1], [Evidence #2]) for EVERY factual claim, finding, or anomaly you state. Never speculate or hallucinate beyond cited evidence.",
             "",
-            "FINDINGS SUMMARY:",
+            "INDEXED EVIDENCE ITEMS:",
         ]
 
         # Add profile highlights if available
@@ -82,27 +83,36 @@ class LocalAIAnalyst:
             if profile.locations:
                 lines.append(f"- Declared Location: {profile.locations[0].value}")
             lines.append(f"- Verified Accounts Count: {len(profile.accounts)}")
-            for acc in profile.accounts[:8]:
-                lines.append(f"  * {acc.platform}: @{acc.username} ({acc.profile_url})")
 
-        # Add findings highlights
-        for f in findings[:15]:
-            if f.get("status") == "found":
-                lines.append(
-                    f"- [{f.get('source_name')}]: {f.get('title')} (URL: {f.get('source_url', 'N/A')})"
-                )
+        # Index each finding with explicit Evidence ID and hash reference
+        found_findings = [f for f in findings if f.get("status") == "found"]
+        for idx, f in enumerate(found_findings[:20], 1):
+            source = f.get("source_name", "OSINT Source")
+            title = f.get("title", "")
+            url = f.get("source_url") or "N/A"
+            hash_ref = (f.get("evidence_hash") or f.get("id") or "verified")[:12]
+            lines.append(
+                f"[Evidence #{idx}] Source: {source} | Title: {title} | URL: {url} | Hash: {hash_ref}"
+            )
 
         lines.extend(
             [
                 "",
                 "Please provide your analysis in the following strict sections:",
                 "EXECUTIVE SUMMARY:",
+                "(High-level synthesis with [Evidence #ID] citations)",
+                "",
                 "KEY FINDINGS:",
-                "- (bullet points)",
+                "- (Bullet points, each strictly citing [Evidence #ID])",
+                "",
                 "ANOMALIES / DISCREPANCIES:",
-                "- (bullet points)",
-                "RECOMMENDED NEXT PIVOTS:",
-                "- (bullet points)",
+                "- (Contradictions in names, locations, or dates between sources, citing [Evidence #ID])",
+                "",
+                "SOURCE SUMMARIZATION:",
+                "- (Summary of source platforms interrogated and coverage)",
+                "",
+                "RECOMMENDED NEXT PIVOTS & SOURCES:",
+                "- (Specific OSINT tools, platforms, or search queries to run next based on evidence)",
             ]
         )
         return "\n".join(lines)
@@ -196,28 +206,45 @@ class LocalAIAnalyst:
         profile: UnifiedIntelligenceProfile | None,
         error_msg: str,
     ) -> AIAnalysisResult:
-        """Deterministic fallback briefing when Ollama daemon is offline."""
+        """Deterministic fallback briefing with evidence citations when Ollama daemon is offline."""
+        found_findings = [f for f in findings if f.get("status") == "found"]
         found_sources: list[str] = [
-            str(f.get("source_name"))
-            for f in findings
-            if f.get("status") == "found" and f.get("source_name")
+            str(f.get("source_name")) for f in found_findings if f.get("source_name")
         ]
+
+        # Build cited findings
+        key_findings: list[str] = []
+        for idx, f in enumerate(found_findings[:6], 1):
+            src = f.get("source_name", "Source")
+            key_findings.append(
+                f"[Evidence #{idx}] Verified public footprint on {src} for target '{target}'."
+            )
+
         summary = (
             f"Automated intelligence synthesis for '{target}'. Discovered verified presence across "
             f"{len(found_sources)} public source(s): {', '.join(found_sources[:6])}."
         )
 
+        anomalies: list[str] = []
+        if profile and len(profile.locations) > 1:
+            locs = [loc.value for loc in profile.locations]
+            anomalies.append(
+                f"[Evidence #Anomaly] Discrepant declared locations detected: {', '.join(locs)}"
+            )
+
         pivots = [
-            f"Check public code repositories associated with @{target} for developer email addresses.",
-            "Verify PGP keyrings for matching username handles or domain infrastructure.",
+            f"Inspect public code repositories and commit logs for @{target} to identify secondary emails [Evidence #1].",
+            "Query Certificate Transparency logs and DNS MX records for associated custom domains.",
+            "Cross-reference telephone E.164 numbering plans if phone intelligence was resolved.",
         ]
 
         return AIAnalysisResult(
             executive_summary=summary,
-            key_findings=[f"Presence verified on {s}" for s in found_sources[:5]],
-            identified_anomalies=[],
+            key_findings=key_findings
+            or [f"[Evidence #1] Presence verified on {s}" for s in found_sources[:5]],
+            identified_anomalies=anomalies,
             recommended_pivots=pivots,
             model_used="heuristic-rule-engine",
             is_available=False,
-            status_message=f"Local Ollama server is offline ({error_msg}). Showing rule-based deterministic summary.",
+            status_message=f"Local Ollama server is offline ({error_msg}). Showing rule-based deterministic summary with evidence citations.",
         )

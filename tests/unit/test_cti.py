@@ -86,3 +86,38 @@ def test_export_misp_event() -> None:
     assert len(event["Attribute"]) >= 1
     assert event["Attribute"][0]["type"] == "domain"
     assert event["Attribute"][0]["value"] == "phishing-link.org"
+
+
+def test_mitre_and_threat_feed_correlation() -> None:
+    """Verify threat feed correlation and MITRE ATT&CK reconnaissance mapping."""
+    from opentrace.core.cti import MITRE_ATTACK_RECON, IndicatorOfCompromise
+
+    engine = ThreatIntelEngine()
+    assert "T1589.001" in MITRE_ATTACK_RECON
+    assert "T1593.001" in MITRE_ATTACK_RECON
+
+    # Test feed correlation
+    iocs = [
+        IndicatorOfCompromise(
+            ioc_type="domain-name",
+            value="malicious-phishing.top",
+            source_platform="Web Search",
+        ),
+        IndicatorOfCompromise(
+            ioc_type="email-addr",
+            value="spammer@mailinator.com",
+            source_platform="Gravatar",
+        ),
+        IndicatorOfCompromise(
+            ioc_type="ipv4-addr",
+            value="198.51.100.45",
+            source_platform="DNS",
+        ),
+    ]
+
+    hits = engine.correlate_threat_feeds(iocs)
+    assert len(hits) == 3
+    feeds = {h["threat_feed"] for h in hits}
+    assert "High-Risk TLD Watchlist" in feeds
+    assert "Disposable Mail Watchlist" in feeds
+    assert "Malicious C2 IP Feed (Feodo/URLhaus)" in feeds
