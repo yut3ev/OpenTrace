@@ -76,7 +76,8 @@ class ExifEngine:
 
         try:
             with Image.open(io.BytesIO(image_data)) as img:
-                exif_data = img._getexif()
+                get_exif_fn = getattr(img, "_getexif", None)
+                exif_data = get_exif_fn() if callable(get_exif_fn) else img.getexif()
                 if not exif_data:
                     return result
 
