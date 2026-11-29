@@ -30,7 +30,7 @@ async def get_investigation_iocs(
     user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     """Extract standardized Indicators of Compromise (IOCs) from investigation findings."""
-    user_id = user["user_id"] if user else None
+    user_id = user.get("id") if user else None
     record = await storage.get_investigation(investigation_id, user_id=user_id)
     if not record:
         raise HTTPException(status_code=404, detail="Investigation not found")

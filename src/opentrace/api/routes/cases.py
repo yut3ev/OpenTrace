@@ -7,7 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
-from opentrace.api.dependencies import get_optional_user
+from opentrace.api.dependencies import get_investigation_user
 from opentrace.core.case_management import (
     CaseClassification,
     CasePriority,
@@ -69,10 +69,10 @@ class AddRelationshipRequest(BaseModel):
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_case(
     req: CreateCaseRequest,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.create_case(
         title=req.title,
         description=req.description,
@@ -86,11 +86,11 @@ async def create_case(
 
 @router.get("")
 async def list_cases(
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[dict[str, Any]]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     cases = manager.list_cases(owner_id=owner_id, limit=limit)
     return [c.to_dict() for c in cases]
 
@@ -98,10 +98,10 @@ async def list_cases(
 @router.get("/{case_id}")
 async def get_case(
     case_id: str,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found or access denied")
@@ -112,10 +112,10 @@ async def get_case(
 async def update_case(
     case_id: str,
     req: UpdateCaseRequest,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -140,10 +140,10 @@ async def update_case(
 @router.delete("/{case_id}")
 async def delete_case(
     case_id: str,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     success = manager.delete_case(case_id, owner_id=owner_id)
     if not success:
         raise HTTPException(status_code=404, detail="Case not found or access denied")
@@ -154,10 +154,10 @@ async def delete_case(
 async def add_target(
     case_id: str,
     req: AddTargetRequest,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -178,10 +178,10 @@ async def add_target(
 async def pin_evidence(
     case_id: str,
     req: PinEvidenceRequest,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -205,10 +205,10 @@ async def pin_evidence(
 async def add_note(
     case_id: str,
     req: AddNoteRequest,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -227,10 +227,10 @@ async def add_note(
 async def add_relationship(
     case_id: str,
     req: AddRelationshipRequest,
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> dict[str, Any]:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -253,10 +253,10 @@ async def add_relationship(
 async def get_case_report(
     case_id: str,
     fmt: Literal["markdown", "json"] = Query(default="markdown"),
-    current_user: dict[str, Any] | None = Depends(get_optional_user),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
 ) -> Response:
     manager = get_case_manager()
-    owner_id = current_user.get("user_id") if current_user else None
+    owner_id = current_user.get("id") if current_user else None
     case = manager.get_case(case_id, owner_id=owner_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import httpx
 
 from opentrace.api.schemas.profile import UnifiedIntelligenceProfile
+from opentrace.core.errors import ValidationError
 
 
 @dataclass
@@ -47,7 +49,20 @@ class LocalAIAnalyst:
         model: str | None = None,
         timeout: float = 25.0,
     ) -> None:
-        self.host = (host or os.getenv("OLLAMA_HOST") or "http://127.0.0.1:11434").rstrip("/")
+        raw_host = (host or os.getenv("OLLAMA_HOST") or "http://127.0.0.1:11434").rstrip("/")
+        parsed = urllib.parse.urlsplit(raw_host)
+        hostname = (parsed.hostname or "").lower()
+        allow_remote = os.getenv("OPENTRACE_ALLOW_REMOTE_OLLAMA", "").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        if not allow_remote and hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ValidationError(
+                f"LocalAIAnalyst restricts Ollama host to local loopback (got '{hostname}'). "
+                "Set OPENTRACE_ALLOW_REMOTE_OLLAMA=true only if explicitly authorized."
+            )
+        self.host = raw_host
         self.model = model or os.getenv("OLLAMA_MODEL") or "llama3.2"
         self.timeout = timeout
 

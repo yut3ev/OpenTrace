@@ -344,22 +344,4 @@ export interface UnifiedIntelligenceProfile {
   }>;
   cross_platform_correlations: Record<string, any>[];
   missing_or_restricted_fields: string[];
-=======
-  biography?: string;
-  location?: string;
-  website?: string;
-  social_links: string[];
-  professional_info: Record<string, unknown>;
-  statistics: Record<string, unknown>;
-  metadata: Record<string, unknown>;
-  first_observed_at?: string;
-  last_observed_at?: string;
-  platform_created_at?: string;
-  collected_at?: string;
-  source_refs: string[];
-  observations: AttributeObservation[];
-  sources: IntelligenceSourceEntry[];
-  capabilities_declared: AdapterCapabilityType[];
-  platform_data: Record<string, unknown>;
->>>>>>> milestone-2-unified-profile-schema
 }

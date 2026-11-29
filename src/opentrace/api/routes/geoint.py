@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
+from opentrace.api.dependencies import get_investigation_user
 from opentrace.core.exif_engine import ExifEngine, generate_satellite_urls
 from opentrace.core.geoint import GeoPoint, detect_spatial_contradictions
 
@@ -14,7 +15,8 @@ router = APIRouter(prefix="/geoint", tags=["GEOINT"])
 
 @router.post("/exif")
 async def extract_image_exif(
-    file: UploadFile = File(...),
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+    file: Annotated[UploadFile, File(...)],
 ) -> dict[str, Any]:
     """Upload an image file to extract forensic EXIF metadata, GPS coordinates, and satellite links."""
     content = await file.read()
@@ -31,6 +33,7 @@ async def extract_image_exif(
 
 @router.get("/satellite")
 async def get_satellite_links(
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
     latitude: float = Query(..., ge=-90, le=90),
     longitude: float = Query(..., ge=-180, le=180),
     date: str | None = Query(default=None),
@@ -48,6 +51,7 @@ async def get_satellite_links(
 @router.post("/contradictions")
 async def check_spatial_contradictions(
     points: list[dict[str, Any]],
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
     threshold_km: float = Query(default=500.0, ge=50),
 ) -> dict[str, Any]:
     """Evaluate a list of spatial coordinate points and report geographic contradictions."""

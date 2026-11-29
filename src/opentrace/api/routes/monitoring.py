@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from opentrace.api.dependencies import get_investigation_user
 from opentrace.api.schemas.common import TargetType
+from opentrace.core.errors import ValidationError
 from opentrace.core.monitoring import get_monitoring_engine
+from opentrace.core.ssrf import validate_safe_url
 
 router = APIRouter(prefix="/monitoring", tags=["Monitoring & Surveillance"])
 
@@ -27,7 +30,19 @@ class ConfigureBudgetRequest(BaseModel):
 
 
 @router.post("/targets", status_code=status.HTTP_201_CREATED)
-async def register_monitoring_target(req: RegisterTargetRequest) -> dict[str, Any]:
+async def register_monitoring_target(
+    req: RegisterTargetRequest,
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+) -> dict[str, Any]:
+    if req.alert_webhook_url:
+        try:
+            validate_safe_url(req.alert_webhook_url)
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid or unsafe alert_webhook_url: {exc}",
+            ) from exc
+
     engine = get_monitoring_engine()
     target = engine.register_target(
         target_query=req.target_query,
@@ -39,20 +54,27 @@ async def register_monitoring_target(req: RegisterTargetRequest) -> dict[str, An
 
 
 @router.get("/targets")
-async def list_monitoring_targets() -> list[dict[str, Any]]:
+async def list_monitoring_targets(
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+) -> list[dict[str, Any]]:
     engine = get_monitoring_engine()
     targets = engine.list_targets()
     return [t.to_dict() for t in targets]
 
 
 @router.get("/budgets")
-async def list_source_budgets() -> list[dict[str, Any]]:
+async def list_source_budgets(
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+) -> list[dict[str, Any]]:
     engine = get_monitoring_engine()
     return engine.list_budgets()
 
 
 @router.post("/budgets")
-async def set_source_budget(req: ConfigureBudgetRequest) -> dict[str, Any]:
+async def set_source_budget(
+    req: ConfigureBudgetRequest,
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+) -> dict[str, Any]:
     engine = get_monitoring_engine()
     budget = engine.set_source_budget(
         source_name=req.source_name,
