@@ -82,7 +82,111 @@ MIGRATIONS: list[SchemaMigration] = [
             CREATE INDEX IF NOT EXISTS idx_audit_user_created ON audit_events(user_id, created_at DESC);
             """,
         ],
-    )
+    ),
+    # Version 2: Unified Profile Schema & Data Architecture (Milestone 2)
+    SchemaMigration(
+        version=2,
+        name="unified_profile_schema_and_provenance",
+        up=[
+            """
+            CREATE TABLE IF NOT EXISTS profiles (
+                profile_id TEXT PRIMARY KEY,
+                entity_type TEXT NOT NULL DEFAULT 'social_account',
+                platform TEXT,
+                platform_account_id TEXT,
+                username TEXT,
+                display_name TEXT,
+                profile_url TEXT,
+                avatar_url TEXT,
+                biography TEXT,
+                location TEXT,
+                website TEXT,
+                statistics TEXT NOT NULL DEFAULT '{}',
+                metadata TEXT NOT NULL DEFAULT '{}',
+                platform_data TEXT NOT NULL DEFAULT '{}',
+                first_observed_at TEXT,
+                last_observed_at TEXT,
+                platform_created_at TEXT,
+                collected_at TEXT NOT NULL,
+                investigation_id TEXT,
+                FOREIGN KEY(investigation_id) REFERENCES investigations(id) ON DELETE CASCADE
+            );
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_profiles_platform ON profiles(platform);
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_profiles_username ON profiles(username);
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_profiles_investigation ON profiles(investigation_id);
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS profile_observations (
+                observation_id TEXT PRIMARY KEY,
+                profile_id TEXT NOT NULL,
+                field_name TEXT NOT NULL,
+                value TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                source_platform TEXT NOT NULL,
+                source_url TEXT,
+                collected_at TEXT NOT NULL,
+                source_updated_at TEXT,
+                extraction_method TEXT NOT NULL DEFAULT 'api_public',
+                confidence TEXT NOT NULL DEFAULT 'medium',
+                verification_status TEXT NOT NULL DEFAULT 'observed',
+                visibility TEXT NOT NULL DEFAULT 'public',
+                evidence_id TEXT,
+                evidence_hash TEXT,
+                FOREIGN KEY(profile_id) REFERENCES profiles(profile_id) ON DELETE CASCADE
+            );
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_obs_profile ON profile_observations(profile_id);
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_obs_field ON profile_observations(field_name);
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS intelligence_sources (
+                source_id TEXT NOT NULL,
+                profile_id TEXT NOT NULL,
+                source_platform TEXT NOT NULL,
+                source_url TEXT,
+                collection_method TEXT NOT NULL DEFAULT 'automated',
+                collected_at TEXT,
+                http_status INTEGER,
+                adapter_id TEXT,
+                adapter_version TEXT NOT NULL DEFAULT '0.1.0',
+                artifact_hash TEXT,
+                PRIMARY KEY(source_id, profile_id),
+                FOREIGN KEY(profile_id) REFERENCES profiles(profile_id) ON DELETE CASCADE
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS profile_relationships (
+                relationship_id TEXT PRIMARY KEY,
+                source_profile_id TEXT NOT NULL,
+                target_profile_id TEXT NOT NULL,
+                relation_type TEXT NOT NULL,
+                confidence TEXT NOT NULL DEFAULT 'medium',
+                evidence_ids TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT,
+                relationship_method TEXT NOT NULL DEFAULT 'automated_correlation',
+                verification_status TEXT NOT NULL DEFAULT 'observed',
+                basis TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY(source_profile_id) REFERENCES profiles(profile_id) ON DELETE CASCADE,
+                FOREIGN KEY(target_profile_id) REFERENCES profiles(profile_id) ON DELETE CASCADE
+            );
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_rel_source ON profile_relationships(source_profile_id);
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_rel_target ON profile_relationships(target_profile_id);
+            """,
+        ],
+    ),
 ]
 
 

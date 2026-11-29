@@ -40,6 +40,8 @@ def export_csv(investigation: dict[str, Any]) -> str:
         "observed_at",
         "confidence",
         "evidence_hash",
+        "verification_status",
+        "profile_id",
     ]
     writer.writerow(headers)
 
@@ -57,6 +59,8 @@ def export_csv(investigation: dict[str, Any]) -> str:
             _sanitize_csv_cell(f.get("observed_at", "")),
             _sanitize_csv_cell(f.get("confidence", "")),
             _sanitize_csv_cell(f.get("evidence_hash", "")),
+            _sanitize_csv_cell(f.get("verification_status", "")),
+            _sanitize_csv_cell(f.get("profile_id", "")),
         ]
         writer.writerow(row)
 

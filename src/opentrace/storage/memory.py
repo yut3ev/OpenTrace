@@ -18,6 +18,9 @@ class MemoryStorage(StorageBackend):
         self._users: dict[str, dict[str, Any]] = {}
         self._password_resets: dict[str, dict[str, Any]] = {}
         self._audit_events: list[dict[str, Any]] = []
+        self._profiles: dict[str, dict[str, Any]] = {}
+        self._profile_observations: list[dict[str, Any]] = []
+        self._profile_relationships: list[dict[str, Any]] = []
         self._max_capacity = max_capacity
         self._lock = asyncio.Lock()
 
@@ -80,6 +83,9 @@ class MemoryStorage(StorageBackend):
             self._users.clear()
             self._password_resets.clear()
             self._audit_events.clear()
+            self._profiles.clear()
+            self._profile_observations.clear()
+            self._profile_relationships.clear()
 
     # User Management
     async def create_user(self, user_dict: dict[str, Any]) -> dict[str, Any]:
@@ -155,3 +161,94 @@ class MemoryStorage(StorageBackend):
                 events = [e for e in events if e.get("user_id") == user_id]
             sorted_events = sorted(events, key=lambda x: str(x.get("created_at", "")), reverse=True)
             return copy.deepcopy(sorted_events[:limit])
+
+    # Unified Profile management (Milestone 2)
+    async def save_profile(
+        self, profile_dict: dict[str, Any], investigation_id: str | None = None
+    ) -> None:
+        async with self._lock:
+            pid = str(profile_dict["profile_id"])
+            record = copy.deepcopy(profile_dict)
+            if investigation_id and not record.get("investigation_id"):
+                record["investigation_id"] = investigation_id
+            self._profiles[pid] = record
+
+    async def get_profile(self, profile_id: str) -> dict[str, Any] | None:
+        async with self._lock:
+            p = self._profiles.get(str(profile_id))
+            return copy.deepcopy(p) if p else None
+
+    async def list_profiles(
+        self,
+        investigation_id: str | None = None,
+        platform: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        async with self._lock:
+            items = list(self._profiles.values())
+            if investigation_id is not None:
+                items = [p for p in items if p.get("investigation_id") == investigation_id]
+            if platform is not None:
+                items = [
+                    p
+                    for p in items
+                    if str(p.get("platform", "")).lower() == platform.lower()
+                ]
+            items.sort(key=lambda x: str(x.get("collected_at", "")), reverse=True)
+            return copy.deepcopy(items[:limit])
+
+    async def save_profile_observation(self, observation_dict: dict[str, Any]) -> None:
+        async with self._lock:
+            obs_id = observation_dict.get("observation_id")
+            self._profile_observations = [
+                o for o in self._profile_observations if o.get("observation_id") != obs_id
+            ]
+            self._profile_observations.append(copy.deepcopy(observation_dict))
+
+    async def get_profile_observations(
+        self, profile_id: str, field_name: str | None = None
+    ) -> list[dict[str, Any]]:
+        async with self._lock:
+            obs = [
+                o
+                for o in self._profile_observations
+                if o.get("profile_id") == str(profile_id)
+            ]
+            if field_name is not None:
+                obs = [o for o in obs if o.get("field_name") == field_name]
+            return copy.deepcopy(obs)
+
+    async def save_profile_relationship(self, relationship_dict: dict[str, Any]) -> None:
+        async with self._lock:
+            rel_id = relationship_dict.get("relationship_id")
+            self._profile_relationships = [
+                r for r in self._profile_relationships if r.get("relationship_id") != rel_id
+            ]
+            self._profile_relationships.append(copy.deepcopy(relationship_dict))
+
+    async def list_profile_relationships(self, profile_id: str) -> list[dict[str, Any]]:
+        async with self._lock:
+            pid = str(profile_id)
+            rels = [
+                r
+                for r in self._profile_relationships
+                if r.get("source_profile_id") == pid or r.get("target_profile_id") == pid
+            ]
+            return copy.deepcopy(rels)
+
+    async def delete_profile(self, profile_id: str) -> bool:
+        async with self._lock:
+            pid = str(profile_id)
+            if pid in self._profiles:
+                del self._profiles[pid]
+                self._profile_observations = [
+                    o for o in self._profile_observations if o.get("profile_id") != pid
+                ]
+                self._profile_relationships = [
+                    r
+                    for r in self._profile_relationships
+                    if r.get("source_profile_id") != pid
+                    and r.get("target_profile_id") != pid
+                ]
+                return True
+            return False

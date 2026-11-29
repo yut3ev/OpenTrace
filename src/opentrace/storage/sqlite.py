@@ -385,3 +385,303 @@ class SQLiteStorage(StorageBackend):
         self, user_id: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._sync_list_audits, user_id, limit)
+
+    # -------------------------------------------------------------------------
+    # Unified Profile Management (Milestone 2)
+    # -------------------------------------------------------------------------
+    def _row_to_profile(self, row: tuple[Any, ...]) -> dict[str, Any]:
+        return {
+            "profile_id": row[0],
+            "entity_type": row[1],
+            "platform": row[2],
+            "platform_account_id": row[3],
+            "username": row[4],
+            "display_name": row[5],
+            "profile_url": row[6],
+            "avatar_url": row[7],
+            "biography": row[8],
+            "location": row[9],
+            "website": row[10],
+            "statistics": json.loads(row[11]) if row[11] else {},
+            "metadata": json.loads(row[12]) if row[12] else {},
+            "platform_data": json.loads(row[13]) if row[13] else {},
+            "first_observed_at": row[14],
+            "last_observed_at": row[15],
+            "platform_created_at": row[16],
+            "collected_at": row[17],
+            "investigation_id": row[18],
+        }
+
+    def _sync_save_profile(
+        self, profile_dict: dict[str, Any], investigation_id: str | None = None
+    ) -> None:
+        pid = str(profile_dict["profile_id"])
+        inv_id = investigation_id or profile_dict.get("investigation_id")
+        collected_at = str(profile_dict.get("collected_at") or datetime.now(UTC).isoformat())
+        with self._get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO profiles (
+                    profile_id, entity_type, platform, platform_account_id,
+                    username, display_name, profile_url, avatar_url,
+                    biography, location, website, statistics, metadata,
+                    platform_data, first_observed_at, last_observed_at,
+                    platform_created_at, collected_at, investigation_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(profile_id) DO UPDATE SET
+                    entity_type = excluded.entity_type,
+                    platform = coalesce(excluded.platform, profiles.platform),
+                    platform_account_id = coalesce(excluded.platform_account_id, profiles.platform_account_id),
+                    username = coalesce(excluded.username, profiles.username),
+                    display_name = coalesce(excluded.display_name, profiles.display_name),
+                    profile_url = coalesce(excluded.profile_url, profiles.profile_url),
+                    avatar_url = coalesce(excluded.avatar_url, profiles.avatar_url),
+                    biography = coalesce(excluded.biography, profiles.biography),
+                    location = coalesce(excluded.location, profiles.location),
+                    website = coalesce(excluded.website, profiles.website),
+                    statistics = excluded.statistics,
+                    metadata = excluded.metadata,
+                    platform_data = excluded.platform_data,
+                    last_observed_at = coalesce(excluded.last_observed_at, profiles.last_observed_at),
+                    collected_at = excluded.collected_at
+                """,
+                (
+                    pid,
+                    str(profile_dict.get("entity_type", "social_account")),
+                    profile_dict.get("platform"),
+                    profile_dict.get("platform_account_id"),
+                    profile_dict.get("username"),
+                    profile_dict.get("display_name"),
+                    profile_dict.get("profile_url"),
+                    profile_dict.get("avatar_url"),
+                    profile_dict.get("biography"),
+                    profile_dict.get("location"),
+                    profile_dict.get("website"),
+                    json.dumps(profile_dict.get("statistics", {}), default=_json_serial),
+                    json.dumps(profile_dict.get("metadata", {}), default=_json_serial),
+                    json.dumps(profile_dict.get("platform_data", {}), default=_json_serial),
+                    profile_dict.get("first_observed_at"),
+                    profile_dict.get("last_observed_at"),
+                    profile_dict.get("platform_created_at"),
+                    collected_at,
+                    inv_id,
+                ),
+            )
+            conn.commit()
+
+    def _sync_get_profile(self, profile_id: str) -> dict[str, Any] | None:
+        with self._get_conn() as conn:
+            cursor = conn.execute(
+                """
+                SELECT profile_id, entity_type, platform, platform_account_id,
+                       username, display_name, profile_url, avatar_url,
+                       biography, location, website, statistics, metadata,
+                       platform_data, first_observed_at, last_observed_at,
+                       platform_created_at, collected_at, investigation_id
+                FROM profiles WHERE profile_id = ?
+                """,
+                (str(profile_id),),
+            )
+            row = cursor.fetchone()
+            return self._row_to_profile(row) if row else None
+
+    def _sync_list_profiles(
+        self, investigation_id: str | None, platform: str | None, limit: int
+    ) -> list[dict[str, Any]]:
+        query = (
+            "SELECT profile_id, entity_type, platform, platform_account_id, "
+            "username, display_name, profile_url, avatar_url, biography, "
+            "location, website, statistics, metadata, platform_data, "
+            "first_observed_at, last_observed_at, platform_created_at, "
+            "collected_at, investigation_id FROM profiles WHERE 1=1"
+        )
+        params: list[Any] = []
+        if investigation_id is not None:
+            query += " AND investigation_id = ?"
+            params.append(investigation_id)
+        if platform is not None:
+            query += " AND LOWER(platform) = LOWER(?)"
+            params.append(platform)
+        query += " ORDER BY collected_at DESC LIMIT ?"
+        params.append(limit)
+        with self._get_conn() as conn:
+            rows = conn.execute(query, params).fetchall()
+            return [self._row_to_profile(r) for r in rows]
+
+    def _sync_save_profile_observation(self, obs: dict[str, Any]) -> None:
+        with self._get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO profile_observations (
+                    observation_id, profile_id, field_name, value, source_id,
+                    source_platform, source_url, collected_at, source_updated_at,
+                    extraction_method, confidence, verification_status, visibility,
+                    evidence_id, evidence_hash
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(observation_id) DO UPDATE SET
+                    value = excluded.value,
+                    confidence = excluded.confidence,
+                    verification_status = excluded.verification_status
+                """,
+                (
+                    str(obs["observation_id"]),
+                    str(obs["profile_id"]),
+                    str(obs["field_name"]),
+                    str(obs["value"]),
+                    str(obs["source_id"]),
+                    str(obs["source_platform"]),
+                    obs.get("source_url"),
+                    str(obs.get("collected_at") or datetime.now(UTC).isoformat()),
+                    obs.get("source_updated_at"),
+                    str(obs.get("extraction_method", "api_public")),
+                    str(obs.get("confidence", "medium")),
+                    str(obs.get("verification_status", "observed")),
+                    str(obs.get("visibility", "public")),
+                    obs.get("evidence_id"),
+                    obs.get("evidence_hash"),
+                ),
+            )
+            conn.commit()
+
+    def _sync_get_profile_observations(
+        self, profile_id: str, field_name: str | None
+    ) -> list[dict[str, Any]]:
+        query = (
+            "SELECT observation_id, profile_id, field_name, value, source_id, "
+            "source_platform, source_url, collected_at, source_updated_at, "
+            "extraction_method, confidence, verification_status, visibility, "
+            "evidence_id, evidence_hash FROM profile_observations WHERE profile_id = ?"
+        )
+        params: list[Any] = [str(profile_id)]
+        if field_name is not None:
+            query += " AND field_name = ?"
+            params.append(field_name)
+        query += " ORDER BY collected_at DESC"
+        with self._get_conn() as conn:
+            rows = conn.execute(query, params).fetchall()
+            return [
+                {
+                    "observation_id": r[0],
+                    "profile_id": r[1],
+                    "field_name": r[2],
+                    "value": r[3],
+                    "source_id": r[4],
+                    "source_platform": r[5],
+                    "source_url": r[6],
+                    "collected_at": r[7],
+                    "source_updated_at": r[8],
+                    "extraction_method": r[9],
+                    "confidence": r[10],
+                    "verification_status": r[11],
+                    "visibility": r[12],
+                    "evidence_id": r[13],
+                    "evidence_hash": r[14],
+                }
+                for r in rows
+            ]
+
+    def _sync_save_profile_relationship(self, rel: dict[str, Any]) -> None:
+        with self._get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO profile_relationships (
+                    relationship_id, source_profile_id, target_profile_id,
+                    relation_type, confidence, evidence_ids, created_at,
+                    relationship_method, verification_status, basis
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(relationship_id) DO UPDATE SET
+                    confidence = excluded.confidence,
+                    verification_status = excluded.verification_status,
+                    basis = excluded.basis
+                """,
+                (
+                    str(rel["relationship_id"]),
+                    str(rel["source_profile_id"]),
+                    str(rel["target_profile_id"]),
+                    str(rel["relation_type"]),
+                    str(rel.get("confidence", "medium")),
+                    json.dumps(rel.get("evidence_ids", [])),
+                    rel.get("created_at") or datetime.now(UTC).isoformat(),
+                    str(rel.get("relationship_method", "automated_correlation")),
+                    str(rel.get("verification_status", "observed")),
+                    str(rel.get("basis", "")),
+                ),
+            )
+            conn.commit()
+
+    def _sync_list_profile_relationships(self, profile_id: str) -> list[dict[str, Any]]:
+        pid = str(profile_id)
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT relationship_id, source_profile_id, target_profile_id,
+                       relation_type, confidence, evidence_ids, created_at,
+                       relationship_method, verification_status, basis
+                FROM profile_relationships
+                WHERE source_profile_id = ? OR target_profile_id = ?
+                """,
+                (pid, pid),
+            ).fetchall()
+            return [
+                {
+                    "relationship_id": r[0],
+                    "source_profile_id": r[1],
+                    "target_profile_id": r[2],
+                    "relation_type": r[3],
+                    "confidence": r[4],
+                    "evidence_ids": json.loads(r[5]) if r[5] else [],
+                    "created_at": r[6],
+                    "relationship_method": r[7],
+                    "verification_status": r[8],
+                    "basis": r[9],
+                }
+                for r in rows
+            ]
+
+    def _sync_delete_profile(self, profile_id: str) -> bool:
+        with self._get_conn() as conn:
+            cursor = conn.execute(
+                "DELETE FROM profiles WHERE profile_id = ?", (str(profile_id),)
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+
+    async def save_profile(
+        self, profile_dict: dict[str, Any], investigation_id: str | None = None
+    ) -> None:
+        await asyncio.to_thread(self._sync_save_profile, profile_dict, investigation_id)
+
+    async def get_profile(self, profile_id: str) -> dict[str, Any] | None:
+        return await asyncio.to_thread(self._sync_get_profile, profile_id)
+
+    async def list_profiles(
+        self,
+        investigation_id: str | None = None,
+        platform: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(
+            self._sync_list_profiles, investigation_id, platform, limit
+        )
+
+    async def save_profile_observation(self, observation_dict: dict[str, Any]) -> None:
+        await asyncio.to_thread(self._sync_save_profile_observation, observation_dict)
+
+    async def get_profile_observations(
+        self, profile_id: str, field_name: str | None = None
+    ) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(
+            self._sync_get_profile_observations, profile_id, field_name
+        )
+
+    async def save_profile_relationship(self, relationship_dict: dict[str, Any]) -> None:
+        await asyncio.to_thread(self._sync_save_profile_relationship, relationship_dict)
+
+    async def list_profile_relationships(self, profile_id: str) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self._sync_list_profile_relationships, profile_id)
+
+    async def delete_profile(self, profile_id: str) -> bool:
+        return await asyncio.to_thread(self._sync_delete_profile, profile_id)

@@ -26,6 +26,7 @@ def export_html(investigation: dict[str, Any]) -> str:
     findings = investigation.get("findings", [])
     entities = investigation.get("entities", [])
     edges = investigation.get("edges", [])
+    profiles = investigation.get("profiles", [])
     warnings = investigation.get("warnings", [])
     summary = investigation.get("summary", {})
 
@@ -94,6 +95,26 @@ def export_html(investigation: dict[str, Any]) -> str:
             <td><code>{_safe_str(edge.get("dest_entity_id"))}</code></td>
             <td>{_safe_str(edge.get("basis"))}</td>
             <td>{_safe_str(edge.get("confidence"))}</td>
+        </tr>
+        """)
+
+    profiles_rows = []
+    for p in profiles:
+        caps = ", ".join(_safe_str(c) for c in p.get("capabilities_declared", []))
+        p_url = p.get("profile_url")
+        p_link = (
+            f'<a href="{html.escape(str(p_url), quote=True)}" target="_blank" rel="noopener noreferrer">{_safe_str(p_url)}</a>'
+            if p_url
+            else '<span class="muted">Not exposed</span>'
+        )
+        profiles_rows.append(f"""
+        <tr>
+            <td><code>{_safe_str(p.get("profile_id"))}</code></td>
+            <td><span class="badge badge-gray">{_safe_str(p.get("platform") or "Unknown")}</span></td>
+            <td>{_safe_str(p.get("username") or "Not exposed")}</td>
+            <td>{_safe_str(p.get("display_name") or "Not exposed")}</td>
+            <td>{p_link}</td>
+            <td><small>{caps or "None"}</small></td>
         </tr>
         """)
 
@@ -290,6 +311,23 @@ def export_html(investigation: dict[str, Any]) -> str:
             </thead>
             <tbody>
                 {"".join(edges_rows) if edges_rows else '<tr><td colspan="5" class="muted">No relationships identified.</td></tr>'}
+            </tbody>
+        </table>
+
+        <h2>Unified Profiles ({len(profiles)})</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Profile ID</th>
+                    <th>Platform</th>
+                    <th>Username</th>
+                    <th>Display Name</th>
+                    <th>Profile URL</th>
+                    <th>Declared Capabilities</th>
+                </tr>
+            </thead>
+            <tbody>
+                {"".join(profiles_rows) if profiles_rows else '<tr><td colspan="6" class="muted">No unified profiles synthesized.</td></tr>'}
             </tbody>
         </table>
 
