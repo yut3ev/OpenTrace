@@ -88,8 +88,22 @@ class DomainIntelligenceModule(OSINTModule):
         except Exception:
             pass
 
-        # Record findings if DNS or certificates were discovered
-        if resolved_ips or subdomains:
+        # 3. Public Web Metadata (Anti-SSRF Protected)
+        web_meta: dict[str, Any] = {}
+        target_web_url = f"https://{domain}"
+        try:
+            validate_safe_url(target_web_url)
+            async with create_safe_client(timeout=5.0) as client:
+                resp = await client.get(target_web_url)
+                if resp.status_code == 200:
+                    from opentrace.core.html_extractor import extract_html_metadata
+
+                    web_meta = extract_html_metadata(resp.text, base_url=target_web_url)
+        except Exception:
+            pass
+
+        # Record findings if DNS, certificates, or web metadata were discovered
+        if resolved_ips or subdomains or web_meta:
             fid = str(uuid.uuid4())
             findings.append(
                 {
@@ -120,6 +134,10 @@ class DomainIntelligenceModule(OSINTModule):
                         "resolved_ips": resolved_ips,
                         "subdomains_count": len(subdomains),
                         "subdomains_sample": subdomains[:15],
+                        "display_name": web_meta.get("title"),
+                        "bio": web_meta.get("description"),
+                        "avatar_url": web_meta.get("image_url"),
+                        "extracted_metadata": web_meta,
                     },
                     "evidence_hash": compute_evidence_hash(
                         f"domain:{domain}", 200, f"{len(resolved_ips)}:{len(subdomains)}"
