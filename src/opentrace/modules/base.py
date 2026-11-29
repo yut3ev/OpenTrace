@@ -146,6 +146,30 @@ class BaseUsernameAdapter(OSINTModule):
     json_required_keys: list[str] = []
     custom_headers: dict[str, str] = {}
     is_json_api: bool = False
+    originating_engine: str = ""
+
+    def get_originating_engine(self) -> str:
+        """Return the engine that defined this site rule (sherlock, whatsmyname, maigret, or opentrace_native)."""
+        if self.originating_engine:
+            return self.originating_engine
+        mod_path = self.__class__.__module__
+        if "sherlock_" in mod_path:
+            return "sherlock"
+        if "whatsmyname" in mod_path:
+            return "whatsmyname"
+        if "maigret" in mod_path:
+            return "maigret"
+        return "opentrace_native"
+
+    @property
+    def platform_definition(self) -> dict[str, Any]:
+        """Return platform definition provenance metadata."""
+        return {
+            "engine": self.get_originating_engine(),
+            "url_pattern": self.url_pattern,
+            "profile_url_pattern": self.profile_url_pattern or self.url_pattern,
+            "license": self.metadata.license,
+        }
 
     def get_url(self, username: str) -> str:
         return self.url_pattern.format(username=username)
@@ -321,6 +345,8 @@ class BaseUsernameAdapter(OSINTModule):
 
                 # Confirmed valid profile
                 extracted = self.extract_profile_data(res, target)
+                extracted.setdefault("originating_engine", self.get_originating_engine())
+                extracted.setdefault("platform_definition", self.platform_definition)
                 return [
                     {
                         **base,

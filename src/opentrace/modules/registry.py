@@ -109,6 +109,7 @@ from opentrace.modules.usernames.gaming_community import (
 )
 from opentrace.modules.usernames.github import GitHubUsernameModule
 from opentrace.modules.usernames.gitlab import GitLabUsernameModule
+from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
     BloggerUsernameModule,
@@ -447,6 +448,12 @@ def get_default_registry() -> ModuleRegistry:
         # ------------------------------------------------------------------
         for wmn_adapter in load_curated_wmn_rules():
             reg.register(wmn_adapter)
+
+        # ------------------------------------------------------------------
+        # MAIGRET SITE DEFINITION ADAPTERS (MIT)
+        # ------------------------------------------------------------------
+        for maigret_adapter in load_maigret_site_adapters():
+            reg.register(maigret_adapter)
 
         _default_registry = reg
     return _default_registry
