@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import httpx
 import pytest
 import respx
@@ -147,7 +149,15 @@ async def test_search_provider_manager_multi_search() -> None:
         results = await manager.multi_search("Target", max_results_per_provider=2)
 
     assert len(results) >= 1
-    assert any("example.com/target" in r.url or "wikipedia.org" in r.url for r in results)
+    assert any(
+        (
+            (parsed := urlparse(r.url)).hostname == "example.com" and parsed.path == "/target"
+        )
+        or (
+            parsed.hostname == "wikipedia.org" or parsed.hostname.endswith(".wikipedia.org")
+        )
+        for r in results
+    )
 
     status_matrix = await manager.get_status_matrix()
     assert len(status_matrix) >= 2
