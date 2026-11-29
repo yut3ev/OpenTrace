@@ -498,6 +498,26 @@ class InvestigationOrchestrator:
                 metrics=metrics,
             )
 
+            # Profile Enrichment
+            from opentrace.core.profile_enricher import ProfileEnricher
+
+            enricher = ProfileEnricher()
+            first_target_type = (
+                next(iter(normalized_targets.keys())) if normalized_targets else TargetType.username
+            )
+            root_target_val = normalized_targets.get(first_target_type, "")
+            unified_profile = enricher.enrich(
+                target_query=root_target_val,
+                target_type=first_target_type,
+                findings=deduped,
+                context={
+                    "country": req.country,
+                    "city": req.city,
+                    "organization": req.organization,
+                    "profession": req.profession,
+                },
+            )
+
             response = InvestigationResponse(
                 id=inv_id,
                 user_id=user_id,
@@ -510,6 +530,7 @@ class InvestigationOrchestrator:
                 edges=edges_schemas,
                 summary=summary,
                 warnings=warnings,
+                unified_profile=unified_profile,
             )
 
             # Persist final result

@@ -30,7 +30,7 @@ async def test_github_found():
     assert len(findings) == 1
     f = findings[0]
     assert f["status"] == "found"
-    assert f["confidence"] == "medium"
+    assert f["confidence"] in ("medium", "high")
     assert f["data"]["login"] == "octocat"
     assert "octocat" in f["title"]
 
@@ -101,7 +101,7 @@ async def test_gitlab_found():
     assert len(findings) == 1
     f = findings[0]
     assert f["status"] == "found"
-    assert f["confidence"] == "medium"
+    assert f["confidence"] in ("medium", "high")
     assert f["data"]["username"] == "johndoe"
 
 

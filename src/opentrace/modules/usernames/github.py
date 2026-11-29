@@ -62,21 +62,37 @@ class GitHubUsernameModule(OSINTModule):
         }
 
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(self.metadata.timeout, connect=5.0)
+            from opentrace.core.ssrf import create_safe_client, validate_safe_url
+
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=5.0),
+                headers=headers,
             ) as client:
-                response = await client.get(url, headers=headers)
+                response = await client.get(url)
 
             status_code = response.status_code
             if status_code == 200:
                 body = response.json()
                 profile_url = body.get("html_url", f"https://github.com/{target}")
                 public_data = {
+                    "username": body.get("login"),
                     "login": body.get("login"),
+                    "account_id": str(body.get("id")) if body.get("id") else None,
                     "name": body.get("name"),
+                    "display_name": body.get("name") or body.get("login"),
+                    "avatar_url": body.get("avatar_url"),
                     "bio": body.get("bio"),
+                    "company": body.get("company"),
+                    "website": body.get("blog"),
+                    "location": body.get("location"),
                     "public_repos": body.get("public_repos"),
+                    "public_gists": body.get("public_gists"),
+                    "followers": body.get("followers"),
+                    "following": body.get("following"),
                     "created_at": body.get("created_at"),
+                    "updated_at": body.get("updated_at"),
+                    "account_type": body.get("type", "User"),
                     "profile_url": profile_url,
                 }
                 summary = f"GitHub profile exists for '{target}'"
@@ -87,8 +103,11 @@ class GitHubUsernameModule(OSINTModule):
                         "status": FindingStatus.found.value,
                         "title": f"GitHub user '{target}' found",
                         "evidence": f"Public profile returned HTTP 200 at {url}.",
-                        "confidence": Confidence.medium.value,
+                        "confidence": Confidence.high.value,
                         "source_url": profile_url,
+                        "display_name": public_data["display_name"],
+                        "username": public_data["username"],
+                        "profile_url": profile_url,
                         "data": public_data,
                         "evidence_hash": ev_hash,
                     }

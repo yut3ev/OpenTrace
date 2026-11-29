@@ -226,6 +226,13 @@ class ModuleRegistry:
         """Clear all registered modules."""
         self._modules.clear()
 
+    def load_plugins_from_directory(self, directory_path: str) -> list[OSINTModule]:
+        """Scan directory and register external plugins dynamically."""
+        from opentrace.core.plugin_loader import PluginLoader
+
+        loader = PluginLoader(registry=self)
+        return loader.load_plugins_from_directory(directory_path)
+
 
 _default_registry: ModuleRegistry | None = None
 

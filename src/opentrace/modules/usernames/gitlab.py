@@ -62,10 +62,14 @@ class GitLabUsernameModule(OSINTModule):
         }
 
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(self.metadata.timeout, connect=5.0)
+            from opentrace.core.ssrf import create_safe_client, validate_safe_url
+
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=5.0),
+                headers=headers,
             ) as client:
-                response = await client.get(url, headers=headers)
+                response = await client.get(url)
 
             status_code = response.status_code
             if status_code == 200:
@@ -74,9 +78,16 @@ class GitLabUsernameModule(OSINTModule):
                     user_data = body[0]
                     profile_url = user_data.get("web_url", f"https://gitlab.com/{target}")
                     public_data = {
-                        "id": user_data.get("id"),
+                        "account_id": str(user_data.get("id")) if user_data.get("id") else None,
                         "username": user_data.get("username"),
                         "name": user_data.get("name"),
+                        "display_name": user_data.get("name") or user_data.get("username"),
+                        "avatar_url": user_data.get("avatar_url"),
+                        "bio": user_data.get("bio"),
+                        "location": user_data.get("location"),
+                        "website": user_data.get("website_url"),
+                        "work_information": user_data.get("work_information"),
+                        "created_at": user_data.get("created_at"),
                         "state": user_data.get("state"),
                         "profile_url": profile_url,
                     }
@@ -88,8 +99,11 @@ class GitLabUsernameModule(OSINTModule):
                             "status": FindingStatus.found.value,
                             "title": f"GitLab user '{target}' found",
                             "evidence": f"Public profile returned HTTP 200 at {url}.",
-                            "confidence": Confidence.medium.value,
+                            "confidence": Confidence.high.value,
                             "source_url": profile_url,
+                            "display_name": public_data["display_name"],
+                            "username": public_data["username"],
+                            "profile_url": profile_url,
                             "data": public_data,
                             "evidence_hash": ev_hash,
                         }

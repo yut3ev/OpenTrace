@@ -25,16 +25,20 @@ The platform relies **strictly on lawful, public, and open sources** with zero p
 
 ## 2. Key Features
 
-- **Broad Multi-Source Coverage:** 155 fully registered and tested public source adapters spanning social networks, code repositories, multilingual name intelligence, gaming platforms, DNS records, Certificate Transparency logs, public registries, and scholarly indexes.
+- **Broad Multi-Source Coverage:** 155+ fully registered and tested public source adapters spanning social networks, code repositories, multilingual name intelligence, gaming platforms, DNS records, Certificate Transparency logs, public registries, and scholarly indexes.
+- **Deep Profile Extraction & Unified SOCMINT:** Extract rich public profile metadata (display names, public bios, high-res avatar URLs, follower metrics, public activity events, and media galleries) unified into structured intelligence dossiers.
+- **Interactive Link Graph Investigation:** Interactive canvas visualizer featuring force-directed layouts, entity-type filtering, degree centrality analysis, shortest path calculations, and graph exports.
+- **GEOINT Mapping & Spatial Contradiction Engine:** Built-in offline gazetteer with distance calculation (Haversine) detecting geospatial anomalies across disparate public profiles.
+- **Forensic Evidence Vault (ISO 28500 WARC):** Capture raw HTTP snapshots, export standard WARC web archive containers, and generate tamper-evident, SHA-256 hash-chained Chain-of-Custody forensic ledgers.
+- **CTI IOC Engine (STIX 2.1 & MISP):** Transform investigation findings into structured Indicators of Compromise and export compliant STIX 2.1 bundles and MISP events.
+- **Local AI Analyst (Ollama):** Synthesize findings into structured executive intelligence briefings and pivot recommendations using local offline LLMs with deterministic offline fallbacks.
+- **Dynamic Hot-Pluggable Plugin System:** Drop custom OSINT adapter Python modules into a directory for automatic runtime discovery, validation, and registry injection.
+- **Scheduled Monitoring & Diff Alerting:** Continuously monitor target entities, compare cryptographic snapshots, detect newly discovered or removed footprints, and send automated notifications.
+- **Cross-Platform Desktop Application (Tauri 2.0):** Run as a native, lightweight desktop suite on Windows, macOS, and Linux with local vault access and offline operation.
 - **Evidence-First Provenance:** Every observation captures raw cryptographic hashes (`SHA-256`), canonical target references, HTTP status codes, retrieval timestamps, and transparent confidence ratings.
-- **Honest Status Taxonomy:** Distinguishes verified presence (`found`) from clean absence (`no_match`), while explicitly recording service rate-limiting (`rate_limited`), access blocks (`blocked`), network timeouts (`unavailable`), and unsupported inputs (`unsupported`).
-- **Strict Tenant & User Isolation:** Scoped database access ensures multi-user environments cannot access other investigators' results. Cross-tenant access triggers HTTP 404 anti-enumeration responses.
-- **Anti-SSRF Egress Guard:** Built-in network validation blocks private subnets (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopbacks (`127.0.0.0/8`, `::1`), link-local metadata addresses (`169.254.169.254`), and internal hostnames.
-- **Bounded Concurrency & Throttling:** Asynchronous pipeline with global execution bounds (`OPENTRACE_MAX_CONCURRENCY`) and per-host rate limiting (`OPENTRACE_PER_HOST_CONCURRENCY`) to prevent Denial-of-Service against public endpoints.
-- **Failed Source Retry Engine:** Re-run failed, rate-limited, or unavailable adapters with a single click without repeating successful checks or losing partial findings.
-- **Secure Report Exporters:** Export results to sanitized JSON, CSV (with CSV formula injection protection), and standalone self-contained HTML reports hardened with Content Security Policy (CSP).
-- **Unified Tri-Interface:** Web Dashboard (React 18 + TypeScript + Vite + Tailwind CSS), Python CLI (`opentrace` via Typer and Rich), and REST API with live Server-Sent Events (SSE).
-- **Zero-Cost Deployment:** Engineered to run on free hosting tiers (Render, Vercel, Railway, Fly.io, Hugging Face Spaces) with bounded memory footprints (~85 MB) and zero paid subscriptions.
+- **Strict Tenant & User Isolation:** Scoped database access ensures multi-user environments cannot access other investigators' results with anti-enumeration 404 responses.
+- **Anti-SSRF Egress Guard:** Built-in network validation blocks private subnets (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopbacks (`127.0.0.0/8`), link-local metadata (`169.254.169.254`), and internal hostnames.
+- **Zero-Cost Deployment:** Engineered to run with bounded memory footprints (~85 MB) and strictly zero paid API subscriptions.
 
 ---
 

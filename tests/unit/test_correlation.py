@@ -1,6 +1,13 @@
 """Unit tests for entity extraction, edge correlation, and deduplication."""
 
-from opentrace.core.correlation import build_edges, extract_entities
+from opentrace.core.correlation import (
+    Edge,
+    Entity,
+    build_edges,
+    calculate_degree_centrality,
+    extract_entities,
+    find_shortest_path,
+)
 from opentrace.core.deduplication import deduplicate_findings
 
 
@@ -77,3 +84,22 @@ def test_deduplicate_findings_preserves_provenance():
     # Evidence merged, not lost
     assert "Evidence A" in deduped[0]["evidence"]
     assert "Evidence B" in deduped[0]["evidence"]
+
+
+def test_degree_centrality_and_shortest_path():
+    e1 = Entity(id="ent_1", type="username", value="target_alice")
+    e2 = Entity(id="ent_2", type="platform", value="github")
+    e3 = Entity(id="ent_3", type="email", value="alice@example.com")
+
+    edges = [
+        Edge(source_entity_id="ent_1", dest_entity_id="ent_2", relation="has_account"),
+        Edge(source_entity_id="ent_2", dest_entity_id="ent_3", relation="declared_email"),
+    ]
+
+    centrality = calculate_degree_centrality([e1, e2, e3], edges)
+    assert centrality["ent_2"] == 2  # Hub node
+    assert centrality["ent_1"] == 1
+    assert centrality["ent_3"] == 1
+
+    path = find_shortest_path([e1, e2, e3], edges, "ent_1", "ent_3")
+    assert path == ["ent_1", "ent_2", "ent_3"]

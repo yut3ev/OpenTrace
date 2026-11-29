@@ -170,3 +170,43 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                 )
 
     return edges
+
+
+def calculate_degree_centrality(entities: list[Entity], edges: list[Edge]) -> dict[str, int]:
+    """Count active connections for each entity node in the intelligence graph."""
+    counts: dict[str, int] = {e.id: 0 for e in entities}
+    for ed in edges:
+        if ed.source_entity_id in counts:
+            counts[ed.source_entity_id] += 1
+        if ed.dest_entity_id in counts:
+            counts[ed.dest_entity_id] += 1
+    return counts
+
+
+def find_shortest_path(
+    entities: list[Entity], edges: list[Edge], start_id: str, end_id: str
+) -> list[str] | None:
+    """Breadth-first search finding shortest hop connection between two entities."""
+    if start_id == end_id:
+        return [start_id]
+
+    adj: dict[str, list[str]] = {e.id: [] for e in entities}
+    for ed in edges:
+        if ed.source_entity_id in adj and ed.dest_entity_id in adj:
+            adj[ed.source_entity_id].append(ed.dest_entity_id)
+            adj[ed.dest_entity_id].append(ed.source_entity_id)
+
+    queue: list[list[str]] = [[start_id]]
+    visited: set[str] = {start_id}
+
+    while queue:
+        path = queue.pop(0)
+        node = path[-1]
+        for neighbor in adj.get(node, []):
+            if neighbor == end_id:
+                return path + [neighbor]
+            if neighbor not in visited:
+                visited.add(neighbor)
+                queue.append(path + [neighbor])
+
+    return None

@@ -70,10 +70,14 @@ class GravatarEmailModule(OSINTModule):
         }
 
         try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(self.metadata.timeout, connect=5.0)
+            from opentrace.core.ssrf import create_safe_client, validate_safe_url
+
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=5.0),
+                headers=headers,
             ) as client:
-                res = await client.get(url, headers=headers)
+                res = await client.get(url)
 
             if res.status_code == 200:
                 body = res.json()
@@ -83,6 +87,13 @@ class GravatarEmailModule(OSINTModule):
                     display_name = entry.get("displayName") or entry.get("preferredUsername")
                     profile_url = entry.get("profileUrl")
                     about_me = entry.get("aboutMe")
+                    photos = entry.get("photos", [])
+                    avatar_url = entry.get("thumbnailUrl") or (
+                        photos[0].get("value") if photos else None
+                    )
+                    current_location = entry.get("currentLocation")
+                    verified_accounts = entry.get("accounts", [])
+
                     return [
                         {
                             **base,
@@ -100,8 +111,14 @@ class GravatarEmailModule(OSINTModule):
                             "data": {
                                 "hash": email_hash,
                                 "displayName": display_name,
+                                "display_name": display_name,
                                 "profileUrl": profile_url,
+                                "profile_url": profile_url,
                                 "aboutMe": about_me,
+                                "bio": about_me,
+                                "avatar_url": avatar_url,
+                                "location": current_location,
+                                "verified_accounts": verified_accounts,
                             },
                             "evidence_hash": compute_evidence_hash(
                                 url, 200, f"gravatar:{email_hash}"

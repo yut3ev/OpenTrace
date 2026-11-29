@@ -63,6 +63,23 @@ export interface SourceMetrics {
   skipped: number;
 }
 
+export interface EntityNode {
+  id: string;
+  type: string;
+  value: string;
+  display_label: string;
+}
+
+export interface EntityEdge {
+  source_entity_id: string;
+  dest_entity_id: string;
+  relation: string;
+  basis: string;
+  confidence: string;
+  evidence_ids: string[];
+  label: string;
+}
+
 export interface Investigation {
   id: string;
   status: "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
@@ -70,6 +87,8 @@ export interface Investigation {
   completed_at?: string;
   request: InvestigationRequest;
   findings: Finding[];
+  entities?: EntityNode[];
+  edges?: EntityEdge[];
   summary: {
     total: number;
     by_status: Record<string, number>;
@@ -79,6 +98,7 @@ export interface Investigation {
   };
   warnings: string[];
   cancellation_reason?: string;
+  unified_profile?: UnifiedIntelligenceProfile | null;
 }
 
 export interface ModuleInfo {
@@ -132,4 +152,84 @@ export interface TokenResponse {
   access_token: string;
   token_type: string;
   user: User;
+}
+
+export interface ProfileAttribute {
+  field_name: string;
+  value: any;
+  source_platform: string;
+  source_url?: string;
+  collection_timestamp: string;
+  source_timestamp?: string;
+  extraction_method: string;
+  confidence_score: number;
+  verification_status: string;
+  visibility_classification: string;
+  evidence_reference?: string;
+}
+
+export interface AccountMetadata {
+  platform: string;
+  account_id?: string;
+  username?: string;
+  display_name?: string;
+  profile_url?: string;
+  avatar_url?: string;
+  bio?: string;
+  location?: string;
+  website?: string;
+  account_type: string;
+  followers_count?: number;
+  following_count?: number;
+  public_repos_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  first_observed_at: string;
+}
+
+export interface PublicActivityEvent {
+  event_id: string;
+  platform: string;
+  event_type: string;
+  timestamp: string;
+  timestamp_kind: string;
+  description: string;
+  source_url?: string;
+  evidence_hash?: string;
+}
+
+export interface ProfileMediaItem {
+  media_id: string;
+  platform: string;
+  media_type: string;
+  url: string;
+  content_hash?: string;
+  observed_at: string;
+}
+
+export interface UnifiedIntelligenceProfile {
+  target_query: string;
+  target_type: TargetType;
+  primary_display_name?: string;
+  canonical_avatar_url?: string;
+  biographies: ProfileAttribute[];
+  locations: ProfileAttribute[];
+  websites_and_social: ProfileAttribute[];
+  professional_affiliations: ProfileAttribute[];
+  account_statistics: Record<string, any>;
+  accounts: AccountMetadata[];
+  timeline: PublicActivityEvent[];
+  media: ProfileMediaItem[];
+  geo_points?: Array<{
+    latitude: number;
+    longitude: number;
+    label: string;
+    country: string;
+    city: string;
+    source_platform: string;
+    kind: string;
+    confidence: number;
+  }>;
+  cross_platform_correlations: Record<string, any>[];
+  missing_or_restricted_fields: string[];
 }

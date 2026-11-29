@@ -143,7 +143,7 @@ class BaseUsernameAdapter(OSINTModule):
         response: Any,
         username: str,  # response is httpx.Response
     ) -> dict[str, Any]:
-        """Override to extract structured fields like display_name, avatar_url, bio, etc."""
+        """Extract structured fields like display_name, avatar_url, bio, etc."""
         if self.is_json_api:
             try:
                 data = response.json()
@@ -154,7 +154,24 @@ class BaseUsernameAdapter(OSINTModule):
                         "display_name": data.get("name") or data.get("display_name") or username,
                         "bio": data.get("bio") or data.get("description"),
                         "avatar_url": data.get("avatar_url") or data.get("avatar"),
+                        "location": data.get("location"),
+                        "website": data.get("website") or data.get("blog"),
                     }
+            except Exception:
+                pass
+        else:
+            try:
+                from opentrace.core.html_extractor import extract_html_metadata
+
+                meta = extract_html_metadata(response.text, base_url=self.get_profile_url(username))
+                return {
+                    "username": username,
+                    "profile_url": meta.get("profile_url") or self.get_profile_url(username),
+                    "display_name": meta.get("display_name") or username,
+                    "bio": meta.get("bio"),
+                    "avatar_url": meta.get("avatar_url"),
+                    "site_name": meta.get("site_name") or self.metadata.source_name,
+                }
             except Exception:
                 pass
         return {

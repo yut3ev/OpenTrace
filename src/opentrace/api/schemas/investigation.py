@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from opentrace.api.schemas.common import Confidence, InvestigationStatus, TargetType
 from opentrace.api.schemas.finding import FindingSchema
+from opentrace.api.schemas.profile import UnifiedIntelligenceProfile
 
 
 class InvestigationRequest(BaseModel):
@@ -146,5 +147,6 @@ class InvestigationResponse(BaseModel):
     summary: SummarySchema = Field(default_factory=SummarySchema)
     warnings: list[str] = Field(default_factory=list)
     cancellation_reason: str | None = None
+    unified_profile: UnifiedIntelligenceProfile | None = None
 
     model_config = {"from_attributes": True}

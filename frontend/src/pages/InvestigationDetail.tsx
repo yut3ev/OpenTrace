@@ -1,6 +1,12 @@
 import { useState } from "react";
-import { ArrowLeft, Clock, Download, RefreshCw, XCircle } from "lucide-react";
+import { ArrowLeft, Clock, Download, RefreshCw, XCircle, UserCheck, Calendar, Image as ImageIcon, ListFilter, Network, MapPin } from "lucide-react";
 import { FindingsList } from "../components/FindingsList";
+import { UnifiedProfileCard } from "../components/UnifiedProfileCard";
+import { AccountMatrix } from "../components/AccountMatrix";
+import { ProfileTimeline } from "../components/ProfileTimeline";
+import { ProfileMediaGallery } from "../components/ProfileMediaGallery";
+import { InteractiveLinkGraph } from "../components/InteractiveLinkGraph";
+import { GeoMapCanvas } from "../components/GeoMapCanvas";
 import { api } from "../api/client";
 import type { Investigation } from "../types";
 
@@ -20,6 +26,7 @@ export function InvestigationDetail({
   const [cancelledLocally, setCancelledLocally] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [currentInv, setCurrentInv] = useState<Investigation>(investigation);
+  const [activeTab, setActiveTab] = useState<"profile" | "timeline" | "media" | "graph" | "geoint" | "findings">("profile");
 
   async function handleExport(format: "json" | "csv" | "html") {
     setExporting(format);
@@ -259,7 +266,149 @@ export function InvestigationDetail({
           </div>
         )}
 
-        <FindingsList findings={currentInv.findings} />
+        {currentInv.unified_profile && (
+          <div className="intelligence-tabs-row" style={{ display: "flex", gap: "8px", margin: "16px 0", borderBottom: "1px solid #30363d", paddingBottom: "8px" }}>
+            <button
+              className={`tab-btn ${activeTab === "profile" ? "active" : ""}`}
+              onClick={() => setActiveTab("profile")}
+              style={{
+                background: activeTab === "profile" ? "#21262d" : "transparent",
+                color: activeTab === "profile" ? "#58a6ff" : "#8b949e",
+                border: activeTab === "profile" ? "1px solid #388bfd" : "1px solid transparent",
+                padding: "8px 14px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <UserCheck size={14} /> Profile & Accounts ({currentInv.unified_profile.accounts.length})
+            </button>
+            <button
+              className={`tab-btn ${activeTab === "timeline" ? "active" : ""}`}
+              onClick={() => setActiveTab("timeline")}
+              style={{
+                background: activeTab === "timeline" ? "#21262d" : "transparent",
+                color: activeTab === "timeline" ? "#58a6ff" : "#8b949e",
+                border: activeTab === "timeline" ? "1px solid #388bfd" : "1px solid transparent",
+                padding: "8px 14px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <Calendar size={14} /> Activity Timeline ({currentInv.unified_profile.timeline.length})
+            </button>
+            <button
+              className={`tab-btn ${activeTab === "media" ? "active" : ""}`}
+              onClick={() => setActiveTab("media")}
+              style={{
+                background: activeTab === "media" ? "#21262d" : "transparent",
+                color: activeTab === "media" ? "#58a6ff" : "#8b949e",
+                border: activeTab === "media" ? "1px solid #388bfd" : "1px solid transparent",
+                padding: "8px 14px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <ImageIcon size={14} /> Public Media ({currentInv.unified_profile.media.length})
+            </button>
+            <button
+              className={`tab-btn ${activeTab === "graph" ? "active" : ""}`}
+              onClick={() => setActiveTab("graph")}
+              style={{
+                background: activeTab === "graph" ? "#21262d" : "transparent",
+                color: activeTab === "graph" ? "#58a6ff" : "#8b949e",
+                border: activeTab === "graph" ? "1px solid #388bfd" : "1px solid transparent",
+                padding: "8px 14px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <Network size={14} /> Link Analysis Graph ({currentInv.entities?.length || 0})
+            </button>
+            <button
+              className={`tab-btn ${activeTab === "geoint" ? "active" : ""}`}
+              onClick={() => setActiveTab("geoint")}
+              style={{
+                background: activeTab === "geoint" ? "#21262d" : "transparent",
+                color: activeTab === "geoint" ? "#58a6ff" : "#8b949e",
+                border: activeTab === "geoint" ? "1px solid #388bfd" : "1px solid transparent",
+                padding: "8px 14px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <MapPin size={14} /> Geospatial GEOINT ({currentInv.unified_profile.geo_points?.length || 0})
+            </button>
+            <button
+              className={`tab-btn ${activeTab === "findings" ? "active" : ""}`}
+              onClick={() => setActiveTab("findings")}
+              style={{
+                background: activeTab === "findings" ? "#21262d" : "transparent",
+                color: activeTab === "findings" ? "#58a6ff" : "#8b949e",
+                border: activeTab === "findings" ? "1px solid #388bfd" : "1px solid transparent",
+                padding: "8px 14px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <ListFilter size={14} /> Raw Evidence & Sources ({currentInv.findings.length})
+            </button>
+          </div>
+        )}
+
+        {currentInv.unified_profile && activeTab === "profile" && (
+          <div>
+            <UnifiedProfileCard profile={currentInv.unified_profile} />
+            <h3 style={{ margin: "20px 0 12px", fontSize: "15px", color: "#e6edf3" }}>Verified Accounts & Platforms</h3>
+            <AccountMatrix accounts={currentInv.unified_profile.accounts} />
+          </div>
+        )}
+
+        {currentInv.unified_profile && activeTab === "timeline" && (
+          <ProfileTimeline timeline={currentInv.unified_profile.timeline} />
+        )}
+
+        {currentInv.unified_profile && activeTab === "media" && (
+          <ProfileMediaGallery media={currentInv.unified_profile.media} />
+        )}
+
+        {currentInv.unified_profile && activeTab === "graph" && (
+          <InteractiveLinkGraph 
+            entities={currentInv.entities || []} 
+            edges={currentInv.edges || []} 
+          />
+        )}
+
+        {currentInv.unified_profile && activeTab === "geoint" && (
+          <GeoMapCanvas points={currentInv.unified_profile.geo_points || []} />
+        )}
+
+        {(!currentInv.unified_profile || activeTab === "findings") && (
+          <FindingsList findings={currentInv.findings} />
+        )}
       </div>
     </div>
   );
