@@ -19,7 +19,8 @@ from opentrace.api.schemas.investigation import (
     SummarySchema,
 )
 from opentrace.config import Settings, get_settings
-from opentrace.core.correlation import build_edges, extract_entities
+from opentrace.core.adapter_contract import AdapterOutputContract
+from opentrace.core.correlation import build_edges, build_profile_relationships, extract_entities
 from opentrace.core.deduplication import deduplicate_findings
 from opentrace.core.errors import ValidationError
 from opentrace.core.events import Event, EventBus, EventType
@@ -449,6 +450,17 @@ class InvestigationOrchestrator:
             raw_entities = extract_entities(deduped)
             raw_edges = build_edges(raw_entities, deduped)
 
+            # Build Unified Profiles via AdapterOutputContract (Milestone 2)
+            unified_profiles = []
+            for f in deduped:
+                prof = AdapterOutputContract.from_legacy_finding(f)
+                if prof is not None:
+                    unified_profiles.append(prof)
+
+            profile_relationships = build_profile_relationships(unified_profiles)
+            serialized_profiles = [p.model_dump(mode="json") for p in unified_profiles]
+            serialized_rels = [r.model_dump(mode="json") for r in profile_relationships]
+
             entities_schemas = [
                 EntitySchema(id=e.id, type=e.type, value=e.value, display_label=e.display_label)
                 for e in raw_entities
@@ -528,6 +540,8 @@ class InvestigationOrchestrator:
                 findings=deduped,  # type: ignore[arg-type]
                 entities=entities_schemas,
                 edges=edges_schemas,
+                profiles=serialized_profiles,
+                profile_relationships=serialized_rels,
                 summary=summary,
                 warnings=warnings,
                 unified_profile=unified_profile,
@@ -535,6 +549,13 @@ class InvestigationOrchestrator:
 
             # Persist final result
             await self.storage.save_investigation(response.model_dump(), user_id=user_id)
+            for p_dict in serialized_profiles:
+                await self.storage.save_profile(p_dict, investigation_id=inv_id)
+                for obs_dict in p_dict.get("observations", []):
+                    obs_with_pid = {**obs_dict, "profile_id": p_dict["profile_id"]}
+                    await self.storage.save_profile_observation(obs_with_pid)
+            for r_dict in serialized_rels:
+                await self.storage.save_profile_relationship(r_dict)
 
             await self.event_bus.publish(
                 Event(

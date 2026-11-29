@@ -144,6 +144,8 @@ class InvestigationResponse(BaseModel):
     findings: list[FindingSchema] = Field(default_factory=list)
     entities: list[EntitySchema] = Field(default_factory=list)
     edges: list[EdgeSchema] = Field(default_factory=list)
+    profiles: list[dict[str, Any]] = Field(default_factory=list)
+    profile_relationships: list[dict[str, Any]] = Field(default_factory=list)
     summary: SummarySchema = Field(default_factory=SummarySchema)
     warnings: list[str] = Field(default_factory=list)
     cancellation_reason: str | None = None

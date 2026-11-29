@@ -190,6 +190,115 @@ export interface AccountMetadata {
   first_observed_at: string;
 }
 
+// Milestone 2: Unified Profile Schema Types
+export type EntityType =
+  | "person"
+  | "username"
+  | "email"
+  | "phone"
+  | "domain"
+  | "organization"
+  | "website"
+  | "social_account";
+
+export type VerificationState =
+  | "verified"
+  | "observed"
+  | "inferred"
+  | "conflicting"
+  | "unavailable"
+  | "not_exposed"
+  | "restricted"
+  | "failed";
+
+export type VisibilityClass = "public" | "authorized" | "internal" | "unknown";
+
+export type ExtractionMethodType =
+  | "api_public"
+  | "html_metadata"
+  | "declared"
+  | "inferred"
+  | "dns_lookup"
+  | "whois"
+  | "manual";
+
+export type AdapterCapabilityType =
+  | "account_discovery"
+  | "profile_extraction"
+  | "public_metadata"
+  | "public_activity"
+  | "profile_media"
+  | "account_creation_date";
+
+export interface AttributeObservation {
+  observation_id: string;
+  field_name: string;
+  value: string;
+  source_id: string;
+  source_platform: string;
+  source_url?: string;
+  collected_at: string;
+  source_updated_at?: string;
+  extraction_method: ExtractionMethodType;
+  confidence: "none" | "low" | "medium" | "high";
+  verification_status: VerificationState;
+  visibility: VisibilityClass;
+  evidence_id?: string;
+  evidence_hash?: string;
+}
+
+export interface IntelligenceSourceEntry {
+  source_id: string;
+  source_platform: string;
+  source_url?: string;
+  collection_method: string;
+  collected_at?: string;
+  http_status?: number;
+  adapter_id?: string;
+  adapter_version: string;
+  artifact_hash?: string;
+}
+
+export interface ProfileRelationship {
+  relationship_id: string;
+  source_profile_id: string;
+  target_profile_id: string;
+  relation_type: string;
+  confidence: string;
+  evidence_ids: string[];
+  created_at?: string;
+  relationship_method: string;
+  verification_status: VerificationState;
+  basis: string;
+}
+
+export interface UnifiedProfile {
+  profile_id: string;
+  entity_type: EntityType;
+  platform?: string;
+  platform_account_id?: string;
+  username?: string;
+  display_name?: string;
+  profile_url?: string;
+  avatar_url?: string;
+  biography?: string;
+  location?: string;
+  website?: string;
+  social_links: string[];
+  professional_info: Record<string, unknown>;
+  statistics: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  first_observed_at?: string;
+  last_observed_at?: string;
+  platform_created_at?: string;
+  collected_at?: string;
+  source_refs: string[];
+  observations: AttributeObservation[];
+  sources: IntelligenceSourceEntry[];
+  capabilities_declared: AdapterCapabilityType[];
+  platform_data: Record<string, unknown>;
+}
+
 export interface PublicActivityEvent {
   event_id: string;
   platform: string;
@@ -235,4 +344,22 @@ export interface UnifiedIntelligenceProfile {
   }>;
   cross_platform_correlations: Record<string, any>[];
   missing_or_restricted_fields: string[];
+=======
+  biography?: string;
+  location?: string;
+  website?: string;
+  social_links: string[];
+  professional_info: Record<string, unknown>;
+  statistics: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  first_observed_at?: string;
+  last_observed_at?: string;
+  platform_created_at?: string;
+  collected_at?: string;
+  source_refs: string[];
+  observations: AttributeObservation[];
+  sources: IntelligenceSourceEntry[];
+  capabilities_declared: AdapterCapabilityType[];
+  platform_data: Record<string, unknown>;
+>>>>>>> milestone-2-unified-profile-schema
 }

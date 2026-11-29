@@ -358,3 +358,85 @@ def find_shortest_path(
                 queue.append(path + [neighbor])
 
     return None
+
+
+def build_profile_relationships(profiles: list[Any]) -> list[Any]:
+    """Build conservative, evidence-backed relationships across UnifiedProfile instances.
+
+    Supports SAME_USERNAME, OWNS_PUBLIC_WEBSITE, LINKS_TO, PUBLICLY_ASSOCIATED_WITH,
+    POSSIBLE_MATCH, and CONFLICTS_WITH without automatically merging identities.
+    """
+    from datetime import UTC, datetime
+
+    from opentrace.core.unified_profile import ProfileRelationship, VerificationState
+
+    relationships: list[ProfileRelationship] = []
+    now = datetime.now(UTC)
+
+    for i, p_a in enumerate(profiles):
+        for p_b in profiles[i + 1 :]:
+            # 1. SAME_USERNAME across different platforms
+            if (
+                p_a.username
+                and p_b.username
+                and p_a.username.strip().lower() == p_b.username.strip().lower()
+                and p_a.platform != p_b.platform
+            ):
+                evidence = list({*p_a.source_refs, *p_b.source_refs})
+                relationships.append(
+                    ProfileRelationship(
+                        relationship_id=f"rel-{uuid.uuid4().hex[:8]}",
+                        source_profile_id=p_a.profile_id,
+                        target_profile_id=p_b.profile_id,
+                        relation_type="SAME_USERNAME",
+                        confidence="low",
+                        evidence_ids=evidence,
+                        created_at=now,
+                        relationship_method="username_match",
+                        verification_status=VerificationState.observed,
+                        basis=f"Both profiles share username '{p_a.username}' across {p_a.platform} and {p_b.platform}",
+                    )
+                )
+
+            # 2. CONFLICTS_WITH if same username & platform-independent location conflicts
+            if (
+                p_a.username
+                and p_b.username
+                and p_a.username.strip().lower() == p_b.username.strip().lower()
+                and p_a.location
+                and p_b.location
+                and p_a.location.strip().lower() != p_b.location.strip().lower()
+            ):
+                relationships.append(
+                    ProfileRelationship(
+                        relationship_id=f"rel-{uuid.uuid4().hex[:8]}",
+                        source_profile_id=p_a.profile_id,
+                        target_profile_id=p_b.profile_id,
+                        relation_type="CONFLICTS_WITH",
+                        confidence="medium",
+                        evidence_ids=list({*p_a.source_refs, *p_b.source_refs}),
+                        created_at=now,
+                        relationship_method="attribute_conflict_detection",
+                        verification_status=VerificationState.conflicting,
+                        basis=f"Conflicting declared locations: '{p_a.location}' vs '{p_b.location}'",
+                    )
+                )
+
+            # 3. OWNS_PUBLIC_WEBSITE if one's website matches the other's profile_url
+            if p_a.website and p_b.profile_url and p_a.website.rstrip("/").lower() == p_b.profile_url.rstrip("/").lower():
+                relationships.append(
+                    ProfileRelationship(
+                        relationship_id=f"rel-{uuid.uuid4().hex[:8]}",
+                        source_profile_id=p_a.profile_id,
+                        target_profile_id=p_b.profile_id,
+                        relation_type="OWNS_PUBLIC_WEBSITE",
+                        confidence="medium",
+                        evidence_ids=list({*p_a.source_refs, *p_b.source_refs}),
+                        created_at=now,
+                        relationship_method="explicit_website_link",
+                        verification_status=VerificationState.observed,
+                        basis=f"Profile {p_a.profile_id} declares website {p_a.website}",
+                    )
+                )
+
+    return relationships

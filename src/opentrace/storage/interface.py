@@ -94,3 +94,53 @@ class StorageBackend(abc.ABC):
     ) -> list[dict[str, Any]]:
         """List audit events optionally filtered by user_id."""
         ...
+
+    # Unified Profile management (Milestone 2)
+    @abc.abstractmethod
+    async def save_profile(
+        self, profile_dict: dict[str, Any], investigation_id: str | None = None
+    ) -> None:
+        """Persist or update a unified profile record."""
+        ...
+
+    @abc.abstractmethod
+    async def get_profile(self, profile_id: str) -> dict[str, Any] | None:
+        """Retrieve a unified profile by its ID."""
+        ...
+
+    @abc.abstractmethod
+    async def list_profiles(
+        self,
+        investigation_id: str | None = None,
+        platform: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """List unified profiles with optional filtering."""
+        ...
+
+    @abc.abstractmethod
+    async def save_profile_observation(self, observation_dict: dict[str, Any]) -> None:
+        """Persist a single attribute observation."""
+        ...
+
+    @abc.abstractmethod
+    async def get_profile_observations(
+        self, profile_id: str, field_name: str | None = None
+    ) -> list[dict[str, Any]]:
+        """List observations for a profile, optionally filtered by field name."""
+        ...
+
+    @abc.abstractmethod
+    async def save_profile_relationship(self, relationship_dict: dict[str, Any]) -> None:
+        """Persist a relationship between two profiles."""
+        ...
+
+    @abc.abstractmethod
+    async def list_profile_relationships(self, profile_id: str) -> list[dict[str, Any]]:
+        """List relationships involving a given profile."""
+        ...
+
+    @abc.abstractmethod
+    async def delete_profile(self, profile_id: str) -> bool:
+        """Delete a unified profile and its cascaded records."""
+        ...
