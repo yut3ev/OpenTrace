@@ -76,8 +76,7 @@ async def get_profile_observations(
         obs = [
             o
             for o in obs
-            if str(o.get("verification_status", "")).lower()
-            == verification_status.lower()
+            if str(o.get("verification_status", "")).lower() == verification_status.lower()
         ]
     paginated = obs[offset : offset + limit]
     return {

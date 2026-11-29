@@ -88,8 +88,13 @@ def test_source_budget_and_deduplication() -> None:
 
     # Test deduplication across sweeps
     target = engine.register_target("actor_x", TargetType.username)
-    f1 = {"id": "hash-1", "source_name": "Steam", "status": "found", "matched_identifier": "actor_x"}
-    
+    f1 = {
+        "id": "hash-1",
+        "source_name": "Steam",
+        "status": "found",
+        "matched_identifier": "actor_x",
+    }
+
     # Sweep 1
     res1 = engine.compare_snapshots(target, [f1])
     assert res1["unseen_new_findings_count"] == 1
@@ -97,4 +102,3 @@ def test_source_budget_and_deduplication() -> None:
     # Sweep 2 with same finding: should be deduplicated (unseen count == 0)
     res2 = engine.compare_snapshots(target, [f1])
     assert res2["unseen_new_findings_count"] == 0
-

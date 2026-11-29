@@ -139,9 +139,7 @@ async def test_email_phone_name_and_domain_workflows() -> None:
         respx.get("https://crt.sh/?q=example.com&output=json").mock(
             return_value=Response(200, json=[{"name_value": "example.com"}])
         )
-        respx.get("https://example.com/.well-known/security.txt").mock(
-            return_value=Response(404)
-        )
+        respx.get("https://example.com/.well-known/security.txt").mock(return_value=Response(404))
         respx.get("https://example.com").mock(
             return_value=Response(
                 200,
@@ -164,8 +162,20 @@ async def test_geoint_cti_monitoring_case_and_ai_offline(tmp_path: Any) -> None:
 
     alerts = detect_spatial_contradictions(
         [
-            GeoPoint(latitude=30.0444, longitude=31.2357, label="Cairo", country="Egypt", source_platform="A"),
-            GeoPoint(latitude=51.5074, longitude=-0.1278, label="London", country="UK", source_platform="B"),
+            GeoPoint(
+                latitude=30.0444,
+                longitude=31.2357,
+                label="Cairo",
+                country="Egypt",
+                source_platform="A",
+            ),
+            GeoPoint(
+                latitude=51.5074,
+                longitude=-0.1278,
+                label="London",
+                country="UK",
+                source_platform="B",
+            ),
         ],
         threshold_km=500.0,
     )
@@ -193,11 +203,13 @@ async def test_geoint_cti_monitoring_case_and_ai_offline(tmp_path: Any) -> None:
     mon = ScheduledMonitoringEngine()
     target = mon.register_target("octocat")
     diff1 = mon.compare_snapshots(
-        target, [{"id": "1", "source_name": "GitHub", "status": "found", "matched_identifier": "octocat"}]
+        target,
+        [{"id": "1", "source_name": "GitHub", "status": "found", "matched_identifier": "octocat"}],
     )
     assert diff1["unseen_new_findings_count"] == 1
     diff2 = mon.compare_snapshots(
-        target, [{"id": "1", "source_name": "GitHub", "status": "found", "matched_identifier": "octocat"}]
+        target,
+        [{"id": "1", "source_name": "GitHub", "status": "found", "matched_identifier": "octocat"}],
     )
     assert diff2["unseen_new_findings_count"] == 0  # deduplicated
 

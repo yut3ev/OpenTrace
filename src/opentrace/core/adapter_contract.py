@@ -75,9 +75,7 @@ class AdapterOutputContract:
         observed_at: datetime
         if isinstance(observed_at_raw, str):
             try:
-                observed_at = datetime.fromisoformat(
-                    observed_at_raw.replace("Z", "+00:00")
-                )
+                observed_at = datetime.fromisoformat(observed_at_raw.replace("Z", "+00:00"))
             except (ValueError, TypeError):
                 observed_at = now
         elif isinstance(observed_at_raw, datetime):
@@ -178,18 +176,14 @@ class AdapterOutputContract:
         )
 
     @staticmethod
-    def merge_profiles(
-        existing: UnifiedProfile, new_obs: UnifiedProfile
-    ) -> UnifiedProfile:
+    def merge_profiles(existing: UnifiedProfile, new_obs: UnifiedProfile) -> UnifiedProfile:
         """Merge observations from new_obs into existing profile.
 
         Conflicting values are preserved, never silently overwritten.
         Duplicate observations (same field, value, source) are deduplicated.
         """
         merged_observations = list(existing.observations)
-        existing_hashes = {
-            (o.field_name, o.value, o.source_id) for o in existing.observations
-        }
+        existing_hashes = {(o.field_name, o.value, o.source_id) for o in existing.observations}
 
         for obs in new_obs.observations:
             key = (obs.field_name, obs.value, obs.source_id)

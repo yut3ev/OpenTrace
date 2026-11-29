@@ -867,9 +867,7 @@ class PostgreSQLStorage(StorageBackend):
     def _sync_delete_profile(self, profile_id: str) -> bool:
         with self._get_conn() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "DELETE FROM profiles WHERE profile_id = %s", (str(profile_id),)
-                )
+                cur.execute("DELETE FROM profiles WHERE profile_id = %s", (str(profile_id),))
                 deleted = cur.rowcount > 0
             conn.commit()
         return bool(deleted)
@@ -888,9 +886,7 @@ class PostgreSQLStorage(StorageBackend):
         platform: str | None = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
-        return await asyncio.to_thread(
-            self._sync_list_profiles, investigation_id, platform, limit
-        )
+        return await asyncio.to_thread(self._sync_list_profiles, investigation_id, platform, limit)
 
     async def save_profile_observation(self, observation_dict: dict[str, Any]) -> None:
         await asyncio.to_thread(self._sync_save_profile_observation, observation_dict)
@@ -898,9 +894,7 @@ class PostgreSQLStorage(StorageBackend):
     async def get_profile_observations(
         self, profile_id: str, field_name: str | None = None
     ) -> list[dict[str, Any]]:
-        return await asyncio.to_thread(
-            self._sync_get_profile_observations, profile_id, field_name
-        )
+        return await asyncio.to_thread(self._sync_get_profile_observations, profile_id, field_name)
 
     async def save_profile_relationship(self, relationship_dict: dict[str, Any]) -> None:
         await asyncio.to_thread(self._sync_save_profile_relationship, relationship_dict)

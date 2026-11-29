@@ -423,7 +423,11 @@ def build_profile_relationships(profiles: list[Any]) -> list[Any]:
                 )
 
             # 3. OWNS_PUBLIC_WEBSITE if one's website matches the other's profile_url
-            if p_a.website and p_b.profile_url and p_a.website.rstrip("/").lower() == p_b.profile_url.rstrip("/").lower():
+            if (
+                p_a.website
+                and p_b.profile_url
+                and p_a.website.rstrip("/").lower() == p_b.profile_url.rstrip("/").lower()
+            ):
                 relationships.append(
                     ProfileRelationship(
                         relationship_id=f"rel-{uuid.uuid4().hex[:8]}",

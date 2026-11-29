@@ -82,4 +82,4 @@ def test_warc_export_compliance() -> None:
     assert warc_bytes.startswith(b"WARC/1.0\r\nWARC-Type: warcinfo")
     assert b"WARC-Type: response" in warc_bytes
     assert b"https://gitlab.com/testuser" in warc_bytes
-    assert b"{\"id\": 42, \"name\": \"Test User\"}" in warc_bytes
+    assert b'{"id": 42, "name": "Test User"}' in warc_bytes

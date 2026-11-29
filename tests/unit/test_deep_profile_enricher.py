@@ -59,7 +59,9 @@ def test_profile_enricher_aggregation() -> None:
 
     # Verify timeline is ordered by timestamp
     assert len(profile.timeline) >= 4  # 2 creation events + 2 observation events
-    creation_events = [e for e in profile.timeline if e.timestamp_kind == TimestampKind.actual_creation]
+    creation_events = [
+        e for e in profile.timeline if e.timestamp_kind == TimestampKind.actual_creation
+    ]
     assert len(creation_events) == 2
     assert creation_events[0].platform == "GitHub"
     assert creation_events[1].platform == "GitLab"

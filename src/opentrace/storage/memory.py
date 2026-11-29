@@ -189,11 +189,7 @@ class MemoryStorage(StorageBackend):
             if investigation_id is not None:
                 items = [p for p in items if p.get("investigation_id") == investigation_id]
             if platform is not None:
-                items = [
-                    p
-                    for p in items
-                    if str(p.get("platform", "")).lower() == platform.lower()
-                ]
+                items = [p for p in items if str(p.get("platform", "")).lower() == platform.lower()]
             items.sort(key=lambda x: str(x.get("collected_at", "")), reverse=True)
             return copy.deepcopy(items[:limit])
 
@@ -209,11 +205,7 @@ class MemoryStorage(StorageBackend):
         self, profile_id: str, field_name: str | None = None
     ) -> list[dict[str, Any]]:
         async with self._lock:
-            obs = [
-                o
-                for o in self._profile_observations
-                if o.get("profile_id") == str(profile_id)
-            ]
+            obs = [o for o in self._profile_observations if o.get("profile_id") == str(profile_id)]
             if field_name is not None:
                 obs = [o for o in obs if o.get("field_name") == field_name]
             return copy.deepcopy(obs)
@@ -247,8 +239,7 @@ class MemoryStorage(StorageBackend):
                 self._profile_relationships = [
                     r
                     for r in self._profile_relationships
-                    if r.get("source_profile_id") != pid
-                    and r.get("target_profile_id") != pid
+                    if r.get("source_profile_id") != pid and r.get("target_profile_id") != pid
                 ]
                 return True
             return False

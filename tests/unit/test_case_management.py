@@ -81,7 +81,9 @@ def test_add_target_and_evidence(case_mgr):
     assert len(updated.evidence_items) == 1
     assert len(updated.relationships) == 1
     assert len(updated.notes) == 1
-    assert len(updated.timeline) == 5  # created, target_added, evidence_pinned, rel_created, note_added
+    assert (
+        len(updated.timeline) == 5
+    )  # created, target_added, evidence_pinned, rel_created, note_added
 
 
 def test_generate_case_report(case_mgr):
