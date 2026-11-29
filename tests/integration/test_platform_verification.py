@@ -156,9 +156,11 @@ async def test_email_phone_name_and_domain_workflows() -> None:
 async def test_geoint_cti_monitoring_case_and_ai_offline(tmp_path: Any) -> None:
     """Test GEOINT, CTI STIX export, Monitoring snapshot diff, Case management, and AI fallback."""
     # 1. GEOINT
+    from urllib.parse import urlparse
+
     cop, nasa = generate_satellite_urls(30.0444, 31.2357, "2026-03-01")
-    assert "copernicus.eu" in cop
-    assert "worldview.earthdata.nasa.gov" in nasa
+    assert urlparse(cop).hostname == "browser.dataprocess.copernicus.eu"
+    assert urlparse(nasa).hostname == "worldview.earthdata.nasa.gov"
 
     alerts = detect_spatial_contradictions(
         [

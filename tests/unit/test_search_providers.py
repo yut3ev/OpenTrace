@@ -146,8 +146,10 @@ async def test_search_provider_manager_multi_search() -> None:
 
         results = await manager.multi_search("Target", max_results_per_provider=2)
 
+    from urllib.parse import urlparse
+
     assert len(results) >= 1
-    assert any("example.com/target" in r.url or "wikipedia.org" in r.url for r in results)
+    assert any(urlparse(r.url).hostname in ("example.com", "en.wikipedia.org") for r in results)
 
     status_matrix = await manager.get_status_matrix()
     assert len(status_matrix) >= 2

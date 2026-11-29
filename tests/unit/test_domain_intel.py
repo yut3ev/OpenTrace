@@ -38,8 +38,8 @@ async def test_domain_intelligence_crt_sh_parsing(monkeypatch: pytest.MonkeyPatc
     assert finding["matched_identifier"] == "example.com"
     data = finding["data"]
     assert "93.184.216.34" in data["resolved_ips"]
-    assert "api.example.com" in data["subdomains_sample"]
-    assert "mail.example.com" in data["subdomains_sample"]
+    assert any(s == "api.example.com" for s in data["subdomains_sample"])
+    assert any(s == "mail.example.com" for s in data["subdomains_sample"])
 
 
 @pytest.mark.asyncio

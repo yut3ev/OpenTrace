@@ -8,15 +8,17 @@ from opentrace.core.exif_engine import ExifEngine, generate_satellite_urls
 
 
 def test_generate_satellite_urls():
+    from urllib.parse import urlparse
+
     lat = 30.0444
     lon = 31.2357
     copernicus, nasa = generate_satellite_urls(lat, lon, "2026-10-15")
 
-    assert "dataprocess.copernicus.eu" in copernicus
+    assert urlparse(copernicus).hostname == "browser.dataprocess.copernicus.eu"
     assert "lat=30.04440" in copernicus
     assert "lng=31.23570" in copernicus
 
-    assert "worldview.earthdata.nasa.gov" in nasa
+    assert urlparse(nasa).hostname == "worldview.earthdata.nasa.gov"
     assert "t=2026-10-15" in nasa
 
 

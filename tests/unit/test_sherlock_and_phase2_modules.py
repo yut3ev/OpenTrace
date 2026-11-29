@@ -129,7 +129,7 @@ async def test_email_cert_transparency_found():
         assert len(findings) == 1
         assert findings[0]["status"] == FindingStatus.found.value
         assert findings[0]["data"]["total_certificates"] == 2
-        assert "api.example.com" in findings[0]["data"]["discovered_subdomains"]
+        assert any(d == "api.example.com" for d in findings[0]["data"]["discovered_subdomains"])
 
 
 @pytest.mark.asyncio

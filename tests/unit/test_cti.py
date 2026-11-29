@@ -82,7 +82,7 @@ def test_export_misp_event() -> None:
 
     misp = engine.export_misp_event("inv_102", "phishing-link.org", findings)
     event = misp["Event"]
-    assert "phishing-link.org" in event["info"]
+    assert event["info"] == "OpenTrace OSINT Reconnaissance for target 'phishing-link.org'"
     assert len(event["Attribute"]) >= 1
     assert event["Attribute"][0]["type"] == "domain"
     assert event["Attribute"][0]["value"] == "phishing-link.org"

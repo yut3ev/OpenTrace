@@ -40,7 +40,7 @@ async def test_gravatar_found() -> None:
     mod = GravatarEmailModule()
     import hashlib
 
-    email_hash = hashlib.md5(b"beau@example.com").hexdigest()
+    email_hash = hashlib.sha256(b"beau@example.com").hexdigest()
 
     respx.get(f"https://en.gravatar.com/{email_hash}.json").mock(
         return_value=httpx.Response(
@@ -71,7 +71,7 @@ async def test_gravatar_not_found() -> None:
     mod = GravatarEmailModule()
     import hashlib
 
-    email_hash = hashlib.md5(b"nobody@example.com").hexdigest()
+    email_hash = hashlib.sha256(b"nobody@example.com").hexdigest()
 
     respx.get(f"https://en.gravatar.com/{email_hash}.json").mock(
         return_value=httpx.Response(404, text="User not found")

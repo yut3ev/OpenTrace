@@ -51,7 +51,7 @@ class GravatarEmailModule(OSINTModule):
         observed_at = datetime.now(UTC)
 
         clean_email = target.strip().lower()
-        email_hash = hashlib.md5(clean_email.encode("utf-8")).hexdigest()
+        email_hash = hashlib.sha256(clean_email.encode("utf-8")).hexdigest()
         url = f"https://en.gravatar.com/{email_hash}.json"
         headers = {"User-Agent": settings.user_agent, "Accept": "application/json"}
         fid = str(uuid.uuid4())

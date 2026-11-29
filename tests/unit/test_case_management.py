@@ -102,7 +102,9 @@ def test_generate_case_report(case_mgr):
 
     report_md = case_mgr.generate_case_report(case.case_id, fmt="markdown")
     assert "OPENTRACE INVESTIGATION CASE REPORT" in report_md
-    assert "phishing-portal.com" in report_md
+    assert any(
+        line.startswith("| `domain` | **phishing-portal.com** |") for line in report_md.splitlines()
+    )
     assert "abcd1234efgh5678" in report_md
 
     report_json = case_mgr.generate_case_report(case.case_id, fmt="json")

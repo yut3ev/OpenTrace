@@ -49,7 +49,11 @@ async def test_enriched_github_profile_extraction() -> None:
     assert data["public_repos"] == 8
     assert data["location"] == "San Francisco"
     assert data["created_at"] == "2011-01-25T18:44:36Z"
-    assert "https://avatars.githubusercontent.com" in data["avatar_url"]
+    from urllib.parse import urlparse
+
+    parsed_avatar = urlparse(data["avatar_url"])
+    assert parsed_avatar.scheme == "https"
+    assert parsed_avatar.hostname == "avatars.githubusercontent.com"
 
 
 @pytest.mark.asyncio
