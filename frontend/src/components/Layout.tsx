@@ -55,7 +55,7 @@ export function Layout({
             className={`nav-btn ${activeTab === "sources" ? "active" : ""}`}
             onClick={() => onTabChange("sources")}
           >
-            Sources (149)
+            Sources
           </button>
           <button
             className={`nav-btn ${activeTab === "features" ? "active" : ""}`}

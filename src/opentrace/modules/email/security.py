@@ -78,7 +78,23 @@ class EmailSecurityModule(OSINTModule):
         except Exception:
             pass
 
-        return {"spf": spf_record, "dmarc": dmarc_record}
+        # Passive check for common public DKIM selector TXT records (no SMTP probing)
+        dkim_selectors: list[str] = []
+        for selector in ("default", "google", "selector1"):
+            try:
+                dkim_answers = resolver.resolve(f"{selector}._domainkey.{domain}", "TXT")
+                for rdata in dkim_answers:
+                    txt = "".join(
+                        s.decode("utf-8", errors="ignore") if isinstance(s, bytes) else str(s)
+                        for s in rdata.strings
+                    )
+                    if "DKIM1" in txt or "p=" in txt:
+                        dkim_selectors.append(selector)
+                        break
+            except Exception:
+                pass
+
+        return {"spf": spf_record, "dmarc": dmarc_record, "dkim_selectors": dkim_selectors}
 
     async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         inv_id = (context or {}).get("investigation_id", "")

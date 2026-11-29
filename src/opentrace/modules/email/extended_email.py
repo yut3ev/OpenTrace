@@ -475,6 +475,9 @@ class HunterVerifierEmailModule(OSINTModule):
         description="Authorized commercial email deliverability, MX check, and confidence score verification via Hunter.io.",
         category="email",
         access_type="requires_api_key",
+        implementation_status="requires_api_key",
+        requires_api_key=True,
+        is_free=False,
         limitations=[
             "Requires HUNTER_API_KEY environment variable. Reports skipped when unconfigured."
         ],

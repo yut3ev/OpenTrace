@@ -25,6 +25,7 @@ export interface InvestigationRequest {
   enable_pivot?: boolean;
   max_pivot_depth?: number;
   max_pivot_budget?: number;
+  profile?: "quick" | "standard" | "deep" | "selected" | "custom";
 }
 
 export interface Finding {
@@ -138,6 +139,9 @@ export interface PlatformStats {
   sources_by_status: Record<string, number>;
   sources_by_category: Record<string, number>;
   sources_by_target: Record<string, number>;
+  adapters_by_target?: Record<string, number>;
+  adapters_by_status?: Record<string, number>;
+  requires_api_key_count?: number;
 }
 
 export interface User {

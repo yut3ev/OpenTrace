@@ -34,7 +34,9 @@ class HaveIBeenPwnedEmailModule(OSINTModule):
         category="email",
         access_type="requires_api_key",
         enabled=True,
-        implementation_status="implemented",
+        implementation_status="requires_api_key",
+        requires_api_key=True,
+        is_free=False,
         limitations=[
             "Requires official HIBP_API_KEY. Reports requires_api_key when unconfigured.",
             "Indicates presence in public disclosures, not password compromise.",

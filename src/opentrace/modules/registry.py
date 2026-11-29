@@ -37,6 +37,7 @@ from opentrace.modules.people.free_people import (
 )
 from opentrace.modules.people.name_intel_module import NameIntelligenceModule
 from opentrace.modules.people.openalex import OpenAlexAuthorModule
+from opentrace.modules.people.orcid_gdelt import GdeltNewsModule, OrcidPublicModule
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
 from opentrace.modules.phone.extended_phone import (
     PhoneCarrierPrefixModule,
@@ -186,6 +187,11 @@ from opentrace.modules.usernames.social import (
     RedditUsernameModule,
 )
 from opentrace.modules.usernames.whatsmyname import load_curated_wmn_rules
+from opentrace.modules.web.archives_and_corporate import (
+    CommonCrawlIndexModule,
+    SecEdgarCompanyModule,
+    WaybackCdxModule,
+)
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
@@ -423,6 +429,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(SemanticScholarAuthorModule())
         reg.register(WikipediaFullTextSearchModule())
         reg.register(NameIntelligenceModule())
+        reg.register(OrcidPublicModule())
+        reg.register(GdeltNewsModule())
 
         # ------------------------------------------------------------------
         # WEB SEARCH & DOMAIN INTEL ADAPTERS
@@ -430,6 +438,9 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(DuckDuckGoInstantModule())
         reg.register(OpenWebSearchModule())
         reg.register(DomainIntelligenceModule())
+        reg.register(WaybackCdxModule())
+        reg.register(CommonCrawlIndexModule())
+        reg.register(SecEdgarCompanyModule())
 
         # ------------------------------------------------------------------
         # WHATSMYNAME CURATED DATASET ADAPTERS

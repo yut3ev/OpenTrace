@@ -247,6 +247,9 @@ class PhoneHlrLookupModule(OSINTModule):
         description="Authorized live carrier, MCC/MNC, and mobile line validation via official Twilio Lookup API.",
         category="phone",
         access_type="requires_api_key",
+        implementation_status="requires_api_key",
+        requires_api_key=True,
+        is_free=False,
         limitations=[
             "Requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN. Reports skipped when unconfigured."
         ],

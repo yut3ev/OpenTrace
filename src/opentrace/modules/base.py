@@ -32,6 +32,10 @@ class ModuleMetadata:
     requires_api_key: bool = False
     is_free: bool = True
     rate_limit_policy: str = "default"
+    privacy_classification: str = "public"
+    is_passive: bool = True
+    aliases: list[str] = field(default_factory=list)
+    last_verified_at: str | None = None
 
 
 class OSINTModule(abc.ABC):
@@ -91,13 +95,25 @@ class OSINTModule(abc.ABC):
         """Check if source is reachable and operational."""
         return self.metadata.enabled
 
+    def is_configured(self) -> bool:
+        """Return True if all required credentials/configuration for this module are present."""
+        return not self.requires_api_key
+
+    def effective_status(self) -> str:
+        """Return honest runtime status distinguishing implemented vs requires_api_key."""
+        if self.requires_api_key and not self.is_configured():
+            return "requires_api_key"
+        return self.metadata.implementation_status
+
     async def health_check(self) -> dict[str, Any]:
         """Perform a basic health check on the source adapter."""
         return {
             "source_id": self.source_id,
             "status": "healthy" if self.metadata.enabled else "disabled",
+            "effective_status": self.effective_status(),
             "is_free": self.is_free,
             "requires_api_key": self.requires_api_key,
+            "is_configured": self.is_configured(),
         }
 
     async def search(
