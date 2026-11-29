@@ -24,7 +24,6 @@ from opentrace.core.unified_profile import (
     EntityType,
     ExtractionMethod,
     IntelligenceSource,
-    ProfileRelationship,
     UnifiedProfile,
     VerificationState,
     VisibilityClass,

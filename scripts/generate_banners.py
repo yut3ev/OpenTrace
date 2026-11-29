@@ -4,6 +4,7 @@ for OpenTrace OSINT without any overlapping text or distorted shapes.
 """
 import math
 import os
+
 from PIL import Image, ImageDraw, ImageFont
 
 FONTS_DIR = r"C:\Windows\Fonts"
@@ -154,7 +155,7 @@ def render_banner(width: int = 1280, height: int = 420, output_path: str = "docs
     ]
 
     # Draw connection lines from central node to satellites
-    for label, nx, ny, color, sub in nodes:
+    for _label, nx, ny, color, _sub in nodes:
         # Subtle glow line
         draw.line([(net_cx, net_cy), (nx, ny)], fill=(color[0], color[1], color[2], 120), width=2)
         # Cross connection

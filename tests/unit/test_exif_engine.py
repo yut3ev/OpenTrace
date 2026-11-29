@@ -1,7 +1,9 @@
 """Unit tests for EXIF Metadata Extraction and Satellite Telemetry."""
 
 import io
+
 from PIL import Image
+
 from opentrace.core.exif_engine import ExifEngine, generate_satellite_urls
 
 

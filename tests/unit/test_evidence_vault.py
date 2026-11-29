@@ -35,7 +35,7 @@ def test_custody_chain_verification_and_tamper_detection() -> None:
     vault = EvidenceVault()
     inv_id = "inv_case_002"
 
-    a1 = vault.store_artifact(
+    vault.store_artifact(
         investigation_id=inv_id,
         source_id="source.1",
         target_uri="https://site1.example.com",
@@ -43,7 +43,7 @@ def test_custody_chain_verification_and_tamper_detection() -> None:
         headers={},
         raw_payload="Payload 1",
     )
-    a2 = vault.store_artifact(
+    vault.store_artifact(
         investigation_id=inv_id,
         source_id="source.2",
         target_uri="https://site2.example.com",

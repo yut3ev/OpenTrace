@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from opentrace.api.schemas.common import AttributeStatus, AttributeVisibility, TargetType, TimestampKind
+from opentrace.api.schemas.common import (
+    TargetType,
+    TimestampKind,
+)
 from opentrace.api.schemas.profile import (
     AccountMetadataSchema,
     ProfileAttributeSchema,

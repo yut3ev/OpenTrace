@@ -1,6 +1,7 @@
 """Unit tests for Case Management Engine."""
 
 import pytest
+
 from opentrace.core.case_management import CaseManager
 
 
