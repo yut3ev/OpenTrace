@@ -22,6 +22,7 @@ dependencies = [
   "bcrypt>=4.0",
   "pyjwt>=2.8",
   "psycopg2-binary>=2.9",
+  "pillow>=10.0",
 ]
 
 [project.optional-dependencies]
@@ -68,6 +69,6 @@ mypy_path = "src"
 strict = true
 
 [[tool.mypy.overrides]]
-module = "psycopg2.*"
+module = ["psycopg2.*", "PIL.*"]
 ignore_missing_imports = true
 
