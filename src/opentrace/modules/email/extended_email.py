@@ -525,7 +525,11 @@ class HunterVerifierEmailModule(OSINTModule):
         url = f"https://api.hunter.io/v2/email-verifier?email={quote(target)}&api_key={api_key}"
         split_url = urlsplit(url)
         safe_query = urlencode(
-            [(k, v) for k, v in parse_qsl(split_url.query, keep_blank_values=True) if k != "api_key"]
+            [
+                (k, v)
+                for k, v in parse_qsl(split_url.query, keep_blank_values=True)
+                if k != "api_key"
+            ]
         )
         safe_url_for_hash = urlunsplit(
             (split_url.scheme, split_url.netloc, split_url.path, safe_query, split_url.fragment)
