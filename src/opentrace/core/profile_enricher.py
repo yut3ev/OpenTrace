@@ -60,7 +60,9 @@ class ProfileEnricher:
 
             f_eval = dict(f)
             if not f_eval.get("target_type") and target_type:
-                f_eval["target_type"] = target_type.value if hasattr(target_type, "value") else str(target_type)
+                f_eval["target_type"] = (
+                    target_type.value if hasattr(target_type, "value") else str(target_type)
+                )
             is_account = is_genuine_account_finding(f_eval)
             platform = f.get("source_name", "Unknown Source")
             data = f.get("data", {})
