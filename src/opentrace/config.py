@@ -54,6 +54,16 @@ class Settings:
     rate_limit_per_minute: int = 60
     auth_rate_limit_per_minute: int = 10
 
+    # GoSearch External Provider Settings (optional GPL-3.0 binary)
+    gosearch_enabled: bool = True
+    gosearch_executable_path: str | None = None
+    gosearch_pinned_version: str = "f512612242844b81a3fa5dece63d58f52697444e"
+    gosearch_timeout_seconds: float = 45.0
+    gosearch_max_concurrency: int = 4
+    gosearch_no_false_positives: bool = True
+    gosearch_max_results: int = 306
+    gosearch_enabled_categories: list[str] = field(default_factory=list)
+
 
 def load_settings() -> Settings:
     """Load settings from OPENTRACE_* environment variables, supporting canonical and alias keys."""
@@ -139,6 +149,25 @@ def load_settings() -> Settings:
     rate_limit_per_minute = int(os.getenv("OPENTRACE_RATE_LIMIT_PER_MINUTE", "60"))
     auth_rate_limit_per_minute = int(os.getenv("OPENTRACE_AUTH_RATE_LIMIT_PER_MINUTE", "10"))
 
+    gosearch_enabled = os.getenv("OPENTRACE_GOSEARCH_ENABLED", "true").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    gosearch_executable_path = os.getenv("OPENTRACE_GOSEARCH_EXECUTABLE_PATH") or None
+    gosearch_pinned_version = os.getenv(
+        "OPENTRACE_GOSEARCH_PINNED_VERSION",
+        "f512612242844b81a3fa5dece63d58f52697444e",
+    )
+    gosearch_timeout_seconds = float(os.getenv("OPENTRACE_GOSEARCH_TIMEOUT_SECONDS", "45.0"))
+    gosearch_max_concurrency = int(os.getenv("OPENTRACE_GOSEARCH_MAX_CONCURRENCY", "4"))
+    gosearch_no_false_positives = os.getenv(
+        "OPENTRACE_GOSEARCH_NO_FALSE_POSITIVES", "true"
+    ).lower() in ("1", "true", "yes")
+    gosearch_max_results = int(os.getenv("OPENTRACE_GOSEARCH_MAX_RESULTS", "306"))
+    gosearch_cats_raw = os.getenv("OPENTRACE_GOSEARCH_CATEGORIES", "")
+    gosearch_enabled_categories = [c.strip() for c in gosearch_cats_raw.split(",") if c.strip()]
+
     settings = Settings(
         environment=environment,
         storage_mode=storage_mode,
@@ -166,6 +195,14 @@ def load_settings() -> Settings:
         allow_registration=allow_registration,
         rate_limit_per_minute=rate_limit_per_minute,
         auth_rate_limit_per_minute=auth_rate_limit_per_minute,
+        gosearch_enabled=gosearch_enabled,
+        gosearch_executable_path=gosearch_executable_path,
+        gosearch_pinned_version=gosearch_pinned_version,
+        gosearch_timeout_seconds=gosearch_timeout_seconds,
+        gosearch_max_concurrency=gosearch_max_concurrency,
+        gosearch_no_false_positives=gosearch_no_false_positives,
+        gosearch_max_results=gosearch_max_results,
+        gosearch_enabled_categories=gosearch_enabled_categories,
     )
     validate_security_configuration(settings)
     return settings

@@ -115,6 +115,7 @@ from opentrace.modules.usernames.gaming_community import (
 )
 from opentrace.modules.usernames.github import GitHubUsernameModule
 from opentrace.modules.usernames.gitlab import GitLabUsernameModule
+from opentrace.modules.usernames.gosearch_provider import GoSearchProvider
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
@@ -470,6 +471,11 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(TelegramIntelligenceModule())
         for bb_us_adapter in load_blackbird_and_userscanner_adapters():
             reg.register(bb_us_adapter)
+
+        # ------------------------------------------------------------------
+        # GOSEARCH EXTERNAL USERNAME ENGINE (OPTIONAL GPL-3.0 SUBPROCESS)
+        # ------------------------------------------------------------------
+        reg.register(GoSearchProvider())
 
         _default_registry = reg
     return _default_registry

@@ -578,3 +578,42 @@ export interface PasswordKAnonResponse {
   algorithm?: string;
   status_code?: number;
 }
+
+export interface GoSearchDetails {
+  provider_id: string;
+  provider_name: string;
+  enabled: boolean;
+  installed: boolean;
+  executable_path?: string | null;
+  pinned_version: string;
+  version_info?: {
+    reported_version?: string | null;
+    pinned_version: string;
+    verified: boolean;
+  } | null;
+  go_toolchain: {
+    installed: boolean;
+    version?: string | null;
+    meets_minimum: boolean;
+  };
+  no_false_positives: boolean;
+  timeout_seconds: number;
+  max_results: number;
+  coverage: {
+    total_upstream_definitions: number;
+    deterministic_checks: number;
+    uncertain_definitions: number;
+    breach_modules_enabled: boolean;
+  };
+  last_run: {
+    status: string;
+    websites_configured: number;
+    websites_checked: number;
+    confirmed_profiles: number;
+    uncertain_matches: number;
+    failed_checks: number;
+    duration_ms: number;
+    executed_at?: string | null;
+    error_details?: string | null;
+  };
+}

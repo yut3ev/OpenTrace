@@ -2,6 +2,7 @@ import type {
   BreachProvider,
   BreachSearch,
   BreachSearchRequest,
+  GoSearchDetails,
   Investigation,
   InvestigationRequest,
   ManifestSource,
@@ -188,4 +189,10 @@ export const api = {
         body: JSON.stringify({ password }),
       }),
   },
+  gosearchDetails: () => request<GoSearchDetails>("/sources/gosearch"),
+  toggleGosearch: (enabled: boolean) =>
+    request<GoSearchDetails>("/sources/gosearch", {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    }),
 };
