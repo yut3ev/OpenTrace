@@ -20,8 +20,9 @@ from opentrace.modules.email.free_osint import (
     EmailRDAPDomainModule,
     EmailSecurityTxtModule,
 )
-from opentrace.modules.email.gravatar import GravatarEmailModule
+from opentrace.modules.email.gravatar import GravatarEmailModule, HashtrayGravatarUsernameModule
 from opentrace.modules.email.hibp import HaveIBeenPwnedEmailModule
+from opentrace.modules.email.mailaccess_discovery import MailAccessDiscoveryModule
 from opentrace.modules.email.security import EmailSecurityModule
 from opentrace.modules.email.syntax import EmailSyntaxModule
 from opentrace.modules.people.dblp import DblpAuthorModule
@@ -50,6 +51,10 @@ from opentrace.modules.phone.free_phone import (
 )
 from opentrace.modules.phone.numbering import PhoneNumberingModule
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
+from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
+from opentrace.modules.usernames.blackbird_and_userscanner import (
+    load_blackbird_and_userscanner_adapters,
+)
 from opentrace.modules.usernames.developer import (
     BitbucketUsernameModule,
     DevToUsernameModule,
@@ -454,6 +459,15 @@ def get_default_registry() -> ModuleRegistry:
         # ------------------------------------------------------------------
         for maigret_adapter in load_maigret_site_adapters():
             reg.register(maigret_adapter)
+
+        # ------------------------------------------------------------------
+        # FIVE MANDATORY INTEGRATIONS (Hashtray, Leaker, Blackbird, User-Scanner, MailAccess)
+        # ------------------------------------------------------------------
+        reg.register(HashtrayGravatarUsernameModule())
+        reg.register(LeakerBreachMetadataModule())
+        reg.register(MailAccessDiscoveryModule())
+        for bb_us_adapter in load_blackbird_and_userscanner_adapters():
+            reg.register(bb_us_adapter)
 
         _default_registry = reg
     return _default_registry
