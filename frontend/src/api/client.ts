@@ -2,6 +2,9 @@ import type {
   BreachProvider,
   BreachSearch,
   BreachSearchRequest,
+  DirectSearchLink,
+  DirectSearchSource,
+  DirectSearchSummary,
   GoSearchDetails,
   Investigation,
   InvestigationRequest,
@@ -200,4 +203,20 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ enabled }),
     }),
+  directSearch: {
+    sources: (params?: { target_type?: string; category?: string; priority?: string; search?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.target_type) query.set("target_type", params.target_type);
+      if (params?.category) query.set("category", params.category);
+      if (params?.priority) query.set("priority", params.priority);
+      if (params?.search) query.set("search", params.search);
+      const qs = query.toString();
+      return request<DirectSearchSource[]>(`/sources/direct-search${qs ? `?${qs}` : ""}`);
+    },
+    links: (target: string, targetType: string, limit: number = 20) =>
+      request<DirectSearchLink[]>(
+        `/sources/direct-search/links?target=${encodeURIComponent(target)}&target_type=${encodeURIComponent(targetType)}&limit=${limit}`
+      ),
+    summary: () => request<DirectSearchSummary>("/sources/direct-search/summary"),
+  },
 };

@@ -1640,6 +1640,20 @@ sources:
   limitations:
   - Requires official HIBP_API_KEY. Reports requires_api_key when unconfigured.
   - Indicates presence in public disclosures, not password compromise.
+- id: email.xposedornot
+  name: XposedOrNot
+  category: email
+  target_type: email
+  access_type: public_api
+  source_url: https://xposedornot.com
+  status: implemented
+  capabilities:
+  - public_api
+  - tested
+  description: Queries official XposedOrNot public API for safe breach exposure metadata and incident names.
+  limitations:
+  - Safe metadata only; never stores or displays raw stolen credentials or dumps.
+  - Upstream rate limits apply.
 - id: email.github_commits
   name: GitHub
   category: developer

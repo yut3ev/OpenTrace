@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from opentrace.api.dependencies import get_investigation_user, get_registry
+from opentrace.core.direct_search import DirectSearchCatalog
 from opentrace.modules.manifest import get_source_manifest_entry, load_manifest
 from opentrace.modules.registry import ModuleRegistry
 from opentrace.modules.usernames.gosearch_provider import GoSearchProvider
@@ -52,6 +53,8 @@ def _infer_provider_and_engine(source_id: str) -> tuple[str, str]:
         return "OpenTrace Telegram", "telegram_intel"
     if sid.startswith("breach."):
         return "OpenTrace Breach Intelligence", "breach_intel"
+    if "xposedornot" in sid:
+        return "XposedOrNot", "xposedornot"
     if sid.startswith("email."):
         return "OpenTrace Email Intelligence", "email_intel"
     return "OpenTrace Core", "native"
@@ -313,6 +316,76 @@ async def get_source_health(
     if not mod:
         raise HTTPException(status_code=404, detail=f"Active module '{source_id}' not found.")
     return await mod.health_check()
+
+
+class DirectSearchSourceSchema(BaseModel):
+    id: str
+    source_name: str
+    category: str
+    official_url: str
+    what_it_adds: str
+    integration_mode: str
+    login_requirement: str
+    priority: str
+    decision: str
+    verification_state: str
+    safety_and_implementation_notes: str
+    supported_input_types: list[str]
+    query_template: str | None = None
+    is_direct_search: bool = True
+    is_rejected: bool = False
+
+
+class DirectSearchLinkResponse(BaseModel):
+    id: str
+    title: str
+    category: str
+    direct_url: str
+    official_url: str
+    login_requirement: str
+    priority: str
+    integration_mode: str
+    is_manual: bool = True
+    notice: str
+
+
+@router.get("/direct-search", response_model=list[DirectSearchSourceSchema])
+async def list_direct_search_sources(
+    target_type: Annotated[str | None, Query(description="Filter by supported target type")] = None,
+    category: Annotated[str | None, Query(description="Filter by category")] = None,
+    priority: Annotated[str | None, Query(description="Filter by priority (P0, P1, P2)")] = None,
+    search: Annotated[str | None, Query(description="Keyword search in title/notes")] = None,
+    include_rejected: Annotated[bool, Query(description="Include rejected sources")] = False,
+) -> list[DirectSearchSourceSchema]:
+    """List curated 100-source Direct Search catalog entries."""
+    catalog = DirectSearchCatalog.get_instance()
+    items = catalog.list_sources(
+        target_type=target_type,
+        category=category,
+        priority=priority,
+        search=search,
+        include_rejected=include_rejected,
+    )
+    return [DirectSearchSourceSchema(**s.to_dict()) for s in items]
+
+
+@router.get("/direct-search/links", response_model=list[DirectSearchLinkResponse])
+async def get_direct_search_links(
+    target: Annotated[str, Query(description="Target identifier (email, username, domain, etc.)")],
+    target_type: Annotated[str, Query(description="Target type (email, username, domain, etc.)")],
+    limit: Annotated[int, Query(description="Maximum links to return", ge=1, le=50)] = 20,
+) -> list[DirectSearchLinkResponse]:
+    """Generate safe, pre-formatted direct search links for manual lookup on official provider sites."""
+    catalog = DirectSearchCatalog.get_instance()
+    links = catalog.build_search_links(target=target, target_type=target_type, limit=limit)
+    return [DirectSearchLinkResponse(**link) for link in links]
+
+
+@router.get("/direct-search/summary")
+async def get_direct_search_summary() -> dict[str, Any]:
+    """Return summary metrics for the curated 100-source expansion package."""
+    catalog = DirectSearchCatalog.get_instance()
+    return catalog.get_summary()
 
 
 @router.get("/{source_id}", response_model=SourceResponse)

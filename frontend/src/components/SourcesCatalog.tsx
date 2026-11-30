@@ -17,7 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../api/client";
-import type { GoSearchDetails, ManifestSource, PlatformStats } from "../types";
+import type { DirectSearchSource, DirectSearchSummary, GoSearchDetails, ManifestSource, PlatformStats } from "../types";
 
 export function SourcesCatalog() {
   const [sources, setSources] = useState<ManifestSource[]>([]);
@@ -25,6 +25,13 @@ export function SourcesCatalog() {
   const [gosearch, setGosearch] = useState<GoSearchDetails | null>(null);
   const [togglingGosearch, setTogglingGosearch] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // View Mode: Executable vs Curated 100-source Package
+  const [viewMode, setViewMode] = useState<"executable" | "curated100">("executable");
+  const [directSources, setDirectSources] = useState<DirectSearchSource[]>([]);
+  const [directSummary, setDirectSummary] = useState<DirectSearchSummary | null>(null);
+  const [curatedPriorityFilter, setCuratedPriorityFilter] = useState("all");
+  const [curatedCategoryFilter, setCuratedCategoryFilter] = useState("all");
 
   // Filters & Search
   const [filterText, setFilterText] = useState("");
@@ -43,6 +50,8 @@ export function SourcesCatalog() {
       api.sources().then((data) => setSources(data)),
       api.stats().then((st) => setStats(st)).catch(() => undefined),
       api.gosearchDetails().then((gs) => setGosearch(gs)).catch(() => undefined),
+      api.directSearch.sources().then((ds) => setDirectSources(ds)).catch(() => undefined),
+      api.directSearch.summary().then((sum) => setDirectSummary(sum)).catch(() => undefined),
     ]).finally(() => setLoading(false));
   }, []);
 
@@ -171,6 +180,25 @@ export function SourcesCatalog() {
     return matches;
   }, [sources, filterText, targetFilter, categoryFilter, statusFilter, providerFilter, sortBy]);
 
+  const filteredCurated = useMemo(() => {
+    return directSources.filter((s) => {
+      if (curatedPriorityFilter !== "all" && s.priority.toUpperCase() !== curatedPriorityFilter.toUpperCase()) {
+        return false;
+      }
+      if (curatedCategoryFilter !== "all" && !s.category.toLowerCase().includes(curatedCategoryFilter.toLowerCase())) {
+        return false;
+      }
+      if (filterText) {
+        const text = filterText.toLowerCase();
+        const inName = s.source_name.toLowerCase().includes(text);
+        const inAdds = s.what_it_adds.toLowerCase().includes(text);
+        const inNotes = s.safety_and_implementation_notes.toLowerCase().includes(text);
+        if (!inName && !inAdds && !inNotes) return false;
+      }
+      return true;
+    });
+  }, [directSources, curatedPriorityFilter, curatedCategoryFilter, filterText]);
+
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
@@ -191,28 +219,321 @@ export function SourcesCatalog() {
 
   return (
     <div className="panel" style={{ marginTop: "18px" }}>
-      {/* Header */}
-      <div className="sectionTitle">
-        <span className="number">SRC</span>
-        <div>
-          <h2>Public Source Registry & Coverage Catalog</h2>
-          <p>
-            {sources.length.toLocaleString()} cataloged sources · Transparently separating operational
-            adapters from roadmap definitions across all OSINT targets.
-          </p>
-        </div>
-      </div>
-
-      {/* Telemetry Metrics Banner */}
+      {/* Header and Mode Switcher */}
       <div
         style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
           gap: "12px",
           marginBottom: "18px",
         }}
       >
+        <div className="sectionTitle" style={{ margin: 0 }}>
+          <span className="number">SRC</span>
+          <div>
+            <h2>Public Source Registry & Coverage Catalog</h2>
+            <p>
+              {viewMode === "executable"
+                ? `${sources.length.toLocaleString()} cataloged sources · Transparently separating operational adapters from roadmap definitions.`
+                : `${directSources.length || 100} curated expansion sources · Manual direct-search, APIs, tools, datasets, and crawler targets.`}
+            </p>
+          </div>
+        </div>
+
         <div
+          style={{
+            display: "flex",
+            gap: "6px",
+            background: "#161b22",
+            padding: "4px",
+            borderRadius: "8px",
+            border: "1px solid #30363d",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode("executable")}
+            style={{
+              background: viewMode === "executable" ? "#21262d" : "transparent",
+              color: viewMode === "executable" ? "#58a6ff" : "#8b949e",
+              border: viewMode === "executable" ? "1px solid #388bfd" : "1px solid transparent",
+              padding: "6px 12px",
+              borderRadius: "6px",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Executable Engine ({sources.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("curated100")}
+            style={{
+              background: viewMode === "curated100" ? "#1f3a2b" : "transparent",
+              color: viewMode === "curated100" ? "#3fb950" : "#8b949e",
+              border: viewMode === "curated100" ? "1px solid #2ea043" : "1px solid transparent",
+              padding: "6px 12px",
+              borderRadius: "6px",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            100-Source Curated & Direct Search ({directSources.length || 100})
+          </button>
+        </div>
+      </div>
+
+      {viewMode === "curated100" ? (
+        <div>
+          {/* Curated Telemetry Summary */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "12px",
+              marginBottom: "18px",
+            }}
+          >
+            <div style={{ background: "#161b22", border: "1px solid #30363d", borderRadius: "8px", padding: "14px" }}>
+              <div style={{ color: "#58a6ff", fontSize: "0.8rem", fontWeight: "600" }}>TOTAL CURATED SOURCES</div>
+              <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#f0f6fc", marginTop: "4px" }}>
+                {directSummary?.total_curated_sources || directSources.length || 100}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>Complete expansion package</div>
+            </div>
+            <div style={{ background: "#161b22", border: "1px solid #30363d", borderRadius: "8px", padding: "14px" }}>
+              <div style={{ color: "#3fb950", fontSize: "0.8rem", fontWeight: "600" }}>P0 CORE INTEGRATIONS</div>
+              <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#3fb950", marginTop: "4px" }}>
+                {directSummary?.p0_sources || 14}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>Primary engines & datasets</div>
+            </div>
+            <div style={{ background: "#161b22", border: "1px solid #30363d", borderRadius: "8px", padding: "14px" }}>
+              <div style={{ color: "#f1b343", fontSize: "0.8rem", fontWeight: "600" }}>P1 ENRICHMENT & CTI</div>
+              <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#f1b343", marginTop: "4px" }}>
+                {directSummary?.p1_sources || 62}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>Specialized OSINT & threat APIs</div>
+            </div>
+            <div style={{ background: "#161b22", border: "1px solid #30363d", borderRadius: "8px", padding: "14px" }}>
+              <div style={{ color: "#00f0ff", fontSize: "0.8rem", fontWeight: "600" }}>P2 DIRECT SEARCH / MANUAL</div>
+              <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#00f0ff", marginTop: "4px" }}>
+                {directSummary?.p2_direct_search || 23}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>Operator-facing portals</div>
+            </div>
+            <div style={{ background: "#161b22", border: "1px solid #30363d", borderRadius: "8px", padding: "14px" }}>
+              <div style={{ color: "#f85149", fontSize: "0.8rem", fontWeight: "600" }}>POLICY REJECTED</div>
+              <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#f85149", marginTop: "4px" }}>
+                {directSummary?.rejected_sources || 1}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>Account enumeration disabled</div>
+            </div>
+          </div>
+
+          {/* Transparent Notice */}
+          <div
+            style={{
+              background: "#0d1117",
+              border: "1px solid #388bfd",
+              borderRadius: "6px",
+              padding: "10px 14px",
+              marginBottom: "16px",
+              fontSize: "12px",
+              color: "#c9d1d9",
+              lineHeight: 1.5,
+            }}
+          >
+            <strong>Note on Direct Search & Safe Intelligence:</strong> Direct search links open the official provider's search page in a new tab; they do not count as automated executions. Safe breach intelligence returns metadata, incident names, dates, and affected categories only — raw stolen credentials, stealer logs, and private messages are explicitly excluded.
+          </div>
+
+          {/* Filter Bar */}
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px", alignItems: "center" }}>
+            <div style={{ position: "relative", flex: "1 1 240px" }}>
+              <Search size={14} style={{ position: "absolute", left: "10px", top: "10px", color: "#8b949e" }} />
+              <input
+                type="text"
+                placeholder="Search curated 100 sources..."
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "8px 10px 8px 32px",
+                  background: "#161b22",
+                  border: "1px solid #30363d",
+                  borderRadius: "6px",
+                  color: "#f0f6fc",
+                  fontSize: "13px",
+                }}
+              />
+            </div>
+            <select
+              value={curatedPriorityFilter}
+              onChange={(e) => setCuratedPriorityFilter(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                background: "#161b22",
+                border: "1px solid #30363d",
+                borderRadius: "6px",
+                color: "#c9d1d9",
+                fontSize: "13px",
+              }}
+            >
+              <option value="all">All Priorities</option>
+              <option value="P0">P0 Core Integrations</option>
+              <option value="P1">P1 Enrichment & CTI</option>
+              <option value="P2">P2 Direct Search</option>
+              <option value="Reject">Rejected / Blocked</option>
+            </select>
+            <select
+              value={curatedCategoryFilter}
+              onChange={(e) => setCuratedCategoryFilter(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                background: "#161b22",
+                border: "1px solid #30363d",
+                borderRadius: "6px",
+                color: "#c9d1d9",
+                fontSize: "13px",
+              }}
+            >
+              <option value="all">All Categories</option>
+              <option value="Username">Username / SOCMINT</option>
+              <option value="Email">Email / Breach / CTI</option>
+              <option value="Domain">Domain / Search / Web Archive</option>
+              <option value="Public Records">Public Records / Academic</option>
+              <option value="Scraping">Scraping / Crawling</option>
+            </select>
+            <span style={{ fontSize: "12px", color: "#8b949e" }}>
+              Showing {filteredCurated.length} of {directSources.length || 100} sources
+            </span>
+          </div>
+
+          {/* Cards Grid */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))", gap: "12px" }}>
+            {filteredCurated.map((s) => (
+              <div
+                key={s.id}
+                style={{
+                  background: s.is_rejected ? "#1a0f0f" : "#161b22",
+                  border: s.is_rejected ? "1px solid #da3633" : "1px solid #30363d",
+                  borderRadius: "8px",
+                  padding: "14px",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "6px" }}>
+                    <h3 style={{ margin: 0, fontSize: "15px", color: s.is_rejected ? "#f85149" : "#f0f6fc", fontWeight: 600 }}>
+                      {s.source_name}
+                    </h3>
+                    <span
+                      style={{
+                        fontSize: "10px",
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: "4px",
+                        background:
+                          s.priority === "P0"
+                            ? "#1f3a2b"
+                            : s.priority === "P1"
+                            ? "#382400"
+                            : s.is_rejected
+                            ? "#3d1414"
+                            : "#162b3a",
+                        color:
+                          s.priority === "P0"
+                            ? "#3fb950"
+                            : s.priority === "P1"
+                            ? "#f1b343"
+                            : s.is_rejected
+                            ? "#f85149"
+                            : "#58a6ff",
+                        border:
+                          s.priority === "P0"
+                            ? "1px solid #2ea043"
+                            : s.priority === "P1"
+                            ? "1px solid #795400"
+                            : s.is_rejected
+                            ? "1px solid #da3633"
+                            : "1px solid #388bfd",
+                      }}
+                    >
+                      {s.priority}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "11px", color: "#58a6ff", marginBottom: "6px" }}>{s.category}</div>
+                  <p style={{ margin: "0 0 8px 0", fontSize: "12px", color: "#c9d1d9", lineHeight: 1.4 }}>
+                    {s.what_it_adds}
+                  </p>
+                  <div style={{ fontSize: "11px", color: "#8b949e", marginBottom: "8px" }}>
+                    <strong>Mode:</strong> {s.integration_mode} · <strong>Auth:</strong> {s.login_requirement}
+                  </div>
+                  {s.safety_and_implementation_notes && (
+                    <div
+                      style={{
+                        fontSize: "10px",
+                        color: s.is_rejected ? "#f85149" : "#8b949e",
+                        background: "#0d1117",
+                        padding: "6px 8px",
+                        borderRadius: "4px",
+                        border: "1px solid #21262d",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      {s.safety_and_implementation_notes}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "8px" }}>
+                  <span style={{ fontSize: "10px", color: "#8b949e" }}>
+                    Targets: {s.supported_input_types.join(", ")}
+                  </span>
+                  {s.official_url && (
+                    <a
+                      href={s.official_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        fontSize: "11px",
+                        color: s.is_rejected ? "#8b949e" : "#58a6ff",
+                        textDecoration: "none",
+                        padding: "4px 8px",
+                        borderRadius: "4px",
+                        background: "#21262d",
+                        border: "1px solid #30363d",
+                      }}
+                    >
+                      <ExternalLink size={11} /> Open Site
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Telemetry Metrics Banner */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: "12px",
+              marginBottom: "18px",
+            }}
+          >
+            <div
           style={{
             background: "#161b22",
             border: "1px solid #30363d",
@@ -919,6 +1240,8 @@ export function SourcesCatalog() {
             Last <ChevronsRight size={14} />
           </button>
         </div>
+      )}
+      </>
       )}
     </div>
   );

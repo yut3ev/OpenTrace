@@ -720,3 +720,45 @@ export interface GoSearchDetails {
     error_details?: string | null;
   };
 }
+
+export interface DirectSearchSource {
+  id: string;
+  source_name: string;
+  category: string;
+  official_url: string;
+  what_it_adds: string;
+  integration_mode: string;
+  login_requirement: string;
+  priority: string;
+  decision: string;
+  verification_state: string;
+  safety_and_implementation_notes: string;
+  supported_input_types: string[];
+  query_template?: string | null;
+  is_direct_search: boolean;
+  is_rejected: boolean;
+}
+
+export interface DirectSearchLink {
+  id: string;
+  title: string;
+  category: string;
+  direct_url: string;
+  official_url: string;
+  login_requirement: string;
+  priority: string;
+  integration_mode: string;
+  is_manual: boolean;
+  notice: string;
+}
+
+export interface DirectSearchSummary {
+  total_curated_sources: number;
+  p0_sources: number;
+  p1_sources: number;
+  p2_direct_search: number;
+  rejected_sources: number;
+  active_direct_search_links: number;
+  categories: string[];
+}
+

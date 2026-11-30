@@ -27,6 +27,7 @@ from opentrace.modules.email.hibp import HaveIBeenPwnedEmailModule
 from opentrace.modules.email.mailaccess_discovery import MailAccessDiscoveryModule
 from opentrace.modules.email.security import EmailSecurityModule
 from opentrace.modules.email.syntax import EmailSyntaxModule
+from opentrace.modules.email.xposedornot import XposedOrNotEmailModule
 from opentrace.modules.ip.infrastructure import (
     IpGeolocationAsnModule,
     IpGreyNoiseCommunityModule,
@@ -509,6 +510,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(GravatarEmailModule())
         reg.register(EmailSecurityModule())
         reg.register(HaveIBeenPwnedEmailModule())
+        reg.register(XposedOrNotEmailModule())
         reg.register(GitHubCommitsEmailModule())
         reg.register(PgpKeyserverEmailModule())
         reg.register(CrossrefAuthorEmailModule())

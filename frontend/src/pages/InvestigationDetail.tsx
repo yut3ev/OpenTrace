@@ -7,6 +7,7 @@ import { ProfileTimeline } from "../components/ProfileTimeline";
 import { ProfileMediaGallery } from "../components/ProfileMediaGallery";
 import { InteractiveLinkGraph } from "../components/InteractiveLinkGraph";
 import { GeoMapCanvas } from "../components/GeoMapCanvas";
+import { DirectSearchLinksCard } from "../components/DirectSearchLinksCard";
 import { api } from "../api/client";
 import type { Investigation } from "../types";
 
@@ -73,6 +74,33 @@ export function InvestigationDetail({
       metrics.unavailable > 0 ||
       metrics.rate_limited > 0 ||
       metrics.blocked > 0);
+
+  const req = currentInv.request;
+  const targetIdentifier =
+    req?.username ||
+    req?.email ||
+    req?.phone ||
+    req?.name ||
+    req?.web ||
+    req?.ip ||
+    req?.query ||
+    currentInv.findings?.[0]?.matched_identifier ||
+    "";
+  const targetTypeStr =
+    req?.target_type ||
+    (req?.username
+      ? "username"
+      : req?.email
+      ? "email"
+      : req?.phone
+      ? "phone"
+      : req?.name
+      ? "name"
+      : req?.web
+      ? "domain"
+      : req?.ip
+      ? "ip"
+      : "query");
 
   return (
     <div>
@@ -264,6 +292,10 @@ export function InvestigationDetail({
               </div>
             ))}
           </div>
+        )}
+
+        {targetIdentifier && (
+          <DirectSearchLinksCard target={targetIdentifier} targetType={targetTypeStr} />
         )}
 
         {currentInv.unified_profile && (
