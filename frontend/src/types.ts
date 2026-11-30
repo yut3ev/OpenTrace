@@ -456,3 +456,125 @@ export interface UnifiedIntelligenceProfile {
   cross_platform_correlations: Record<string, any>[];
   missing_or_restricted_fields: string[];
 }
+
+export type BreachSearchType = "email" | "username" | "name" | "phone" | "ip" | "domain";
+
+export type ProviderAvailability =
+  | "configured"
+  | "missing_api_key"
+  | "unsupported_search_type"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "disabled"
+  | "operational";
+
+export type BreachVerificationStatus =
+  | "confirmed_source_match"
+  | "reported_exposure"
+  | "unverified_claim"
+  | "no_match"
+  | "provider_unavailable"
+  | "search_type_unsupported";
+
+export interface BreachProvider {
+  provider_id: string;
+  name: string;
+  supported_search_types: BreachSearchType[];
+  requires_api_key: boolean;
+  env_key_name?: string | null;
+  free_tier_available: boolean;
+  pricing_note: string;
+  availability: ProviderAvailability;
+  enabled: boolean;
+  limitations: string[];
+}
+
+export interface BreachSourceReference {
+  provider_id: string;
+  provider_name: string;
+  reference_url?: string | null;
+  retrieved_at: string;
+}
+
+export interface BreachIncident {
+  incident_id: string;
+  breach_name: string;
+  affected_organization?: string | null;
+  affected_domain?: string | null;
+  incident_date?: string | null;
+  indexed_date?: string | null;
+  exposed_data_categories: string[];
+  reported_record_count?: number | null;
+  risk_classification?: string | null;
+  verification_status: BreachVerificationStatus;
+  confidence: string;
+  source_references: BreachSourceReference[];
+}
+
+export interface ExposureFinding {
+  finding_id: string;
+  provider_id: string;
+  provider_name: string;
+  breach_name: string;
+  affected_domain?: string | null;
+  incident_date?: string | null;
+  indexed_date?: string | null;
+  exposed_data_categories: string[];
+  reported_record_count?: number | null;
+  verification_status: BreachVerificationStatus;
+  risk_classification?: string | null;
+  confidence: string;
+  provider_response_status: string;
+  source_reference?: string | null;
+  visibility: string;
+  ip_observation_kind?: string | null;
+  is_identity_confirmed: boolean;
+  retrieved_at: string;
+}
+
+export interface BreachSearchProviderRun {
+  provider_id: string;
+  provider_name: string;
+  status: string;
+  availability: ProviderAvailability;
+  reason: string;
+  findings_count: number;
+  duration_ms: number;
+}
+
+export interface BreachSearchRequest {
+  query: string;
+  search_type: BreachSearchType;
+  domain_authorized?: boolean;
+  authorization_purpose?: string;
+  providers?: string[];
+}
+
+export interface BreachSearch {
+  search_id: string;
+  user_id?: string | null;
+  masked_query: string;
+  query_hmac: string;
+  search_type: BreachSearchType;
+  normalized_query: string;
+  ip_version?: number | null;
+  authorization_scope: string;
+  authorization_purpose?: string | null;
+  status: string;
+  providers_queried: number;
+  successful_providers: number;
+  failed_providers: number;
+  provider_runs: BreachSearchProviderRun[];
+  incidents: BreachIncident[];
+  findings: ExposureFinding[];
+  warnings: string[];
+  created_at: string;
+}
+
+export interface PasswordKAnonResponse {
+  exposed: boolean;
+  prefix_sent: string;
+  count: number;
+  algorithm?: string;
+  status_code?: number;
+}

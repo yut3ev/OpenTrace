@@ -1,8 +1,12 @@
 import type {
+  BreachProvider,
+  BreachSearch,
+  BreachSearchRequest,
   Investigation,
   InvestigationRequest,
   ManifestSource,
   ModuleInfo,
+  PasswordKAnonResponse,
   PlatformStats,
   TelegramIntelligenceReport,
   TelegramSearchRequest,
@@ -166,5 +170,22 @@ export const api = {
       request<{ module_id: string; repositories: Array<Record<string, unknown>> }>(
         "/telegram/sources"
       ),
+  },
+  breach: {
+    providers: () => request<BreachProvider[]>("/breach/providers"),
+    search: (payload: BreachSearchRequest) =>
+      request<BreachSearch>("/breach/search", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listSearches: (limit = 20) => request<BreachSearch[]>(`/breach/searches?limit=${limit}`),
+    getSearch: (searchId: string) => request<BreachSearch>(`/breach/searches/${searchId}`),
+    exportUrl: (searchId: string, fmt: "json" | "csv" | "html") =>
+      `${API_PREFIX}/breach/searches/${searchId}/export?fmt=${fmt}`,
+    checkPassword: (password: string) =>
+      request<PasswordKAnonResponse>("/breach/password-check", {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      }),
   },
 };

@@ -144,3 +144,23 @@ class StorageBackend(abc.ABC):
     async def delete_profile(self, profile_id: str) -> bool:
         """Delete a unified profile and its cascaded records."""
         ...
+
+    @abc.abstractmethod
+    async def save_breach_search(self, search: Any) -> None:
+        """Persist a BreachSearch record and its incidents, findings, and provider runs."""
+        ...
+
+    @abc.abstractmethod
+    async def get_breach_search(self, search_id: str) -> Any | None:
+        """Retrieve a BreachSearch by its search_id."""
+        ...
+
+    @abc.abstractmethod
+    async def list_breach_searches(self, user_id: str | None = None, limit: int = 50) -> list[Any]:
+        """List persisted BreachSearch records."""
+        ...
+
+    @abc.abstractmethod
+    async def delete_breach_search(self, search_id: str) -> bool:
+        """Delete a BreachSearch record and its cascaded rows."""
+        ...

@@ -597,5 +597,140 @@ def validate_sources_cmd(
         raise typer.Exit(code=1)
 
 
+breach_app = typer.Typer(help="Breach Intelligence & Exposure Analysis commands.")
+app.add_typer(breach_app, name="breach")
+
+
+@breach_app.command("providers")
+def breach_providers(
+    json_output: Annotated[bool, typer.Option("--json", help="Print JSON output.")] = False,
+) -> None:
+    """List Breach Intelligence providers, capabilities, and key status."""
+    from opentrace.modules.breach import BreachIntelligenceOrchestrator
+
+    orch = BreachIntelligenceOrchestrator(storage=_get_orchestrator().storage)
+    providers = orch.list_providers()
+    if json_output:
+        console.print(json.dumps([p.model_dump(mode="json") for p in providers], indent=2))
+        return
+
+    table = Table(title="Breach Intelligence Providers")
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Name", style="bold")
+    table.add_column("Search Types", style="magenta")
+    table.add_column("Status", style="yellow")
+    table.add_column("Pricing / Key", style="dim")
+    for p in providers:
+        table.add_row(
+            p.provider_id,
+            p.name,
+            ", ".join(t.value for t in p.supported_search_types),
+            p.availability.value,
+            p.pricing_note or (p.env_key_name or "Free"),
+        )
+    console.print(table)
+
+
+@breach_app.command("search")
+def breach_search(
+    query: Annotated[str, typer.Argument(help="Target identifier to search.")],
+    search_type: Annotated[
+        str,
+        typer.Option("--type", "-t", help="email, username, name, phone, ip, or domain"),
+    ] = "email",
+    domain_authorized: Annotated[
+        bool,
+        typer.Option("--domain-authorized", help="Confirm authorization for domain assessment."),
+    ] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Print JSON output.")] = False,
+) -> None:
+    """Run a metadata-only Breach Intelligence search."""
+    from opentrace.modules.breach import (
+        BreachIntelligenceOrchestrator,
+        BreachSearchRequest,
+        BreachSearchType,
+    )
+
+    try:
+        st = BreachSearchType(search_type.lower())
+        req = BreachSearchRequest(
+            query=query,
+            search_type=st,
+            domain_authorized=domain_authorized,
+        )
+        orch = BreachIntelligenceOrchestrator(storage=_get_orchestrator().storage)
+        res = asyncio.run(orch.search(req))
+    except ValueError as exc:
+        err_console.print(f"[red]Validation error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if json_output:
+        console.print(res.model_dump_json(indent=2))
+        return
+
+    console.print(
+        f"[bold cyan]Search ID:[/bold cyan] {res.search_id} | [bold]Target:[/bold] {res.masked_query} ({res.search_type.value})"
+    )
+    console.print(
+        f"[bold]Incidents:[/bold] {len(res.incidents)} | [bold]Providers queried:[/bold] {res.providers_queried} (ok: {res.successful_providers}, failed: {res.failed_providers})"
+    )
+    for w in res.warnings:
+        console.print(f"[yellow]Warning:[/yellow] {w}")
+    if res.incidents:
+        table = Table(title="Deduplicated Breach Incidents")
+        table.add_column("Breach", style="bold")
+        table.add_column("Domain", style="cyan")
+        table.add_column("Date")
+        table.add_column("Status", style="yellow")
+        table.add_column("Confidence")
+        table.add_column("Categories")
+        for inc in res.incidents:
+            table.add_row(
+                inc.breach_name,
+                inc.affected_domain or "-",
+                inc.incident_date or "-",
+                inc.verification_status.value,
+                inc.confidence,
+                ", ".join(inc.exposed_data_categories) or "-",
+            )
+        console.print(table)
+
+
+@breach_app.command("incidents")
+def breach_incidents(
+    search_id: Annotated[str, typer.Argument(help="Persisted Breach Search ID.")],
+) -> None:
+    """Show deduplicated breach incidents for a saved search."""
+    from opentrace.modules.breach import BreachIntelligenceOrchestrator
+
+    orch = BreachIntelligenceOrchestrator(storage=_get_orchestrator().storage)
+    res = asyncio.run(orch.get_search(search_id))
+    if res is None:
+        err_console.print(f"[red]Breach search not found:[/red] {search_id}")
+        raise typer.Exit(code=1)
+    console.print(json.dumps([i.model_dump(mode="json") for i in res.incidents], indent=2))
+
+
+@breach_app.command("report")
+def breach_report(
+    search_id: Annotated[str, typer.Argument(help="Persisted Breach Search ID.")],
+    fmt: Annotated[str, typer.Option("--format", "-f", help="json, csv, or html")] = "json",
+) -> None:
+    """Export a saved Breach Intelligence search report."""
+    from opentrace.modules.breach import BreachIntelligenceOrchestrator
+
+    orch = BreachIntelligenceOrchestrator(storage=_get_orchestrator().storage)
+    res = asyncio.run(orch.get_search(search_id))
+    if res is None:
+        err_console.print(f"[red]Breach search not found:[/red] {search_id}")
+        raise typer.Exit(code=1)
+    try:
+        content, _ = orch.render_export(res, fmt)
+    except ValueError as exc:
+        err_console.print(f"[red]Export error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(content)
+
+
 if __name__ == "__main__":
     app()

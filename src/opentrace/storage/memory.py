@@ -21,6 +21,7 @@ class MemoryStorage(StorageBackend):
         self._profiles: dict[str, dict[str, Any]] = {}
         self._profile_observations: list[dict[str, Any]] = []
         self._profile_relationships: list[dict[str, Any]] = []
+        self._breach_searches: dict[str, Any] = {}
         self._max_capacity = max_capacity
         self._lock = asyncio.Lock()
 
@@ -241,5 +242,44 @@ class MemoryStorage(StorageBackend):
                     for r in self._profile_relationships
                     if r.get("source_profile_id") != pid and r.get("target_profile_id") != pid
                 ]
+                return True
+            return False
+
+    async def save_breach_search(self, search: Any) -> None:
+        async with self._lock:
+            sid = str(getattr(search, "search_id", None) or search["search_id"])
+            if (
+                sid not in self._breach_searches
+                and len(self._breach_searches) >= self._max_capacity
+            ):
+                oldest_key = next(iter(self._breach_searches))
+                del self._breach_searches[oldest_key]
+            self._breach_searches[sid] = copy.deepcopy(search)
+
+    async def get_breach_search(self, search_id: str) -> Any | None:
+        async with self._lock:
+            item = self._breach_searches.get(str(search_id))
+            return copy.deepcopy(item) if item is not None else None
+
+    async def list_breach_searches(self, user_id: str | None = None, limit: int = 50) -> list[Any]:
+        async with self._lock:
+            items = list(self._breach_searches.values())
+            if user_id is not None:
+                items = [
+                    x
+                    for x in items
+                    if (
+                        getattr(x, "user_id", None) if not isinstance(x, dict) else x.get("user_id")
+                    )
+                    == user_id
+                ]
+            items.reverse()
+            return copy.deepcopy(items[:limit])
+
+    async def delete_breach_search(self, search_id: str) -> bool:
+        async with self._lock:
+            sid = str(search_id)
+            if sid in self._breach_searches:
+                del self._breach_searches[sid]
                 return True
             return False

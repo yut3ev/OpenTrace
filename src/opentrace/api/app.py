@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import opentrace
 from opentrace.api.error_handlers import register_error_handlers
+from opentrace.api.routes.breach import router as breach_router
 from opentrace.api.routes.exports import router as exports_router
 from opentrace.api.routes.health import router as health_router
 from opentrace.api.routes.investigations import router as investigations_router
@@ -189,6 +190,7 @@ def create_app() -> FastAPI:
     v1_router.include_router(investigations_router)
     v1_router.include_router(profiles_router)
     v1_router.include_router(telegram_router)
+    v1_router.include_router(breach_router)
     v1_router.include_router(exports_router)
 
     app.include_router(v1_router)
