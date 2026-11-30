@@ -23,6 +23,7 @@ interface AccountMatrixProps {
 
 export const AccountMatrix: React.FC<AccountMatrixProps> = ({ accounts }) => {
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [selectedFilter, setSelectedFilter] = useState<"all" | "verified" | "candidate" | "unverified">("all");
 
   if (!accounts || accounts.length === 0) {
     return (
@@ -36,46 +37,146 @@ export const AccountMatrix: React.FC<AccountMatrixProps> = ({ accounts }) => {
     setExpandedIndex(expandedIndex === idx ? null : idx);
   };
 
+  const verifiedCount = accounts.filter(a => !a.verification_state || a.verification_state === "verified").length;
+  const candidateCount = accounts.filter(a => a.verification_state === "candidate").length;
+  const unverifiedCount = accounts.filter(a => a.verification_state === "unverified").length;
+
+  const filteredAccounts = accounts.filter(a => {
+    if (selectedFilter === "all") return true;
+    if (selectedFilter === "verified") return !a.verification_state || a.verification_state === "verified";
+    if (selectedFilter === "candidate") return a.verification_state === "candidate";
+    if (selectedFilter === "unverified") return a.verification_state === "unverified";
+    return true;
+  });
+
   return (
-    <div className="account-matrix-grid">
-      {accounts.map((acc, idx) => {
-        const createdDate = acc.created_at ? new Date(acc.created_at).toLocaleDateString() : null;
-        const hasEnrichment = !!(
-          (acc.public_emails && acc.public_emails.length > 0) ||
-          acc.developer_activity ||
-          (acc.cryptographic_keys && acc.cryptographic_keys.length > 0)
-        );
-        const isExpanded = expandedIndex === idx;
+    <div>
+      {/* Category separation tabs */}
+      <div style={{ display: "flex", gap: "8px", marginBottom: "12px", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          onClick={() => setSelectedFilter("all")}
+          style={{
+            background: selectedFilter === "all" ? "#21262d" : "#0d1117",
+            color: selectedFilter === "all" ? "#58a6ff" : "#8b949e",
+            border: selectedFilter === "all" ? "1px solid #388bfd" : "1px solid #30363d",
+            padding: "4px 10px",
+            borderRadius: "4px",
+            fontSize: "12px",
+            cursor: "pointer",
+          }}
+        >
+          All Accounts ({accounts.length})
+        </button>
+        {verifiedCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectedFilter("verified")}
+            style={{
+              background: selectedFilter === "verified" ? "#1f3a2b" : "#0d1117",
+              color: selectedFilter === "verified" ? "#3fb950" : "#8b949e",
+              border: selectedFilter === "verified" ? "1px solid #2ea043" : "1px solid #30363d",
+              padding: "4px 10px",
+              borderRadius: "4px",
+              fontSize: "12px",
+              cursor: "pointer",
+            }}
+          >
+            Verified ({verifiedCount})
+          </button>
+        )}
+        {candidateCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectedFilter("candidate")}
+            style={{
+              background: selectedFilter === "candidate" ? "#382400" : "#0d1117",
+              color: selectedFilter === "candidate" ? "#f1b343" : "#8b949e",
+              border: selectedFilter === "candidate" ? "1px solid #795400" : "1px solid #30363d",
+              padding: "4px 10px",
+              borderRadius: "4px",
+              fontSize: "12px",
+              cursor: "pointer",
+            }}
+          >
+            Candidate Accounts ({candidateCount})
+          </button>
+        )}
+        {unverifiedCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectedFilter("unverified")}
+            style={{
+              background: selectedFilter === "unverified" ? "#21262d" : "#0d1117",
+              color: selectedFilter === "unverified" ? "#c9d1d9" : "#8b949e",
+              border: selectedFilter === "unverified" ? "1px solid #8b949e" : "1px solid #30363d",
+              padding: "4px 10px",
+              borderRadius: "4px",
+              fontSize: "12px",
+              cursor: "pointer",
+            }}
+          >
+            Unverified ({unverifiedCount})
+          </button>
+        )}
+      </div>
 
-        return (
-          <div key={idx} className="platform-account-card">
-            <div className="card-top-row">
-              <div className="platform-brand">
-                {acc.avatar_url ? (
-                  <img src={acc.avatar_url} alt="" className="platform-avatar-thumb" />
-                ) : (
-                  <div className="platform-avatar-placeholder">
-                    {acc.platform.charAt(0).toUpperCase()}
+      <div className="account-matrix-grid">
+        {filteredAccounts.map((acc, idx) => {
+          const createdDate = acc.created_at ? new Date(acc.created_at).toLocaleDateString() : null;
+          const hasEnrichment = !!(
+            (acc.public_emails && acc.public_emails.length > 0) ||
+            acc.developer_activity ||
+            (acc.cryptographic_keys && acc.cryptographic_keys.length > 0)
+          );
+          const isExpanded = expandedIndex === idx;
+          const vState = acc.verification_state || "verified";
+
+          return (
+            <div key={idx} className="platform-account-card">
+              <div className="card-top-row">
+                <div className="platform-brand">
+                  {acc.avatar_url ? (
+                    <img src={acc.avatar_url} alt="" className="platform-avatar-thumb" />
+                  ) : (
+                    <div className="platform-avatar-placeholder">
+                      {acc.platform.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <h4 className="platform-name">{acc.platform}</h4>
+                      <span
+                        style={{
+                          fontSize: "9px",
+                          padding: "1px 5px",
+                          borderRadius: "10px",
+                          border: vState === "verified" ? "1px solid #2ea043" : vState === "candidate" ? "1px solid #795400" : "1px solid #484f58",
+                          color: vState === "verified" ? "#3fb950" : vState === "candidate" ? "#f1b343" : "#8b949e",
+                          background: vState === "verified" ? "#1f3a2b" : vState === "candidate" ? "#382400" : "#21262d",
+                          textTransform: "uppercase",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {vState}
+                      </span>
+                    </div>
+                    <span className="platform-handle mono">@{acc.username || "profile"}</span>
                   </div>
-                )}
-                <div>
-                  <h4 className="platform-name">{acc.platform}</h4>
-                  <span className="platform-handle mono">@{acc.username || "profile"}</span>
                 </div>
-              </div>
 
-              {acc.profile_url && (
-                <a 
-                  href={acc.profile_url} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="external-profile-btn"
-                  title="Open public profile"
-                >
-                  <ExternalLink size={14} />
-                </a>
-              )}
-            </div>
+                {acc.profile_url && (
+                  <a 
+                    href={acc.profile_url} 
+                    target="_blank" 
+                    rel="noopener noreferrer" 
+                    className="external-profile-btn"
+                    title="Open public profile"
+                  >
+                    <ExternalLink size={14} />
+                  </a>
+                )}
+              </div>
 
             {acc.display_name && acc.display_name !== acc.username && (
               <div className="account-realname">
@@ -229,6 +330,7 @@ export const AccountMatrix: React.FC<AccountMatrixProps> = ({ accounts }) => {
           </div>
         );
       })}
+      </div>
     </div>
   );
 };

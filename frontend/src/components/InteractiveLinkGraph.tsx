@@ -34,6 +34,8 @@ const TYPE_COLORS: Record<string, string> = {
   platform: "#818cf8",
   domain: "#14b8a6",
   web: "#06b6d4",
+  commit_email: "#f97316",
+  public_key: "#a855f7",
 };
 
 export const InteractiveLinkGraph: React.FC<InteractiveLinkGraphProps> = ({
@@ -42,7 +44,7 @@ export const InteractiveLinkGraph: React.FC<InteractiveLinkGraphProps> = ({
 }) => {
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [activeTypes, setActiveTypes] = useState<Set<string>>(
-    new Set(["username", "email", "phone", "name", "platform", "domain", "web"])
+    new Set(["username", "email", "commit_email", "public_key", "phone", "name", "platform", "domain", "web"])
   );
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });

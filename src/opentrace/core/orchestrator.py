@@ -249,6 +249,10 @@ class InvestigationOrchestrator:
             else:
                 metrics.error += 1
 
+        # Accurately count eligible modules that were never attempted (e.g. timeout / skipped)
+        unattempted = max(0, metrics.eligible - metrics.attempted)
+        metrics.skipped += unattempted
+
         return metrics
 
     async def run_investigation(
@@ -414,7 +418,16 @@ class InvestigationOrchestrator:
                     timeout=max_runtime,
                 )
             except TimeoutError:
-                warnings.append(f"Investigation hit global runtime limit of {max_runtime}s.")
+                unattempted_mods = [
+                    m.metadata.id for m, _ in module_pairs if m.metadata.id not in module_statuses
+                ]
+                msg = f"Investigation hit global runtime limit of {max_runtime}s."
+                if unattempted_mods:
+                    sample_unexecuted = ", ".join(unattempted_mods[:8])
+                    more_count = len(unattempted_mods) - 8
+                    suffix = f" and {more_count} more" if more_count > 0 else ""
+                    msg += f" {len(unattempted_mods)} eligible provider(s) not executed: {sample_unexecuted}{suffix}."
+                warnings.append(msg)
 
             # Optional recursive pivoting across discovered entities
             searched_targets: set[tuple[str, str]] = {
@@ -422,8 +435,16 @@ class InvestigationOrchestrator:
                 for t, val in normalized_targets.items()
             }
 
+            elapsed_after_primary = time.perf_counter() - start_time
+            primary_timed_out = warnings and any("runtime limit" in w for w in warnings)
+
             if req.enable_pivot and req.max_pivot_depth > 0:
-                current_depth = 0
+                if primary_timed_out or elapsed_after_primary >= max_runtime:
+                    warnings.append(
+                        "Recursive pivoting skipped: global execution budget exhausted by primary targets."
+                    )
+                else:
+                    current_depth = 0
                 while current_depth < req.max_pivot_depth:
                     current_depth += 1
                     # Extract entities from confirmed findings
