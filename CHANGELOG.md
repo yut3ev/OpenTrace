@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-30
+
+### Added
+- **Automated Verification Engine (`opentrace.audit`):** Added `python -m opentrace.audit` supporting `--all`, `--backend`, `--sources`, `--security`, `--db`, `--frontend`, and JSON/Markdown export.
+- **System Health & Verification Page:** Live audit view in frontend with 8 architectural pillars and 4 top metric cards.
+- **Controlled Public Crawler (`core.crawler`):** Bounded web crawler with robots.txt parser, host rate limiting, 2MB size cap, and public document discovery (`.pdf`, `.docx`).
+- **Curated 100-Source Catalog (`core.direct_search`):** Ingested and categorized 100 curated sources across P0, P1, P2, and ethical reject policies.
+- **XposedOrNot Integration (`modules.email.xposedornot`):** Zero-cost P0 breach metadata analysis without credential retention.
+
+### Security
+- **CodeQL Alert Remediations:** Resolved alerts #10, #12, #19, #20, and #21 (eliminated API key dataflow into evidence hashes, enforced TLS 1.2+ minimums, and replaced substring URL checks with exact host matching).
+- **FastAPI python-multipart Dependency:** Added `python-multipart` to prevent form/file upload runtime errors.
+- **PyCryptodome Typing:** Configured MyPy strict overrides and explicit string casting for Keccak-512 hex returns.
+
+### CI/CD
+- **Independent CI Matrix:** Refactored GitHub Actions pipeline into 5 parallel independent jobs (Lint, MyPy, Pytest, Audit, and Frontend) to prevent failures from masking test results.
+
+---
+
 ## [Unreleased] - Milestone 1: Critical Security Remediations
 
 ### Security
