@@ -52,6 +52,7 @@ from opentrace.modules.phone.free_phone import (
 from opentrace.modules.phone.numbering import PhoneNumberingModule
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
 from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
+from opentrace.modules.telegram.orchestrator import TelegramIntelligenceModule
 from opentrace.modules.usernames.blackbird_and_userscanner import (
     load_blackbird_and_userscanner_adapters,
 )
@@ -466,6 +467,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(HashtrayGravatarUsernameModule())
         reg.register(LeakerBreachMetadataModule())
         reg.register(MailAccessDiscoveryModule())
+        reg.register(TelegramIntelligenceModule())
         for bb_us_adapter in load_blackbird_and_userscanner_adapters():
             reg.register(bb_us_adapter)
 

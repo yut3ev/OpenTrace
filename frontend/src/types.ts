@@ -303,6 +303,113 @@ export interface UnifiedProfile {
   platform_data: Record<string, unknown>;
 }
 
+// Telegram Intelligence Module Types
+export type TelegramSearchMode =
+  | "user_profile"
+  | "public_channel"
+  | "channel_posts"
+  | "link_discovery"
+  | "authorized_analysis";
+
+export interface TelegramSearchRequest {
+  query: string;
+  mode: TelegramSearchMode;
+  max_posts?: number;
+  authorized_scope_approved?: boolean;
+  allowed_chat_ids?: string[];
+  authorization_reason?: string;
+  include_gift_network?: boolean;
+}
+
+export interface TelegramObservation {
+  observation_id: string;
+  entity_id: string;
+  source_id: string;
+  telegram_identifier: string;
+  observation_type: string;
+  value: string;
+  source_url: string;
+  collected_at: string;
+  published_at?: string;
+  visibility: "public" | "authorized" | "unavailable";
+  collection_method: string;
+  confidence: string;
+  verification_status: string;
+  evidence_reference: string;
+}
+
+export interface TelegramIntelligenceReport {
+  investigation_id: string;
+  query: string;
+  normalized_identifier: string;
+  identifier_kind: string;
+  mode: TelegramSearchMode;
+  status: string;
+  partial_results: boolean;
+  warnings: string[];
+  resolution_explanation?: string;
+  source_statuses: Record<string, string>;
+  user_profile?: {
+    entity_id: string;
+    telegram_id?: string;
+    username?: string;
+    display_name?: string;
+    bio?: string;
+    avatar_url?: string;
+    profile_url: string;
+    exposed_links: string[];
+    published_channels: string[];
+    visibility: string;
+  };
+  channels: Array<{
+    entity_id: string;
+    username: string;
+    title?: string;
+    description?: string;
+    channel_url: string;
+    preview_url: string;
+    subscribers_count?: number;
+    preview_available: boolean;
+    visibility: string;
+  }>;
+  posts: Array<{
+    post_id: string;
+    channel_username: string;
+    post_url: string;
+    text: string;
+    published_at?: string;
+    views?: number;
+    reactions: Record<string, number>;
+    links: string[];
+    hashtags: string[];
+    media_refs: string[];
+    visibility: string;
+    evidence_hash: string;
+  }>;
+  observations: TelegramObservation[];
+  analytics: {
+    total_posts: number;
+    unique_posts: number;
+    duplicate_posts_removed: number;
+    top_hashtags: Array<{ tag: string; count: number }>;
+    top_domains: Array<{ domain: string; count: number }>;
+    posting_frequency_per_day: Record<string, number>;
+    cross_referenced_channels: string[];
+    extracted_urls: string[];
+  };
+  gift_edges: Array<{
+    edge_id: string;
+    source_id: string;
+    target_id: string;
+    relation_type: string;
+    gift_label?: string;
+    confidence: string;
+    verification_status: string;
+    provenance_url: string;
+  }>;
+  collected_at: string;
+}
+
 export interface PublicActivityEvent {
   event_id: string;
   platform: string;

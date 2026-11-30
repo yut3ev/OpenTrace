@@ -8,6 +8,7 @@ import { FeaturesPage } from "./pages/FeaturesPage";
 import { InvestigationDetail } from "./pages/InvestigationDetail";
 import { LandingPage } from "./pages/LandingPage";
 import { PrivacyTermsPage } from "./pages/PrivacyTermsPage";
+import { TelegramIntelligence } from "./pages/TelegramIntelligence";
 import type { Investigation, InvestigationRequest, ModuleInfo, PlatformStats, User } from "./types";
 
 export default function App() {
@@ -171,6 +172,9 @@ export default function App() {
             onDeleteHistory={handleDeleteHistory}
           />
         ))}
+
+      {/* Telegram Intelligence Page */}
+      {activeTab === "telegram" && <TelegramIntelligence />}
 
       {/* Standalone Sources Catalog Tab */}
       {activeTab === "sources" && (

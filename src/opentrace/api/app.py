@@ -19,6 +19,7 @@ from opentrace.api.routes.modules import router as modules_router
 from opentrace.api.routes.profiles import router as profiles_router
 from opentrace.api.routes.sources import router as sources_router
 from opentrace.api.routes.stats import router as stats_router
+from opentrace.api.routes.telegram import router as telegram_router
 from opentrace.config import get_settings
 from opentrace.logging_config import setup_logging
 
@@ -187,6 +188,7 @@ def create_app() -> FastAPI:
     v1_router.include_router(stats_router)
     v1_router.include_router(investigations_router)
     v1_router.include_router(profiles_router)
+    v1_router.include_router(telegram_router)
     v1_router.include_router(exports_router)
 
     app.include_router(v1_router)

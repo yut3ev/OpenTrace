@@ -1,0 +1,362 @@
+"""Telegram Intelligence Orchestrator, JSON/CSV Exporter, and OpenTrace Module Adapter."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+
+from opentrace.api.schemas.common import (
+    Confidence,
+    FindingStatus,
+    SourceStatus,
+    TargetType,
+    VerificationStatus,
+)
+from opentrace.config import get_settings
+from opentrace.core.evidence import compute_evidence_hash
+from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.modules.base import ModuleMetadata, OSINTModule
+from opentrace.modules.telegram.analytics import analyze_posts
+from opentrace.modules.telegram.authorized import (
+    fetch_via_bot_api,
+    redact_telegram_secrets,
+    validate_authorized_scope,
+)
+from opentrace.modules.telegram.gift_network import build_gift_and_channel_graph
+from opentrace.modules.telegram.models import (
+    TelegramIdentifierKind,
+    TelegramIntelligenceReport,
+    TelegramObservation,
+    TelegramSearchMode,
+    TelegramSearchRequest,
+    TelegramVisibility,
+)
+from opentrace.modules.telegram.parser import (
+    normalize_telegram_input,
+    parse_public_channel_preview,
+    parse_public_profile_html,
+)
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_csv(val: Any) -> str:
+    text = "" if val is None else str(val)
+    return "'" + text if text.startswith(_CSV_FORMULA_PREFIXES) else text
+
+
+class TelegramIntelligenceOrchestrator:
+    """Coordinates Telegram public & authorized investigations with provenance and exports."""
+
+    async def investigate(self, req: TelegramSearchRequest) -> TelegramIntelligenceReport:
+        inv_id = str(uuid.uuid4())
+        normalized, kind = normalize_telegram_input(req.query)
+        warnings: list[str] = []
+        source_statuses: dict[str, str] = {}
+        audit_events: list[dict[str, Any]] = []
+        observations: list[TelegramObservation] = []
+
+        if kind == TelegramIdentifierKind.unknown or not normalized:
+            return TelegramIntelligenceReport(
+                investigation_id=inv_id,
+                query=req.query,
+                normalized_identifier=normalized,
+                identifier_kind=kind,
+                mode=req.mode,
+                status="failed",
+                warnings=[
+                    f"Input '{req.query}' is not a valid Telegram @username, t.me URL, or numeric ID."
+                ],
+            )
+
+        # Numeric ID handling: honest explanation when public web resolution is impossible
+        if (
+            kind == TelegramIdentifierKind.numeric_id
+            and req.mode != TelegramSearchMode.authorized_analysis
+        ):
+            msg = (
+                f"Numeric Telegram ID '{normalized}' cannot be resolved through public t.me web previews alone. "
+                "Public resolution requires a username or explicitly authorized Bot/MTProto scope."
+            )
+            return TelegramIntelligenceReport(
+                investigation_id=inv_id,
+                query=req.query,
+                normalized_identifier=normalized,
+                identifier_kind=kind,
+                mode=req.mode,
+                status="partial",
+                partial_results=True,
+                resolution_explanation=msg,
+                warnings=[msg],
+                source_statuses={"telegram_public_web": "unsupported"},
+            )
+
+        # Authorized scope check if mode == authorized_analysis
+        if req.mode == TelegramSearchMode.authorized_analysis:
+            ok, err_msg, audit = validate_authorized_scope(req, normalized)
+            audit_events.append(audit)
+            if not ok:
+                return TelegramIntelligenceReport(
+                    investigation_id=inv_id,
+                    query=req.query,
+                    normalized_identifier=normalized,
+                    identifier_kind=kind,
+                    mode=req.mode,
+                    status="blocked",
+                    warnings=[err_msg or "Unauthorized scope"],
+                    source_statuses={"telegram_authorized_api": "blocked"},
+                    audit_events=audit_events,
+                )
+
+            chat_info, bot_status = await fetch_via_bot_api(normalized)
+            source_statuses["telegram_bot_api"] = bot_status
+            channels = [chat_info] if chat_info else []
+            if bot_status == "requires_api_key":
+                warnings.append("TELEGRAM_BOT_TOKEN is not configured; authorized API skipped.")
+            return TelegramIntelligenceReport(
+                investigation_id=inv_id,
+                query=req.query,
+                normalized_identifier=normalized,
+                identifier_kind=kind,
+                mode=req.mode,
+                status="completed" if chat_info else "partial",
+                partial_results=chat_info is None,
+                warnings=warnings,
+                source_statuses=source_statuses,
+                channels=channels,
+                audit_events=audit_events,
+            )
+
+        # Public Web Preview Collection (t.me & t.me/s)
+        settings = get_settings()
+        headers = {"User-Agent": settings.user_agent, "Accept-Language": "en-US,en;q=0.9"}
+        user_profile = None
+        channels = []
+        raw_posts = []
+
+        # 1. Public Profile Lookup (t.me/<username>)
+        profile_url = f"https://t.me/{normalized}"
+        try:
+            validate_safe_url(profile_url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=4.0), headers=headers
+            ) as client:
+                p_res = await client.get(profile_url)
+            if p_res.status_code == 200:
+                user_profile = parse_public_profile_html(p_res.text, normalized, profile_url)
+                source_statuses["telegram_public_profile"] = (
+                    "succeeded" if user_profile else "no_match"
+                )
+                if user_profile:
+                    observations.append(
+                        TelegramObservation(
+                            entity_id=user_profile.entity_id,
+                            source_id="telegram.public_profile",
+                            telegram_identifier=normalized,
+                            observation_type="public_profile",
+                            value=user_profile.display_name or normalized,
+                            source_url=profile_url,
+                            visibility=TelegramVisibility.public,
+                            confidence="high",
+                            verification_status="observed",
+                            evidence_reference=compute_evidence_hash(
+                                profile_url, 200, user_profile.display_name or ""
+                            ),
+                        )
+                    )
+            elif p_res.status_code == 429:
+                source_statuses["telegram_public_profile"] = "rate_limited"
+                warnings.append("Telegram public profile endpoint returned HTTP 429 rate limit.")
+            else:
+                source_statuses["telegram_public_profile"] = "unavailable"
+        except Exception as exc:
+            source_statuses["telegram_public_profile"] = "unavailable"
+            warnings.append(redact_telegram_secrets(f"Profile fetch error: {exc}"))
+
+        # 2. Public Channel Preview & Posts (t.me/s/<channel>)
+        preview_url = f"https://t.me/s/{normalized}"
+        try:
+            validate_safe_url(preview_url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(10.0, connect=4.0), headers=headers
+            ) as client:
+                c_res = await client.get(preview_url)
+            if c_res.status_code == 200:
+                chan_info, parsed_posts = parse_public_channel_preview(
+                    c_res.text, normalized, max_posts=req.max_posts
+                )
+                if chan_info.preview_available or chan_info.title:
+                    channels.append(chan_info)
+                    raw_posts.extend(parsed_posts)
+                    source_statuses["telegram_public_channel"] = "succeeded"
+                    observations.append(
+                        TelegramObservation(
+                            entity_id=chan_info.entity_id,
+                            source_id="telegram.tme_s_preview",
+                            telegram_identifier=normalized,
+                            observation_type="public_channel",
+                            value=chan_info.title or normalized,
+                            source_url=preview_url,
+                            visibility=TelegramVisibility.public,
+                            confidence="high",
+                            verification_status="observed",
+                            evidence_reference=compute_evidence_hash(
+                                preview_url, 200, chan_info.title or ""
+                            ),
+                        )
+                    )
+                else:
+                    source_statuses["telegram_public_channel"] = "no_match"
+            elif c_res.status_code == 429:
+                source_statuses["telegram_public_channel"] = "rate_limited"
+                warnings.append("Telegram t.me/s channel preview returned HTTP 429 rate limit.")
+            else:
+                source_statuses["telegram_public_channel"] = "unavailable"
+        except Exception as exc:
+            source_statuses["telegram_public_channel"] = "unavailable"
+            warnings.append(redact_telegram_secrets(f"Channel preview fetch error: {exc}"))
+
+        unique_posts, analytics = analyze_posts(raw_posts)
+        gift_edges = (
+            build_gift_and_channel_graph(user_profile, channels, unique_posts)
+            if req.include_gift_network
+            else []
+        )
+
+        is_partial = any(
+            v in ("rate_limited", "unavailable", "error") for v in source_statuses.values()
+        )
+        return TelegramIntelligenceReport(
+            investigation_id=inv_id,
+            query=req.query,
+            normalized_identifier=normalized,
+            identifier_kind=kind,
+            mode=req.mode,
+            status="partial" if is_partial else "completed",
+            partial_results=is_partial,
+            warnings=warnings,
+            source_statuses=source_statuses,
+            user_profile=user_profile,
+            channels=channels,
+            posts=unique_posts,
+            observations=observations,
+            analytics=analytics,
+            gift_edges=gift_edges,
+            audit_events=audit_events,
+        )
+
+    @staticmethod
+    def export_json(report: TelegramIntelligenceReport) -> str:
+        return json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False)
+
+    @staticmethod
+    def export_csv(report: TelegramIntelligenceReport) -> str:
+        buf = io.StringIO()
+        writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(
+            [
+                "post_id",
+                "channel_username",
+                "published_at",
+                "views",
+                "post_url",
+                "visibility",
+                "evidence_hash",
+                "text",
+            ]
+        )
+        for p in report.posts:
+            writer.writerow(
+                [
+                    _safe_csv(p.post_id),
+                    _safe_csv(p.channel_username),
+                    _safe_csv(p.published_at.isoformat() if p.published_at else ""),
+                    _safe_csv(p.views),
+                    _safe_csv(p.post_url),
+                    _safe_csv(p.visibility.value),
+                    _safe_csv(p.evidence_hash),
+                    _safe_csv(p.text),
+                ]
+            )
+        return buf.getvalue()
+
+
+class TelegramIntelligenceModule(OSINTModule):
+    """OpenTrace OSINTModule adapter integrating Telegram Intelligence into general investigations."""
+
+    _metadata = ModuleMetadata(
+        id="telegram.intelligence",
+        name="Telegram Public Intelligence",
+        version="1.0.0",
+        supported_targets=[TargetType.username, TargetType.web],
+        source_name="Telegram Public Preview",
+        source_url="https://t.me",
+        description="Extracts public Telegram profile, channel, post, and cross-reference intelligence.",
+        category="messaging",
+        access_type="public_web",
+        license="MIT",
+        limitations=[
+            "Public web previews only unless explicitly authorized.",
+            "Numeric user IDs cannot be resolved without public username or authorized Bot/MTProto scope.",
+        ],
+        timeout=10.0,
+        max_requests=2,
+    )
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return self._metadata
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        ctx = context or {}
+        inv_id = str(ctx.get("investigation_id", ""))
+        orch = TelegramIntelligenceOrchestrator()
+        report = await orch.investigate(
+            TelegramSearchRequest(query=target, mode=TelegramSearchMode.public_channel)
+        )
+        found = bool(report.user_profile or report.channels)
+        primary_url = (
+            report.channels[0].channel_url
+            if report.channels
+            else (
+                report.user_profile.profile_url
+                if report.user_profile
+                else f"https://t.me/{report.normalized_identifier}"
+            )
+        )
+        return [
+            {
+                "id": str(uuid.uuid4()),
+                "investigation_id": inv_id,
+                "module_id": self.metadata.id,
+                "source_id": self.metadata.id,
+                "source_name": self.metadata.source_name,
+                "target_type": ctx.get("target_type", TargetType.username.value),
+                "search_type": ctx.get("target_type", TargetType.username.value),
+                "matched_identifier": report.normalized_identifier,
+                "status": FindingStatus.found.value if found else FindingStatus.not_found.value,
+                "source_status": SourceStatus.succeeded.value
+                if found
+                else SourceStatus.no_match.value,
+                "verification_status": VerificationStatus.verified.value
+                if found
+                else VerificationStatus.unverified.value,
+                "title": f"Telegram public intelligence for '{report.normalized_identifier}'"
+                if found
+                else f"No public Telegram profile or channel for '{report.normalized_identifier}'",
+                "evidence": f"Evaluated public Telegram preview ({len(report.channels)} channel(s), {len(report.posts)} post(s)).",
+                "source_url": primary_url,
+                "observed_at": datetime.now(UTC),
+                "confidence": Confidence.high.value if found else Confidence.medium.value,
+                "data": report.model_dump(mode="json"),
+                "evidence_hash": compute_evidence_hash(
+                    primary_url, 200 if found else 404, report.normalized_identifier
+                ),
+            }
+        ]
