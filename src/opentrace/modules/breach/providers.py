@@ -77,13 +77,13 @@ def compute_keccak512_hex(data: bytes) -> str:
     try:
         from Cryptodome.Hash import keccak as ckeccak
 
-        return ckeccak.new(digest_bits=512, data=data).hexdigest()
+        return str(ckeccak.new(digest_bits=512, data=data).hexdigest())
     except Exception:
         pass
     try:
         from Crypto.Hash import keccak as ckeccak_alt
 
-        return ckeccak_alt.new(digest_bits=512, data=data).hexdigest()
+        return str(ckeccak_alt.new(digest_bits=512, data=data).hexdigest())
     except Exception as exc:
         raise RuntimeError(
             "Keccak-512 hashing requires pycryptodome (Cryptodome.Hash.keccak)"

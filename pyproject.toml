@@ -23,6 +23,7 @@ dependencies = [
   "pyjwt>=2.8",
   "psycopg2-binary>=2.9",
   "pillow>=10.0",
+  "pycryptodome>=3.20",
 ]
 
 [project.optional-dependencies]
@@ -69,6 +70,6 @@ mypy_path = "src"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["psycopg2.*", "PIL.*"]
+module = ["psycopg2.*", "PIL.*", "Cryptodome.*", "Crypto.*"]
 ignore_missing_imports = true
 
