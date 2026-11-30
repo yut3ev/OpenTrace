@@ -9,7 +9,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from opentrace.api.schemas.common import InvestigationStatus, SourceStatus, TargetType
+from opentrace.api.schemas.common import (
+    Confidence,
+    InvestigationStatus,
+    SourceStatus,
+    TargetType,
+    VerificationStatus,
+)
 from opentrace.api.schemas.investigation import (
     EdgeSchema,
     EntitySchema,
@@ -26,6 +32,7 @@ from opentrace.core.errors import ValidationError
 from opentrace.core.events import Event, EventBus, EventType
 from opentrace.core.normalization import (
     normalize_email,
+    normalize_ip,
     normalize_name,
     normalize_phone,
     normalize_username,
@@ -107,6 +114,12 @@ class InvestigationOrchestrator:
             except ValidationError as e:
                 warnings.append(f"Invalid web query '{req.web}': {e}")
 
+        if getattr(req, "ip", None):
+            try:
+                normalized[TargetType.ip] = normalize_ip(req.ip)  # type: ignore[arg-type]
+            except ValidationError as e:
+                warnings.append(f"Invalid IP address '{req.ip}': {e}")
+
         return normalized, warnings
 
     def _select_modules(
@@ -145,7 +158,12 @@ class InvestigationOrchestrator:
         else:
             # Automatic selection based on active target types and investigation profile
             for target_type in active_target_types:
-                mods_for_type = self.registry.list_for_target(target_type)
+                # In quick profile, prioritize unique canonical sources to minimize network requests
+                if profile == "quick" and target_type == TargetType.username:
+                    mods_for_type = self.registry.list_canonical_for_target(target_type)
+                else:
+                    mods_for_type = self.registry.list_for_target(target_type)
+
                 for mod in mods_for_type:
                     # Quick profile prioritizes fast, free/configured sources (timeout <= 5.0)
                     if profile == "quick" and (
@@ -230,6 +248,10 @@ class InvestigationOrchestrator:
                 metrics.skipped += 1
             else:
                 metrics.error += 1
+
+        # Accurately count eligible modules that were never attempted (e.g. timeout / skipped)
+        unattempted = max(0, metrics.eligible - metrics.attempted)
+        metrics.skipped += unattempted
 
         return metrics
 
@@ -352,14 +374,43 @@ class InvestigationOrchestrator:
                 self.settings.max_runtime,
             )
 
+            def _sanitize_finding(m_id: str, f: dict[str, Any], parent_id: str) -> dict[str, Any]:
+                res = dict(f)
+                if not res.get("id"):
+                    res["id"] = str(uuid.uuid4())
+                if not res.get("investigation_id"):
+                    res["investigation_id"] = parent_id
+                if not res.get("module_id"):
+                    res["module_id"] = m_id
+                if not res.get("source_id"):
+                    res["source_id"] = m_id
+                if not res.get("source_name"):
+                    res["source_name"] = m_id
+                if not res.get("title"):
+                    st = res.get("status", "finding")
+                    res["title"] = f"{m_id}: {st}"
+                if not res.get("evidence"):
+                    res["evidence"] = str(res.get("data") or "No evidence details provided.")
+                if not res.get("observed_at"):
+                    res["observed_at"] = datetime.now(UTC)
+                if not res.get("target_type"):
+                    res["target_type"] = TargetType.username.value
+                if not res.get("confidence"):
+                    res["confidence"] = (
+                        Confidence.none.value
+                        if res.get("status") in ("error", "not_found", "unknown")
+                        else Confidence.high.value
+                    )
+                if not res.get("verification_status"):
+                    res["verification_status"] = VerificationStatus.unverified.value
+                return res
+
             def _on_module_result(
                 mod_id: str, findings: list[dict[str, Any]], status_str: str
             ) -> None:
                 module_statuses[mod_id] = status_str
                 for f in findings:
-                    if "investigation_id" not in f or not f["investigation_id"]:
-                        f["investigation_id"] = inv_id
-                    all_findings.append(f)
+                    all_findings.append(_sanitize_finding(mod_id, f, inv_id))
 
             try:
                 await asyncio.wait_for(
@@ -367,7 +418,16 @@ class InvestigationOrchestrator:
                     timeout=max_runtime,
                 )
             except TimeoutError:
-                warnings.append(f"Investigation hit global runtime limit of {max_runtime}s.")
+                unattempted_mods = [
+                    m.metadata.id for m, _ in module_pairs if m.metadata.id not in module_statuses
+                ]
+                msg = f"Investigation hit global runtime limit of {max_runtime}s."
+                if unattempted_mods:
+                    sample_unexecuted = ", ".join(unattempted_mods[:8])
+                    more_count = len(unattempted_mods) - 8
+                    suffix = f" and {more_count} more" if more_count > 0 else ""
+                    msg += f" {len(unattempted_mods)} eligible provider(s) not executed: {sample_unexecuted}{suffix}."
+                warnings.append(msg)
 
             # Optional recursive pivoting across discovered entities
             searched_targets: set[tuple[str, str]] = {
@@ -375,8 +435,16 @@ class InvestigationOrchestrator:
                 for t, val in normalized_targets.items()
             }
 
+            elapsed_after_primary = time.perf_counter() - start_time
+            primary_timed_out = warnings and any("runtime limit" in w for w in warnings)
+
             if req.enable_pivot and req.max_pivot_depth > 0:
-                current_depth = 0
+                if primary_timed_out or elapsed_after_primary >= max_runtime:
+                    warnings.append(
+                        "Recursive pivoting skipped: global execution budget exhausted by primary targets."
+                    )
+                else:
+                    current_depth = 0
                 while current_depth < req.max_pivot_depth:
                     current_depth += 1
                     # Extract entities from confirmed findings
@@ -396,12 +464,20 @@ class InvestigationOrchestrator:
                                     (TargetType.email, entity.value.lower(), entity.id)
                                 )
                         elif entity.type == "username":
-                            key = ("username", entity.value.lower())
+                            u_val = entity.value.lower().strip()
+                            # Strict pivot guard: reject infrastructure handles and invalid username formats
+                            if (
+                                any(c in u_val for c in ["@", ".", "/", "\\", " "])
+                                or "_domain_" in u_val
+                                or "-vrsn" in u_val
+                                or len(u_val) < 2
+                                or len(u_val) > 40
+                            ):
+                                continue
+                            key = ("username", u_val)
                             if key not in searched_targets:
                                 searched_targets.add(key)
-                                new_targets.append(
-                                    (TargetType.username, entity.value.lower(), entity.id)
-                                )
+                                new_targets.append((TargetType.username, u_val, entity.id))
                         elif entity.type == "phone":
                             key = ("phone", entity.value)
                             if key not in searched_targets:
@@ -497,7 +573,13 @@ class InvestigationOrchestrator:
             duration = round(time.perf_counter() - start_time, 3)
 
             # Determine overall investigation status
-            if not module_statuses:
+            if warnings and any("runtime limit" in w for w in warnings):
+                final_status = (
+                    InvestigationStatus.partial
+                    if any(s == "completed" for s in module_statuses.values())
+                    else InvestigationStatus.failed
+                )
+            elif not module_statuses:
                 final_status = (
                     InvestigationStatus.completed if not tasks else InvestigationStatus.failed
                 )
@@ -728,9 +810,35 @@ class InvestigationOrchestrator:
         def _on_retry_result(mod_id: str, findings: list[dict[str, Any]], status_str: str) -> None:
             module_statuses[mod_id] = status_str
             for f in findings:
-                if "investigation_id" not in f or not f["investigation_id"]:
-                    f["investigation_id"] = investigation_id
-                all_findings.append(f)
+                res = dict(f)
+                if not res.get("id"):
+                    res["id"] = str(uuid.uuid4())
+                if not res.get("investigation_id"):
+                    res["investigation_id"] = investigation_id
+                if not res.get("module_id"):
+                    res["module_id"] = mod_id
+                if not res.get("source_id"):
+                    res["source_id"] = mod_id
+                if not res.get("source_name"):
+                    res["source_name"] = mod_id
+                if not res.get("title"):
+                    st = res.get("status", "finding")
+                    res["title"] = f"{mod_id}: {st}"
+                if not res.get("evidence"):
+                    res["evidence"] = str(res.get("data") or "No evidence details provided.")
+                if not res.get("observed_at"):
+                    res["observed_at"] = datetime.now(UTC)
+                if not res.get("target_type"):
+                    res["target_type"] = TargetType.username.value
+                if not res.get("confidence"):
+                    res["confidence"] = (
+                        Confidence.none.value
+                        if res.get("status") in ("error", "not_found", "unknown")
+                        else Confidence.high.value
+                    )
+                if not res.get("verification_status"):
+                    res["verification_status"] = VerificationStatus.unverified.value
+                all_findings.append(res)
 
         await self.scheduler.execute_tasks(tasks, on_result=_on_retry_result)
 

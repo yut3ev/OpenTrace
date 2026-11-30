@@ -1,4 +1,4 @@
-"""High-performance HTML metadata, OpenGraph, Twitter Card, and JSON-LD profile extractor."""
+"""High-performance HTML metadata, OpenGraph, Twitter Card, and JSON-LD profile extractor with anti-bot and false-positive guards."""
 
 from __future__ import annotations
 
@@ -26,9 +26,183 @@ JSON_LD_PATTERN = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+# Signatures for automated bot-protection and CAPTCHA challenge pages
+CAPTCHA_INDICATORS = [
+    ("cf-challenge", "Cloudflare Challenge"),
+    ("cf-turnstile", "Cloudflare Turnstile"),
+    ("challenge-platform", "Cloudflare Challenge Platform"),
+    ("just a moment...", "Cloudflare Browser Verification"),
+    ("attention required! | cloudflare", "Cloudflare Security Block"),
+    ("g-recaptcha", "Google reCAPTCHA"),
+    ("recaptcha/api.js", "Google reCAPTCHA"),
+    ("hcaptcha.com", "hCaptcha Challenge"),
+    ("validatecaptcha", "Captcha Verification"),
+    ("verify you are human", "Human Verification Challenge"),
+    ("verify that you are a human", "Human Verification Challenge"),
+    ("our systems have detected unusual traffic", "Google Bot Interception"),
+    ("unusual traffic from your computer network", "Google Bot Interception"),
+    ("datadome", "DataDome Bot Protection"),
+    ("perimeterx", "PerimeterX Bot Challenge"),
+    ("px-captcha", "PerimeterX Captcha"),
+    ("security check to access", "Generic Security Challenge"),
+    ("checking your browser before accessing", "Browser Integrity Check"),
+    ("enable javascript and cookies to continue", "Bot Protection Gate"),
+    ("press & hold to confirm you are", "PerimeterX Press & Hold"),
+]
+
+# Common generic platform marketing phrases that must NEVER be extracted as user bios
+PLATFORM_BOILERPLATE_PHRASES = [
+    "a computer science portal for geeks",
+    "is the largest, most trusted online community for developers",
+    "question and answer site for professional and enthusiast programmers",
+    "a question and answer site for",
+    "is where over 100 million developers shape the future",
+    "is a place to gain and share knowledge",
+    "join linkedin to view full profile",
+    "share your videos with friends, family",
+    "watch videos, listen to music",
+    "create an account or log in to",
+    "create an account or log into",
+    "the free encyclopedia that anyone can edit",
+    "sign up for a free account to",
+    "log in to see photos and videos",
+    "log in to view profile",
+    "log in to continue",
+    "join today to explore",
+    "see what people are saying",
+    "connect with friends and the world around you",
+    "official website of",
+    "an error occurred while processing your request",
+    "discover recipes, home ideas, style inspiration",
+    "listen to music, podcasts, and audiobooks",
+]
+
+
+def is_captcha_or_bot_challenge(html_content: str, status_code: int = 200) -> tuple[bool, str]:
+    """Detect if the response content is a bot protection challenge or CAPTCHA page."""
+    if not html_content or not isinstance(html_content, str):
+        return False, ""
+
+    snippet = html_content[:60000].lower()
+
+    # High-confidence pattern search
+    for indicator, label in CAPTCHA_INDICATORS:
+        if indicator in snippet:
+            return True, f"{label} detected"
+
+    # Status 403 / 503 with challenge keywords
+    if status_code in (403, 429, 503):
+        if any(
+            w in snippet for w in ["captcha", "robot", "bot detection", "access denied", "blocked"]
+        ):
+            return True, "Anti-bot challenge response"
+
+    return False, ""
+
+
+def is_generic_landing_or_login(
+    html_content: str, url: str = "", username: str = ""
+) -> tuple[bool, str]:
+    """Detect whether a response represents a generic directory, homepage, or login redirect."""
+    clean_url = (url or "").lower().split("?")[0].rstrip("/")
+    parsed = urllib.parse.urlsplit(clean_url)
+    path = parsed.path.rstrip("/")
+
+    # 1. URL Path checks for generic pages
+    generic_paths = {
+        "/users",
+        "/user",
+        "/profiles",
+        "/profile",
+        "/home",
+        "/login",
+        "/signin",
+        "/signup",
+        "/register",
+        "/auth",
+        "/explore",
+        "/search",
+        "/feed",
+        "/index",
+    }
+    if path in ("", "/"):
+        # If the username is part of the subdomain (e.g. alice.bandcamp.com, user.substack.com),
+        # then '/' is the user's profile root, NOT a generic landing page!
+        if not (username and username.lower() in parsed.netloc.lower()):
+            return True, f"Generic platform directory or homepage path: '{path or '/'}'"
+    elif path in generic_paths:
+        return True, f"Generic platform directory or homepage path: '{path}'"
+
+    if any(
+        seg in path
+        for seg in ["/login", "/signin", "/auth/login", "/session/new", "/accounts/login"]
+    ):
+        return True, "Redirected to authentication/login page"
+
+    if not html_content or not isinstance(html_content, str):
+        return False, ""
+
+    snippet = html_content[:40000]
+
+    # 2. Page title checks
+    title_match = TITLE_PATTERN.search(snippet)
+    if title_match:
+        page_title = html.unescape(title_match.group(1).strip()).lower()
+        if page_title in [
+            "login",
+            "sign in",
+            "log in",
+            "create account",
+            "sign up",
+            "home",
+            "welcome",
+        ]:
+            return True, f"Generic page title: '{page_title}'"
+        if (
+            username
+            and username.lower() not in page_title
+            and any(k in page_title for k in ["login to", "sign in to", "page not found", "404"])
+        ):
+            return True, f"Generic unauthenticated title: '{page_title}'"
+
+    # 3. Canonical URL divergence
+    canon_match = CANONICAL_PATTERN.search(snippet)
+    if canon_match:
+        canon_url = canon_match.group(1).strip().lower().rstrip("/")
+        canon_path = urllib.parse.urlsplit(canon_url).path.rstrip("/")
+        if canon_path in generic_paths:
+            return True, f"Canonical tag points to generic directory: '{canon_path or '/'}'"
+
+    return False, ""
+
+
+def is_platform_boilerplate_bio(bio: str, platform_name: str = "") -> bool:
+    """Check if an extracted biography text is actually generic platform marketing boilerplate."""
+    if not bio or not isinstance(bio, str):
+        return True
+
+    text = bio.strip().lower()
+    if len(text) < 4:
+        return True
+
+    # Check against known boilerplate phrases
+    for phrase in PLATFORM_BOILERPLATE_PHRASES:
+        if phrase in text:
+            return True
+
+    # Check if the bio is just repeating the platform's generic name + directory
+    if (
+        platform_name
+        and text.startswith(f"{platform_name.lower()} is")
+        and ("community" in text or "platform" in text)
+    ):
+        return True
+
+    return False
+
 
 def extract_html_metadata(html_content: str, base_url: str = "") -> dict[str, Any]:
-    """Parse public HTML markup and extract structured profile attributes."""
+    """Parse public HTML markup and extract structured profile attributes with false-positive filtering."""
     if not html_content or not isinstance(html_content, str):
         return {}
 
@@ -84,17 +258,22 @@ def extract_html_metadata(html_content: str, base_url: str = "") -> dict[str, An
         or json_ld_data.get("name")
         or page_title
     )
-    if display_name and " - " in display_name:
-        # Strip trailing platform branding like "Jane Doe - Medium" or "John (@john) / X"
+    if display_name and (" - " in display_name or " | " in display_name):
+        # Strip trailing platform branding like "Jane Doe - Medium" or "John (@john) | X"
         display_name = display_name.split(" - ")[0].split(" | ")[0].strip()
+
+    # Resolve Platform / Site Name
+    site_name = raw_meta.get("og:site_name")
 
     # Resolve Bio / Description
     bio = (
-        raw_meta.get("og:description")
+        json_ld_data.get("description")
+        or raw_meta.get("og:description")
         or raw_meta.get("twitter:description")
         or raw_meta.get("description")
-        or json_ld_data.get("description")
     )
+    if bio and is_platform_boilerplate_bio(bio, platform_name=site_name or ""):
+        bio = None
 
     # Resolve Avatar / Image URL
     avatar_url = (
@@ -120,13 +299,10 @@ def extract_html_metadata(html_content: str, base_url: str = "") -> dict[str, An
         or base_url
     )
 
-    # Resolve Platform / Site Name
-    site_name = raw_meta.get("og:site_name")
-
     # Filter out empty or placeholder data
     extracted: dict[str, Any] = {}
-    if display_name:
-        extracted["display_name"] = display_name[:120]
+    if display_name and len(display_name) <= 120:
+        extracted["display_name"] = display_name
     if bio and len(bio) > 3:
         extracted["bio"] = bio[:500]
     if avatar_url and ("http://" in avatar_url or "https://" in avatar_url):

@@ -20,6 +20,7 @@ class InvestigationRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=40)
     name: str | None = Field(default=None, max_length=120)
     web: str | None = Field(default=None, max_length=200)
+    ip: str | None = Field(default=None, max_length=100)
     query: str | None = Field(default=None, max_length=200, description="Unified search query")
     target_type: TargetType | None = Field(
         default=None, description="Target type when query is specified"
@@ -66,7 +67,9 @@ class InvestigationRequest(BaseModel):
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:
         """Ensure at least one target type is provided, mapping unified query if given."""
-        if self.query and not any([self.username, self.email, self.phone, self.name, self.web]):
+        if self.query and not any(
+            [self.username, self.email, self.phone, self.name, self.web, self.ip]
+        ):
             t_type = self.target_type or TargetType.username
             if t_type == TargetType.username:
                 self.username = self.query
@@ -78,10 +81,12 @@ class InvestigationRequest(BaseModel):
                 self.name = self.query
             elif t_type == TargetType.web:
                 self.web = self.query
+            elif t_type == TargetType.ip:
+                self.ip = self.query
 
-        if not any([self.username, self.email, self.phone, self.name, self.web]):
+        if not any([self.username, self.email, self.phone, self.name, self.web, self.ip]):
             raise ValueError(
-                "At least one target (username, email, phone, name, web, or query) is required"
+                "At least one target (username, email, phone, name, web, ip, or query) is required"
             )
         return self
 

@@ -101,7 +101,10 @@ async def test_unified_username_scan_across_all_three_engines_with_dedup() -> No
     )
 
     respx.get("https://alice.bandcamp.com").mock(
-        return_value=Response(200, text="<html><title>Alice Bandcamp</title></html>")
+        return_value=Response(
+            200,
+            text="<html><title>Alice Bandcamp</title><a href='https://bandcamp.com'>bandcamp.com</a></html>",
+        )
     )
     respx.get("https://www.codewars.com/api/v1/users/alice").mock(
         return_value=Response(200, json={"username": "alice", "name": "Alice Coder"})

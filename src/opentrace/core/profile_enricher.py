@@ -51,16 +51,27 @@ class ProfileEnricher:
         primary_display_name: str | None = None
         canonical_avatar_url: str | None = None
 
+        from opentrace.core.correlation import is_genuine_account_finding
+        from opentrace.core.html_extractor import is_platform_boilerplate_bio
+
         for f in findings:
             if f.get("status") not in ("found", "info"):
                 continue
 
+            f_eval = dict(f)
+            if not f_eval.get("target_type") and target_type:
+                f_eval["target_type"] = (
+                    target_type.value if hasattr(target_type, "value") else str(target_type)
+                )
+            is_account = is_genuine_account_finding(f_eval)
             platform = f.get("source_name", "Unknown Source")
             data = f.get("data", {})
             profile_url = data.get("profile_url") or f.get("profile_url") or f.get("source_url")
             username = data.get("username") or f.get("username") or f.get("matched_identifier")
             display_name = data.get("display_name") or f.get("display_name")
             bio = data.get("bio") or data.get("aboutMe")
+            if bio and is_platform_boilerplate_bio(str(bio), platform):
+                bio = None
             avatar_url = data.get("avatar_url")
             location = data.get("location")
             website = data.get("website")
@@ -84,34 +95,217 @@ class ProfileEnricher:
                 except Exception:
                     created_at_dt = None
 
-            # 1. Build Account Metadata
-            account = AccountMetadataSchema(
-                platform=platform,
-                account_id=str(data.get("account_id") or data.get("id") or ""),
-                username=username,
-                display_name=display_name,
-                profile_url=profile_url,
-                avatar_url=avatar_url,
-                bio=bio,
-                location=location,
-                website=website,
-                account_type=data.get("account_type", "individual"),
-                followers_count=data.get("followers") or data.get("followers_count"),
-                following_count=data.get("following") or data.get("following_count"),
-                public_repos_count=data.get("public_repos") or data.get("public_repos_count"),
-                created_at=created_at_dt,
-                first_observed_at=observed_at,
+            # 1. Build Account Metadata (ONLY for genuine personal/social accounts)
+            is_gitleak = (
+                f.get("source_name") == "GitLeak" or f.get("module_id") == "username.gitleak"
             )
-            accounts.append(account)
+            if is_gitleak:
+                if f.get("finding_type") == "public_commit_email_candidate":
+                    # This is a discovered commit author email candidate, NOT an account.
+                    # Ensure it is attached to the existing GitHub account's public_emails if present
+                    gh_username = data.get("github_username") or target_query
+                    gh_account = next(
+                        (
+                            a
+                            for a in accounts
+                            if a.platform == "GitHub"
+                            and (not a.username or a.username.lower() == str(gh_username).lower())
+                        ),
+                        None,
+                    )
+                    if gh_account:
+                        existing_emails = {
+                            e.get("email")
+                            for e in (gh_account.public_emails or [])
+                            if isinstance(e, dict)
+                        }
+                        c_email = data.get("email") or f.get("matched_identifier")
+                        if c_email and c_email not in existing_emails:
+                            if gh_account.public_emails is None:
+                                gh_account.public_emails = []
+                            gh_account.public_emails.append(data)
+                    continue
 
-            # Set primary display name & avatar if not yet chosen
-            if not primary_display_name and display_name and display_name != target_query:
-                primary_display_name = display_name
-            if not canonical_avatar_url and avatar_url:
-                canonical_avatar_url = avatar_url
+                # Merge GitLeak intelligence into GitHub account without creating duplicate accounts
+                gh_username = data.get("username") or data.get("github_username") or target_query
+                user_prof = data.get("user_profile") or {}
+                gh_account = next(
+                    (
+                        a
+                        for a in accounts
+                        if a.platform == "GitHub"
+                        and (not a.username or a.username.lower() == str(gh_username).lower())
+                    ),
+                    None,
+                )
+                if not gh_account:
+                    gh_account = AccountMetadataSchema(
+                        platform="GitHub",
+                        account_id=str(user_prof.get("id") or ""),
+                        username=gh_username,
+                        display_name=display_name or user_prof.get("name") or gh_username,
+                        profile_url=f"https://github.com/{gh_username}",
+                        avatar_url=avatar_url or user_prof.get("avatar_url"),
+                        bio=bio or user_prof.get("bio"),
+                        location=location or user_prof.get("location"),
+                        website=website or user_prof.get("blog"),
+                        account_type=user_prof.get("type", "individual"),
+                        followers_count=data.get("followers") or user_prof.get("followers"),
+                        following_count=data.get("following") or user_prof.get("following"),
+                        public_repos_count=data.get("public_repos")
+                        or user_prof.get("public_repos"),
+                        created_at=created_at_dt,
+                        first_observed_at=observed_at,
+                        verification_state="verified",
+                    )
+                    accounts.append(gh_account)
 
-            # 2. Extract Bio Attribute
-            if bio:
+                # Enrich GitHub account with GitLeak data
+                if not gh_account.bio and (bio or user_prof.get("bio")):
+                    gh_account.bio = bio or user_prof.get("bio")
+                if not gh_account.location and (location or user_prof.get("location")):
+                    gh_account.location = location or user_prof.get("location")
+                if not gh_account.website and (website or user_prof.get("blog")):
+                    gh_account.website = website or user_prof.get("blog")
+                if not gh_account.avatar_url and (avatar_url or user_prof.get("avatar_url")):
+                    gh_account.avatar_url = avatar_url or user_prof.get("avatar_url")
+                if gh_account.followers_count is None and (
+                    data.get("followers") or user_prof.get("followers")
+                ):
+                    gh_account.followers_count = data.get("followers") or user_prof.get("followers")
+                if gh_account.public_repos_count is None and (
+                    data.get("public_repos") or user_prof.get("public_repos")
+                ):
+                    gh_account.public_repos_count = data.get("public_repos") or user_prof.get(
+                        "public_repos"
+                    )
+
+                # Set Developer Activity
+                gh_account.developer_activity = {
+                    "activity_heatmap": data.get("activity_heatmap"),
+                    "total_commits_processed": data.get("total_commits_processed", 0),
+                    "emails_found": data.get("emails_found", 0),
+                    "filtered_emails_count": data.get("filtered_emails_count", 0),
+                    "estimated_timezone": data.get("estimated_timezone"),
+                    "execution_time_ms": data.get("execution_time_ms", 0),
+                    "provider": "GitLeak",
+                }
+
+                # Set Public Emails
+                gh_account.public_emails = data.get("commit_emails", []) + data.get(
+                    "filtered_out_emails", []
+                )
+
+                # Set Cryptographic Keys
+                gh_account.cryptographic_keys = data.get("ssh_keys", []) + data.get("gpg_keys", [])
+
+                # Set Repository & Commit Intel
+                gh_account.repository_intel = {
+                    "total_commits_processed": data.get("total_commits_processed", 0),
+                    "emails_found": data.get("emails_found", 0),
+                    "discovered_usernames": data.get("discovered_usernames", []),
+                    "provider": "GitLeak",
+                }
+
+                # Timeline events for GitLeak activity
+                tz_info = data.get("estimated_timezone")
+                if tz_info and "peak_commit_hour_utc" in tz_info:
+                    peak_h = tz_info["peak_commit_hour_utc"]
+                    timeline.append(
+                        PublicActivityEvent(
+                            event_id=str(uuid.uuid4())[:8],
+                            platform="GitLeak",
+                            event_type="developer_activity",
+                            timestamp=observed_at,
+                            timestamp_kind=TimestampKind.data_collected,
+                            description=f"Git commit activity analysis: peak commit time at {peak_h:02d}:00 UTC. {tz_info.get('summary', '')}",
+                            source_url=f.get("source_url"),
+                            evidence_hash=f.get("evidence_hash"),
+                        )
+                    )
+
+                for sk in data.get("ssh_keys", []):
+                    if sk.get("created_at"):
+                        try:
+                            sk_dt = datetime.fromisoformat(sk["created_at"].replace("Z", "+00:00"))
+                            timeline.append(
+                                PublicActivityEvent(
+                                    event_id=str(uuid.uuid4())[:8],
+                                    platform="GitHub",
+                                    event_type="ssh_key_registered",
+                                    timestamp=sk_dt,
+                                    timestamp_kind=TimestampKind.source_timestamp,
+                                    description=f"Public {sk.get('key_type', 'SSH')} key registered (Fingerprint: {sk.get('fingerprint_sha256', '')}).",
+                                    source_url=f"https://github.com/{gh_username}.keys",
+                                    evidence_hash=f.get("evidence_hash"),
+                                )
+                            )
+                        except Exception:
+                            pass
+
+                # Set primary display name & avatar if not yet chosen
+                if (
+                    not primary_display_name
+                    and gh_account.display_name
+                    and gh_account.display_name != target_query
+                ):
+                    primary_display_name = gh_account.display_name
+                if not canonical_avatar_url and gh_account.avatar_url:
+                    canonical_avatar_url = gh_account.avatar_url
+
+            elif is_account:
+                # Check for existing account on same platform to merge without duplication
+                existing_acc = next(
+                    (
+                        a
+                        for a in accounts
+                        if a.platform == platform
+                        and (
+                            not a.username or not username or a.username.lower() == username.lower()
+                        )
+                    ),
+                    None,
+                )
+                if existing_acc:
+                    if not existing_acc.display_name and display_name:
+                        existing_acc.display_name = display_name
+                    if not existing_acc.avatar_url and avatar_url:
+                        existing_acc.avatar_url = avatar_url
+                    if not existing_acc.bio and bio:
+                        existing_acc.bio = bio
+                    if not existing_acc.location and location:
+                        existing_acc.location = location
+                    if not existing_acc.website and website:
+                        existing_acc.website = website
+                else:
+                    account = AccountMetadataSchema(
+                        platform=platform,
+                        account_id=str(data.get("account_id") or data.get("id") or ""),
+                        username=username,
+                        display_name=display_name,
+                        profile_url=profile_url,
+                        avatar_url=avatar_url,
+                        bio=bio,
+                        location=location,
+                        website=website,
+                        account_type=data.get("account_type", "individual"),
+                        followers_count=data.get("followers") or data.get("followers_count"),
+                        following_count=data.get("following") or data.get("following_count"),
+                        public_repos_count=data.get("public_repos")
+                        or data.get("public_repos_count"),
+                        created_at=created_at_dt,
+                        first_observed_at=observed_at,
+                    )
+                    accounts.append(account)
+
+                # Set primary display name & avatar if not yet chosen
+                if not primary_display_name and display_name and display_name != target_query:
+                    primary_display_name = display_name
+                if not canonical_avatar_url and avatar_url:
+                    canonical_avatar_url = avatar_url
+
+            # 2. Extract Bio Attribute (ONLY from genuine accounts with real non-boilerplate bios)
+            if is_account and bio:
                 bios.append(
                     ProfileAttributeSchema(
                         field_name="bio",
@@ -130,8 +324,8 @@ class ProfileEnricher:
                     )
                 )
 
-            # 3. Extract Location Attribute
-            if location:
+            # 3. Extract Location Attribute (ONLY from genuine accounts)
+            if is_account and location:
                 locations.append(
                     ProfileAttributeSchema(
                         field_name="location",
@@ -150,8 +344,8 @@ class ProfileEnricher:
                 if pt:
                     geo_points.append(pt.to_dict())
 
-            # 4. Extract Website / Social Links
-            if website:
+            # 4. Extract Website / Social Links (ONLY from genuine accounts)
+            if is_account and website:
                 websites.append(
                     ProfileAttributeSchema(
                         field_name="website",
@@ -167,8 +361,8 @@ class ProfileEnricher:
                     )
                 )
 
-            # 5. Extract Media Items
-            if avatar_url and avatar_url not in seen_media_urls:
+            # 5. Extract Media Items (ONLY from genuine accounts)
+            if is_account and avatar_url and avatar_url not in seen_media_urls:
                 seen_media_urls.add(avatar_url)
                 media.append(
                     ProfileMediaItem(
@@ -181,8 +375,8 @@ class ProfileEnricher:
                     )
                 )
 
-            # 6. Build Timeline Events
-            if created_at_dt:
+            # 6. Build Timeline Events (ONLY for genuine public accounts)
+            if is_account and created_at_dt:
                 timeline.append(
                     PublicActivityEvent(
                         event_id=str(uuid.uuid4())[:8],
@@ -196,19 +390,20 @@ class ProfileEnricher:
                     )
                 )
 
-            # Add observation event
-            timeline.append(
-                PublicActivityEvent(
-                    event_id=str(uuid.uuid4())[:8],
-                    platform=platform,
-                    event_type="first_observed",
-                    timestamp=observed_at,
-                    timestamp_kind=TimestampKind.first_observed,
-                    description=f"Profile discovered on {platform} during investigation.",
-                    source_url=profile_url,
-                    evidence_hash=f.get("evidence_hash"),
+            # Add observation event (ONLY for genuine accounts)
+            if is_account:
+                timeline.append(
+                    PublicActivityEvent(
+                        event_id=str(uuid.uuid4())[:8],
+                        platform=platform,
+                        event_type="first_observed",
+                        timestamp=observed_at,
+                        timestamp_kind=TimestampKind.first_observed,
+                        description=f"Profile discovered on {platform} during investigation.",
+                        source_url=profile_url,
+                        evidence_hash=f.get("evidence_hash"),
+                    )
                 )
-            )
 
         # Sort timeline chronologically (oldest to newest)
         timeline.sort(key=lambda ev: ev.timestamp)

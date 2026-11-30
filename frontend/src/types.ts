@@ -1,4 +1,4 @@
-export type TargetType = "username" | "email" | "phone" | "name" | "web";
+export type TargetType = "username" | "email" | "phone" | "name" | "web" | "ip";
 export type FindingStatus = "found" | "not_found" | "unknown" | "info" | "error";
 export type SourceStatus =
   | "registered"
@@ -18,6 +18,7 @@ export interface InvestigationRequest {
   phone?: string;
   name?: string;
   web?: string;
+  ip?: string;
   query?: string;
   target_type?: TargetType;
   modules?: string[];
@@ -129,6 +130,9 @@ export interface ManifestSource {
   limitations: string[];
   api_url?: string;
   is_active: boolean;
+  canonical_domain?: string;
+  provider?: string;
+  execution_engine?: string;
 }
 
 export interface PlatformStats {
@@ -142,6 +146,7 @@ export interface PlatformStats {
   adapters_by_target?: Record<string, number>;
   adapters_by_status?: Record<string, number>;
   requires_api_key_count?: number;
+  category_coverage?: Record<string, Record<string, number>>;
 }
 
 export interface User {
@@ -192,6 +197,50 @@ export interface AccountMetadata {
   created_at?: string;
   updated_at?: string;
   first_observed_at: string;
+  verification_state?: string;
+  developer_activity?: {
+    activity_heatmap?: {
+      heatmapData?: Array<{ hour: number; count: number; exactTimes?: number[]; averageMinute?: number }>;
+      totalCommits?: number;
+      peakActivity?: { hour: number; count: number };
+      averagePerHour?: number;
+    };
+    total_commits_processed?: number;
+    emails_found?: number;
+    filtered_emails_count?: number;
+    estimated_timezone?: {
+      estimated_offset_hours?: number;
+      peak_commit_hour_utc?: number;
+      summary?: string;
+    };
+    execution_time_ms?: number;
+    provider?: string;
+  };
+  public_emails?: Array<{
+    email: string;
+    committer?: string;
+    commit_url?: string;
+    classification: string;
+    provider: string;
+    verification_status: string;
+    is_verified_owner: boolean;
+    is_noreply?: boolean;
+    discovered_at?: string;
+  }>;
+  cryptographic_keys?: Array<{
+    id?: number | string;
+    key_type?: string;
+    fingerprint_sha256?: string;
+    key_preview?: string;
+    created_at?: string;
+    last_used?: string;
+  }>;
+  repository_intel?: {
+    total_commits_processed?: number;
+    emails_found?: number;
+    discovered_usernames?: string[];
+    provider?: string;
+  };
 }
 
 // Milestone 2: Unified Profile Schema Types
@@ -357,6 +406,8 @@ export interface TelegramIntelligenceReport {
     bio?: string;
     avatar_url?: string;
     profile_url: string;
+    is_bot?: boolean;
+    is_channel?: boolean;
     exposed_links: string[];
     published_channels: string[];
     visibility: string;
@@ -383,6 +434,7 @@ export interface TelegramIntelligenceReport {
     links: string[];
     hashtags: string[];
     media_refs: string[];
+    forwarded_from?: string;
     visibility: string;
     evidence_hash: string;
   }>;
@@ -396,6 +448,8 @@ export interface TelegramIntelligenceReport {
     posting_frequency_per_day: Record<string, number>;
     cross_referenced_channels: string[];
     extracted_urls: string[];
+    mentioned_usernames?: string[];
+    telegram_channel_urls?: string[];
   };
   gift_edges: Array<{
     edge_id: string;
@@ -408,6 +462,37 @@ export interface TelegramIntelligenceReport {
     provenance_url: string;
   }>;
   collected_at: string;
+}
+
+export interface TelegramRepositoryEvaluation {
+  name: string;
+  repository: string;
+  license: string;
+  integration_status: string;
+  supported_operations: string[];
+  supported_input_types: string[];
+  auth_required: boolean;
+  health_state: string;
+  integration_mode: string;
+  public_capabilities: string[];
+  excluded_capabilities: string[];
+  limitations: string[];
+}
+
+export interface TelegramSelfTestResult {
+  status: string;
+  total_latency_ms: number;
+  tested_at: string;
+  engines: Record<
+    string,
+    {
+      name: string;
+      status: string;
+      latency_ms?: number;
+      test_url?: string;
+      auth_configured?: boolean;
+    }
+  >;
 }
 
 export interface PublicActivityEvent {
@@ -460,13 +545,29 @@ export interface UnifiedIntelligenceProfile {
 export type BreachSearchType = "email" | "username" | "name" | "phone" | "ip" | "domain";
 
 export type ProviderAvailability =
-  | "configured"
+  | "operational"
   | "missing_api_key"
-  | "unsupported_search_type"
+  | "invalid_api_key"
   | "rate_limited"
-  | "temporarily_unavailable"
+  | "unavailable"
+  | "unsupported"
   | "disabled"
-  | "operational";
+  | "configuration_error"
+  | "configured"
+  | "unsupported_search_type"
+  | "temporarily_unavailable";
+
+export type SearchExecutionState =
+  | "idle"
+  | "validating"
+  | "running"
+  | "partial"
+  | "completed_found"
+  | "completed_no_exposure"
+  | "completed_no_compatible"
+  | "completed_all_failed"
+  | "completed_rate_limited"
+  | "cancelled";
 
 export type BreachVerificationStatus =
   | "confirmed_source_match"
@@ -561,6 +662,7 @@ export interface BreachSearch {
   authorization_scope: string;
   authorization_purpose?: string | null;
   status: string;
+  execution_state?: SearchExecutionState;
   providers_queried: number;
   successful_providers: number;
   failed_providers: number;
@@ -576,6 +678,7 @@ export interface PasswordKAnonResponse {
   prefix_sent: string;
   count: number;
   algorithm?: string;
+  char?: string;
   status_code?: number;
 }
 

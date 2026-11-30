@@ -13,7 +13,9 @@ from opentrace.modules.email.extended_email import (
     CrossrefAuthorEmailModule,
     GitHubCommitsEmailModule,
     HunterVerifierEmailModule,
+    MicrosoftTenantEmailModule,
     PgpKeyserverEmailModule,
+    ProtonVerificationEmailModule,
 )
 from opentrace.modules.email.free_osint import (
     EmailCertificateTransparencyModule,
@@ -25,11 +27,30 @@ from opentrace.modules.email.hibp import HaveIBeenPwnedEmailModule
 from opentrace.modules.email.mailaccess_discovery import MailAccessDiscoveryModule
 from opentrace.modules.email.security import EmailSecurityModule
 from opentrace.modules.email.syntax import EmailSyntaxModule
+from opentrace.modules.ip.infrastructure import (
+    IpGeolocationAsnModule,
+    IpGreyNoiseCommunityModule,
+    IpLeakIXInfrastructureModule,
+    IpRdapAsnModule,
+    IpReverseDnsPtrModule,
+    IpShodanInternetDbModule,
+    IpTorExitNodeModule,
+    IpValidatorBogonModule,
+)
 from opentrace.modules.people.dblp import DblpAuthorModule
 from opentrace.modules.people.extended_people import (
     ArxivAuthorModule,
+    CompaniesHouseOfficerModule,
     CrossrefAuthorModule,
+    EuropePmcAuthorModule,
+    GleifLeiEntityOfficerModule,
+    HalScienceAuthorModule,
+    OpenCorporatesOfficerModule,
+    OpenLibraryAuthorModule,
+    PubmedAuthorModule,
     SearchQueryGeneratorModule,
+    SecEdgarOfficerInsiderModule,
+    ZenodoAuthorModule,
 )
 from opentrace.modules.people.free_people import (
     SemanticScholarAuthorModule,
@@ -42,8 +63,15 @@ from opentrace.modules.people.orcid_gdelt import GdeltNewsModule, OrcidPublicMod
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
 from opentrace.modules.phone.extended_phone import (
     PhoneCarrierPrefixModule,
+    PhoneEmergencyTollFreeModule,
     PhoneHlrLookupModule,
     PhoneInternationalModule,
+    PhoneLineTypeModule,
+    PhoneMccMncModule,
+    PhoneNanpaAllocationModule,
+    PhoneNationalDestinationCodeModule,
+    PhoneNumverifyMetadataModule,
+    PhoneVoipClecRiskModule,
 )
 from opentrace.modules.phone.free_phone import (
     PhoneTimezoneModule,
@@ -115,7 +143,11 @@ from opentrace.modules.usernames.gaming_community import (
 )
 from opentrace.modules.usernames.github import GitHubUsernameModule
 from opentrace.modules.usernames.gitlab import GitLabUsernameModule
-from opentrace.modules.usernames.gosearch_provider import GoSearchProvider
+from opentrace.modules.usernames.gitleak import GitLeakUsernameModule
+from opentrace.modules.usernames.gosearch_provider import (
+    GoSearchProvider,
+    load_gosearch_site_adapters,
+)
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
@@ -199,6 +231,17 @@ from opentrace.modules.web.archives_and_corporate import (
     CommonCrawlIndexModule,
     SecEdgarCompanyModule,
     WaybackCdxModule,
+    WebAlienVaultOtxModule,
+    WebCrtShCertificateModule,
+    WebDnsRecordModule,
+    WebDnssecValidatorModule,
+    WebHackerTargetDnsModule,
+    WebRdapDomainModule,
+    WebRobotsSitemapModule,
+    WebSecurityHeadersModule,
+    WebSecurityTxtModule,
+    WebTlsProtocolAuditModule,
+    WebUrlscanIntelligenceModule,
 )
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
@@ -240,6 +283,66 @@ class ModuleRegistry:
         """Clear all registered modules."""
         self._modules.clear()
 
+    @staticmethod
+    def get_canonical_source_key(mod: OSINTModule, target_type: str) -> str:
+        """Derive the canonical source key for unique platform/endpoint deduplication."""
+        if target_type == "username" and hasattr(mod, "platform_definition"):
+            defn = getattr(mod, "platform_definition", {})
+            url = defn.get("url_pattern") or defn.get("uri_check") or defn.get("base_url") or ""
+            if url:
+                import re
+                import urllib.parse
+
+                domain = urllib.parse.urlsplit(
+                    url.replace("{username}", "u").replace("{}", "u")
+                ).netloc.lower()
+                domain = re.sub(r"^(www|m|api|mobile|syndication)\.", "", domain)
+                domain = re.sub(r"^u\.", "", domain)
+                if domain:
+                    return f"username:{domain}"
+        return f"{target_type}:{mod.metadata.id}"
+
+    def get_canonical_source_counts(self) -> dict[str, int]:
+        """Return the count of unique canonical sources/platforms for each target type."""
+        canonical_keys: dict[str, set[str]] = {}
+        for mod in self._modules.values():
+            if not mod.metadata.enabled:
+                continue
+            for t in mod.metadata.supported_targets:
+                key = self.get_canonical_source_key(mod, t.value)
+                canonical_keys.setdefault(t.value, set()).add(key)
+        return {target: len(keys) for target, keys in canonical_keys.items()}
+
+    def list_canonical_for_target(self, target_type: TargetType | str) -> list[OSINTModule]:
+        """Return unique canonical modules for the given target, prioritizing native and high-reliability adapters."""
+        target_val = target_type.value if isinstance(target_type, TargetType) else target_type
+        mods = self.list_for_target(target_val)
+
+        def _priority(m: OSINTModule) -> int:
+            engine = ""
+            if hasattr(m, "get_originating_engine"):
+                engine = m.get_originating_engine()
+            elif hasattr(m, "originating_engine"):
+                engine = getattr(m, "originating_engine", "")
+            if "native" in engine:
+                return 5
+            if "whatsmyname" in engine:
+                return 4
+            if "sherlock" in engine:
+                return 3
+            if "maigret" in engine:
+                return 2
+            if "gosearch" in engine:
+                return 1
+            return 0
+
+        selected_by_key: dict[str, OSINTModule] = {}
+        for m in sorted(mods, key=_priority, reverse=True):
+            key = self.get_canonical_source_key(m, target_val)
+            if key not in selected_by_key:
+                selected_by_key[key] = m
+        return list(selected_by_key.values())
+
     def load_plugins_from_directory(self, directory_path: str) -> list[OSINTModule]:
         """Scan directory and register external plugins dynamically."""
         from opentrace.core.plugin_loader import PluginLoader
@@ -262,6 +365,7 @@ def get_default_registry() -> ModuleRegistry:
         # ------------------------------------------------------------------
         # Core Developer
         reg.register(GitHubUsernameModule())
+        reg.register(GitLeakUsernameModule())
         reg.register(GitLabUsernameModule())
         reg.register(BitbucketUsernameModule())
         reg.register(DockerHubUsernameModule())
@@ -412,6 +516,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(EmailRDAPDomainModule())
         reg.register(EmailSecurityTxtModule())
         reg.register(EmailCertificateTransparencyModule())
+        reg.register(ProtonVerificationEmailModule())
+        reg.register(MicrosoftTenantEmailModule())
 
         # ------------------------------------------------------------------
         # PHONE ADAPTERS (Core & Extended)
@@ -423,6 +529,13 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneHlrLookupModule())
         reg.register(PhoneTimezoneModule())
         reg.register(PhoneValidationRulesModule())
+        reg.register(PhoneLineTypeModule())
+        reg.register(PhoneMccMncModule())
+        reg.register(PhoneNanpaAllocationModule())
+        reg.register(PhoneNationalDestinationCodeModule())
+        reg.register(PhoneEmergencyTollFreeModule())
+        reg.register(PhoneVoipClecRiskModule())
+        reg.register(PhoneNumverifyMetadataModule())
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)
@@ -439,6 +552,15 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(NameIntelligenceModule())
         reg.register(OrcidPublicModule())
         reg.register(GdeltNewsModule())
+        reg.register(PubmedAuthorModule())
+        reg.register(OpenLibraryAuthorModule())
+        reg.register(ZenodoAuthorModule())
+        reg.register(EuropePmcAuthorModule())
+        reg.register(HalScienceAuthorModule())
+        reg.register(OpenCorporatesOfficerModule())
+        reg.register(CompaniesHouseOfficerModule())
+        reg.register(SecEdgarOfficerInsiderModule())
+        reg.register(GleifLeiEntityOfficerModule())
 
         # ------------------------------------------------------------------
         # WEB SEARCH & DOMAIN INTEL ADAPTERS
@@ -449,6 +571,29 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WaybackCdxModule())
         reg.register(CommonCrawlIndexModule())
         reg.register(SecEdgarCompanyModule())
+        reg.register(WebRdapDomainModule())
+        reg.register(WebSecurityHeadersModule())
+        reg.register(WebDnsRecordModule())
+        reg.register(WebDnssecValidatorModule())
+        reg.register(WebCrtShCertificateModule())
+        reg.register(WebUrlscanIntelligenceModule())
+        reg.register(WebHackerTargetDnsModule())
+        reg.register(WebAlienVaultOtxModule())
+        reg.register(WebSecurityTxtModule())
+        reg.register(WebRobotsSitemapModule())
+        reg.register(WebTlsProtocolAuditModule())
+
+        # ------------------------------------------------------------------
+        # IP INFRASTRUCTURE & NETWORK INTELLIGENCE ADAPTERS
+        # ------------------------------------------------------------------
+        reg.register(IpValidatorBogonModule())
+        reg.register(IpRdapAsnModule())
+        reg.register(IpReverseDnsPtrModule())
+        reg.register(IpGeolocationAsnModule())
+        reg.register(IpGreyNoiseCommunityModule())
+        reg.register(IpLeakIXInfrastructureModule())
+        reg.register(IpShodanInternetDbModule())
+        reg.register(IpTorExitNodeModule())
 
         # ------------------------------------------------------------------
         # WHATSMYNAME CURATED DATASET ADAPTERS
@@ -473,9 +618,11 @@ def get_default_registry() -> ModuleRegistry:
             reg.register(bb_us_adapter)
 
         # ------------------------------------------------------------------
-        # GOSEARCH EXTERNAL USERNAME ENGINE (OPTIONAL GPL-3.0 SUBPROCESS)
+        # GOSEARCH EXTERNAL USERNAME ENGINE & SITE ADAPTERS (GPL-3.0)
         # ------------------------------------------------------------------
         reg.register(GoSearchProvider())
+        for gs_adapter in load_gosearch_site_adapters():
+            reg.register(gs_adapter)
 
         _default_registry = reg
     return _default_registry

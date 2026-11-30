@@ -267,10 +267,10 @@ class TelegramUsernameModule(BaseUsernameAdapter):
         limitations=["Private personal accounts without public username do not resolve on t.me"],
     )
     url_pattern = "https://t.me/{username}"
+    positive_indicators = ["tgme_page_title", "tgme_page_extra"]
     soft_404_indicators = [
-        "If you have Telegram, you can contact",
-        "tgme_page_extra",
-        "If you have Telegram, you can view and join",
+        '<div class="tgme_page_icon">',
+        "tgme_icon_user",
     ]
 
     def extract_profile_data(self, response: Any, username: str) -> dict[str, Any]:

@@ -13,6 +13,7 @@ from opentrace.modules.telegram.models import (
 )
 
 _TME_CHAN_RE = re.compile(r"(?:https?://)?(?:t\.me|telegram\.me)/(?:s/)?([a-zA-Z0-9_]{4,32})")
+_MENTION_RE = re.compile(r"(?<!\w)@([a-zA-Z][a-zA-Z0-9_]{3,31})")
 
 
 def deduplicate_posts(posts: list[TelegramPost]) -> tuple[list[TelegramPost], int]:
@@ -47,16 +48,22 @@ def analyze_posts(posts: list[TelegramPost]) -> tuple[list[TelegramPost], Telegr
     freq_by_day: Counter[str] = Counter()
     cross_refs: set[str] = set()
     all_urls: set[str] = set()
+    all_mentions: set[str] = set()
+    tg_urls: set[str] = set()
 
     for post in unique_posts:
         for h in post.hashtags:
             hashtag_counts[h] += 1
+        for mention in _MENTION_RE.findall(post.text):
+            if mention.lower() != post.channel_username.lower():
+                all_mentions.add(mention.lower())
         for url in post.links:
             all_urls.add(url)
             host = str(urllib.parse.urlsplit(url).hostname or "").lower()
             if host:
                 domain_counts[host] += 1
             if host in ("t.me", "telegram.me"):
+                tg_urls.add(url)
                 for m in _TME_CHAN_RE.findall(url):
                     if m.lower() != post.channel_username.lower():
                         cross_refs.add(m.lower())
@@ -73,5 +80,7 @@ def analyze_posts(posts: list[TelegramPost]) -> tuple[list[TelegramPost], Telegr
         posting_frequency_per_day=dict(sorted(freq_by_day.items())),
         cross_referenced_channels=sorted(cross_refs),
         extracted_urls=sorted(all_urls),
+        mentioned_usernames=sorted(all_mentions),
+        telegram_channel_urls=sorted(tg_urls),
     )
     return unique_posts, summary

@@ -172,11 +172,26 @@ class BaseUsernameAdapter(OSINTModule):
         }
 
     def get_url(self, username: str) -> str:
-        return self.url_pattern.format(username=username)
+        pattern = self.url_pattern
+        if "{account}" in pattern:
+            pattern = pattern.replace("{account}", "{username}")
+        if "{user}" in pattern:
+            pattern = pattern.replace("{user}", "{username}")
+        try:
+            return pattern.format(username=username)
+        except Exception:
+            return pattern.replace("{username}", username)
 
     def get_profile_url(self, username: str) -> str:
         pattern = self.profile_url_pattern or self.url_pattern
-        return pattern.format(username=username)
+        if "{account}" in pattern:
+            pattern = pattern.replace("{account}", "{username}")
+        if "{user}" in pattern:
+            pattern = pattern.replace("{user}", "{username}")
+        try:
+            return pattern.format(username=username)
+        except Exception:
+            return pattern.replace("{username}", username)
 
     def extract_profile_data(
         self,
@@ -278,9 +293,69 @@ class BaseUsernameAdapter(OSINTModule):
 
             status_code = res.status_code
             body_text = res.text
+            final_url = str(res.url)
+
+            # Check for bot challenge or CAPTCHA across any response code
+            from opentrace.core.html_extractor import (
+                is_captcha_or_bot_challenge,
+                is_generic_landing_or_login,
+            )
+
+            is_captcha, captcha_reason = is_captcha_or_bot_challenge(body_text, status_code)
+            if is_captcha:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown.value,
+                        "source_status": SourceStatus.blocked.value,
+                        "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "blocked",
+                        "url_verification_status": "captcha_blocked",
+                        "title": f"CAPTCHA or bot-protection challenge on {self.metadata.source_name}",
+                        "evidence": f"Automated bot challenge detected: {captcha_reason}.",
+                        "confidence": Confidence.none.value,
+                        "confidence_reasons": [
+                            "Remote host presented CAPTCHA or anti-scraping challenge"
+                        ],
+                        "data": {
+                            "status_code": status_code,
+                            "blocked": True,
+                            "challenge": captcha_reason,
+                        },
+                        "evidence_hash": compute_evidence_hash(url, status_code, "captcha"),
+                    }
+                ]
 
             # 1. Successful HTTP 200 response
             if status_code == 200:
+                # Check for generic landing / login redirect
+                is_generic, generic_reason = is_generic_landing_or_login(
+                    body_text, final_url, target
+                )
+                if is_generic:
+                    return [
+                        {
+                            **base,
+                            "status": FindingStatus.not_found.value,
+                            "source_status": SourceStatus.no_match.value,
+                            "verification_status": VerificationStatus.unverified.value,
+                            "finding_type": "generic_reference",
+                            "url_verification_status": "generic_page",
+                            "title": f"Generic platform or login page on {self.metadata.source_name}",
+                            "evidence": f"Response redirected to generic page or login: {generic_reason}.",
+                            "confidence": Confidence.high.value,
+                            "confidence_reasons": [
+                                "Page URL or content represents generic platform directory"
+                            ],
+                            "data": {
+                                "status_code": 200,
+                                "generic_page": True,
+                                "reason": generic_reason,
+                            },
+                            "evidence_hash": compute_evidence_hash(url, 200, "generic"),
+                        }
+                    ]
+
                 # Check for soft-404 text indicators
                 lower_body = body_text.lower()
                 for indicator in self.soft_404_indicators:
@@ -291,6 +366,8 @@ class BaseUsernameAdapter(OSINTModule):
                                 "status": FindingStatus.not_found.value,
                                 "source_status": SourceStatus.no_match.value,
                                 "verification_status": VerificationStatus.unverified.value,
+                                "finding_type": "not_found",
+                                "url_verification_status": "not_found",
                                 "title": f"No public profile for '{target}' on {self.metadata.source_name}",
                                 "evidence": f"Soft-404 detected: page contains '{indicator}'.",
                                 "confidence": Confidence.high.value,
@@ -299,6 +376,33 @@ class BaseUsernameAdapter(OSINTModule):
                                 ],
                                 "data": {"status_code": 200, "soft_404": True},
                                 "evidence_hash": compute_evidence_hash(url, 200, indicator),
+                            }
+                        ]
+
+                # Check for positive match indicators if specified
+                if self.positive_indicators:
+                    matched_positive = any(
+                        pos.lower() in lower_body for pos in self.positive_indicators
+                    )
+                    if not matched_positive:
+                        return [
+                            {
+                                **base,
+                                "status": FindingStatus.not_found.value,
+                                "source_status": SourceStatus.no_match.value,
+                                "verification_status": VerificationStatus.unverified.value,
+                                "finding_type": "not_found",
+                                "url_verification_status": "not_found",
+                                "title": f"No public profile for '{target}' on {self.metadata.source_name}",
+                                "evidence": "Positive match indicator pattern not found in response.",
+                                "confidence": Confidence.high.value,
+                                "confidence_reasons": [
+                                    "Response did not contain expected profile match indicators"
+                                ],
+                                "data": {"status_code": 200, "positive_indicator_unmatched": True},
+                                "evidence_hash": compute_evidence_hash(
+                                    url, 200, "positive_unmatched"
+                                ),
                             }
                         ]
 
@@ -315,6 +419,8 @@ class BaseUsernameAdapter(OSINTModule):
                                             "status": FindingStatus.not_found.value,
                                             "source_status": SourceStatus.no_match.value,
                                             "verification_status": VerificationStatus.unverified.value,
+                                            "finding_type": "not_found",
+                                            "url_verification_status": "not_found",
                                             "title": f"No public profile for '{target}' on {self.metadata.source_name}",
                                             "evidence": f"JSON payload missing expected key '{req_key}'.",
                                             "confidence": Confidence.medium.value,
@@ -334,6 +440,8 @@ class BaseUsernameAdapter(OSINTModule):
                                 "status": FindingStatus.unknown.value,
                                 "source_status": SourceStatus.unavailable.value,
                                 "verification_status": VerificationStatus.unverified.value,
+                                "finding_type": "error",
+                                "url_verification_status": "verification_error",
                                 "title": f"Invalid JSON response from {self.metadata.source_name}",
                                 "evidence": "Failed to parse API response as JSON.",
                                 "confidence": Confidence.none.value,
@@ -345,6 +453,30 @@ class BaseUsernameAdapter(OSINTModule):
 
                 # Confirmed valid profile
                 extracted = self.extract_profile_data(res, target)
+                candidate_profile_url = extracted.get("profile_url") or profile_url
+                is_gen_url, _ = is_generic_landing_or_login("", candidate_profile_url, target)
+                if is_gen_url:
+                    return [
+                        {
+                            **base,
+                            "status": FindingStatus.not_found.value,
+                            "source_status": SourceStatus.no_match.value,
+                            "verification_status": VerificationStatus.unverified.value,
+                            "finding_type": "generic_reference",
+                            "url_verification_status": "generic_page",
+                            "title": f"Generic directory URL rejected on {self.metadata.source_name}",
+                            "evidence": f"Extracted profile URL '{candidate_profile_url}' is a generic platform directory.",
+                            "confidence": Confidence.high.value,
+                            "confidence_reasons": [
+                                "Profile URL resolved to generic platform directory"
+                            ],
+                            "data": {"status_code": 200, "rejected_url": candidate_profile_url},
+                            "evidence_hash": compute_evidence_hash(
+                                url, 200, "rejected_generic_url"
+                            ),
+                        }
+                    ]
+
                 extracted.setdefault("originating_engine", self.get_originating_engine())
                 extracted.setdefault("platform_definition", self.platform_definition)
                 return [
@@ -353,11 +485,13 @@ class BaseUsernameAdapter(OSINTModule):
                         "status": FindingStatus.found.value,
                         "source_status": SourceStatus.succeeded.value,
                         "verification_status": VerificationStatus.verified.value,
+                        "finding_type": "verified_account",
+                        "url_verification_status": "verified_profile",
                         "title": f"Public profile found for '{target}' on {self.metadata.source_name}",
-                        "evidence": f"Confirmed public profile at {profile_url} (HTTP 200).",
+                        "evidence": f"Confirmed public profile at {candidate_profile_url} (HTTP 200).",
                         "confidence": Confidence.high.value,
                         "confidence_reasons": [
-                            f"Verified public profile on {self.metadata.source_name} without error or redirect markers"
+                            f"Verified public profile on {self.metadata.source_name} with confirmed profile evidence"
                         ],
                         "data": extracted,
                         "evidence_hash": compute_evidence_hash(
@@ -375,6 +509,8 @@ class BaseUsernameAdapter(OSINTModule):
                         "status": FindingStatus.not_found.value,
                         "source_status": SourceStatus.no_match.value,
                         "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "not_found",
+                        "url_verification_status": "not_found",
                         "title": f"No profile found for '{target}' on {self.metadata.source_name}",
                         "evidence": f"{self.metadata.source_name} returned {status_desc}.",
                         "confidence": Confidence.high.value,
@@ -394,6 +530,8 @@ class BaseUsernameAdapter(OSINTModule):
                         "status": FindingStatus.unknown.value,
                         "source_status": SourceStatus.rate_limited.value,
                         "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "rate_limited",
+                        "url_verification_status": "unavailable",
                         "title": f"Rate limit reached on {self.metadata.source_name}",
                         "evidence": f"HTTP 429 Too Many Requests from {self.metadata.source_name}.",
                         "confidence": Confidence.none.value,
@@ -411,6 +549,8 @@ class BaseUsernameAdapter(OSINTModule):
                         "status": FindingStatus.unknown.value,
                         "source_status": SourceStatus.blocked.value,
                         "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "blocked",
+                        "url_verification_status": "unavailable",
                         "title": f"Access blocked by {self.metadata.source_name}",
                         "evidence": f"HTTP {status_code} Access Denied / WAF challenge.",
                         "confidence": Confidence.none.value,
@@ -428,6 +568,8 @@ class BaseUsernameAdapter(OSINTModule):
                         "status": FindingStatus.unknown.value,
                         "source_status": SourceStatus.unavailable.value,
                         "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "unavailable",
+                        "url_verification_status": "unavailable",
                         "title": f"Service unavailable for {self.metadata.source_name}",
                         "evidence": f"Remote server returned HTTP {status_code} server error.",
                         "confidence": Confidence.none.value,

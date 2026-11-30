@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -13,6 +14,47 @@ from opentrace.modules.registry import ModuleRegistry
 from opentrace.modules.usernames.gosearch_provider import GoSearchProvider
 
 router = APIRouter(prefix="/sources", tags=["sources"])
+
+
+def _extract_domain(url: str | None) -> str | None:
+    if not url:
+        return None
+    try:
+        netloc = urlsplit(url).netloc
+        if ":" in netloc:
+            netloc = netloc.split(":")[0]
+        return netloc or None
+    except Exception:
+        return None
+
+
+def _infer_provider_and_engine(source_id: str) -> tuple[str, str]:
+    sid = source_id.lower()
+    if "wmn" in sid or "whatsmyname" in sid:
+        return "WhatsMyName", "wmn"
+    if "gitleak" in sid:
+        return "GitLeak", "gitleak"
+    if "sherlock" in sid:
+        return "Sherlock", "sherlock"
+    if "maigret" in sid:
+        return "Maigret", "maigret"
+    if "gosearch" in sid:
+        return "GoSearch", "gosearch"
+    if sid.startswith("phone."):
+        return "OpenTrace Telephony", "native_phone"
+    if sid.startswith("name.") or sid.startswith("people."):
+        return "OpenTrace Person & Entity", "entity_search"
+    if sid.startswith("web."):
+        return "OpenTrace Web & DNS", "web_audit"
+    if sid.startswith("ip."):
+        return "OpenTrace IP & ASN", "ip_intel"
+    if sid.startswith("telegram."):
+        return "OpenTrace Telegram", "telegram_intel"
+    if sid.startswith("breach."):
+        return "OpenTrace Breach Intelligence", "breach_intel"
+    if sid.startswith("email."):
+        return "OpenTrace Email Intelligence", "email_intel"
+    return "OpenTrace Core", "native"
 
 
 class SourceResponse(BaseModel):
@@ -30,6 +72,9 @@ class SourceResponse(BaseModel):
     limitations: list[str]
     api_url: str | None = None
     is_active: bool = False
+    canonical_domain: str | None = None
+    provider: str | None = None
+    execution_engine: str | None = None
 
 
 @router.get("", response_model=list[SourceResponse])
@@ -38,26 +83,64 @@ async def list_sources(
     status: Annotated[str | None, Query(description="Filter by manifest status")] = None,
     category: Annotated[str | None, Query(description="Filter by category")] = None,
     target_type: Annotated[str | None, Query(description="Filter by target type")] = None,
+    search: Annotated[
+        str | None, Query(description="Search filter for name, id, description, or domain")
+    ] = None,
 ) -> list[SourceResponse]:
     """List all sources defined in the manifest, including active and planned."""
     manifest_sources = load_manifest()
-    registered_ids = {m.metadata.id for m in registry.list_all()}
+    registered_map = {m.metadata.id: m for m in registry.list_all()}
+    registered_ids = set(registered_map.keys())
+    manifest_ids = {s.id for s in manifest_sources}
 
     results: list[SourceResponse] = []
     for s in manifest_sources:
+        target_str = s.target_type
+        if s.id.startswith("telegram.") or s.category.lower() == "telegram":
+            target_str = "telegram"
+
         if status and s.status.lower() != status.lower():
             continue
         if category and s.category.lower() != category.lower():
             continue
-        if target_type and s.target_type.lower() != target_type.lower():
+        if target_type and target_str.lower() != target_type.lower():
             continue
+
+        prov, eng = _infer_provider_and_engine(s.id)
+        if s.id in registered_map:
+            mod = registered_map[s.id]
+            engine_str = ""
+            if hasattr(mod, "get_originating_engine") and callable(mod.get_originating_engine):
+                try:
+                    engine_str = mod.get_originating_engine()
+                except Exception:
+                    pass
+            if not engine_str and hasattr(mod, "originating_engine"):
+                engine_str = getattr(mod, "originating_engine", "")
+            if not engine_str:
+                mod_module = getattr(mod, "__module__", "")
+                if "sherlock" in mod_module:
+                    engine_str = "sherlock"
+
+            if "sherlock" in engine_str:
+                prov, eng = "Sherlock", "sherlock"
+            elif "whatsmyname" in engine_str or "wmn" in engine_str:
+                prov, eng = "WhatsMyName", "wmn"
+            elif "maigret" in engine_str:
+                prov, eng = "Maigret", "maigret"
+            elif "gosearch" in engine_str:
+                prov, eng = "GoSearch", "gosearch"
+            elif "blackbird" in engine_str:
+                prov, eng = "Blackbird", "blackbird"
+            elif "user_scanner" in engine_str:
+                prov, eng = "UserScanner", "user_scanner"
 
         results.append(
             SourceResponse(
                 id=s.id,
                 name=s.name,
                 category=s.category,
-                target_type=s.target_type,
+                target_type=target_str,
                 access_type=s.access_type,
                 source_url=s.source_url,
                 status=s.status,
@@ -66,8 +149,99 @@ async def list_sources(
                 limitations=s.limitations,
                 api_url=s.api_url,
                 is_active=s.id in registered_ids,
+                canonical_domain=_extract_domain(s.source_url),
+                provider=prov,
+                execution_engine=eng,
             )
         )
+
+    for mod in registry.list_all():
+        meta = mod.metadata
+        if meta.id in manifest_ids:
+            continue
+        target_str = meta.supported_targets[0].value if meta.supported_targets else "username"
+        if meta.id.startswith("telegram.") or meta.category.lower() == "telegram":
+            target_str = "telegram"
+
+        mod_status = (
+            "requires_api_key"
+            if meta.requires_api_key
+            else ("implemented" if meta.enabled else "disabled")
+        )
+        if status:
+            s_low = status.lower()
+            if s_low in ("active", "operational"):
+                if not meta.enabled:
+                    continue
+            elif s_low != mod_status:
+                continue
+
+        if category and meta.category.lower() != category.lower():
+            continue
+        if target_type and target_str.lower() != target_type.lower():
+            continue
+
+        engine_str = ""
+        if hasattr(mod, "get_originating_engine") and callable(mod.get_originating_engine):
+            try:
+                engine_str = mod.get_originating_engine()
+            except Exception:
+                pass
+        if not engine_str and hasattr(mod, "originating_engine"):
+            engine_str = getattr(mod, "originating_engine", "")
+        if not engine_str:
+            mod_module = getattr(mod, "__module__", "")
+            if "sherlock" in mod_module:
+                engine_str = "sherlock"
+
+        if "sherlock" in engine_str:
+            prov, eng = "Sherlock", "sherlock"
+        elif "whatsmyname" in engine_str or "wmn" in engine_str:
+            prov, eng = "WhatsMyName", "wmn"
+        elif "maigret" in engine_str:
+            prov, eng = "Maigret", "maigret"
+        elif "gosearch" in engine_str:
+            prov, eng = "GoSearch", "gosearch"
+        elif "blackbird" in engine_str:
+            prov, eng = "Blackbird", "blackbird"
+        elif "user_scanner" in engine_str:
+            prov, eng = "UserScanner", "user_scanner"
+        else:
+            prov, eng = _infer_provider_and_engine(meta.id)
+
+        domain = getattr(meta, "domain", None) or _extract_domain(meta.source_url)
+        results.append(
+            SourceResponse(
+                id=meta.id,
+                name=meta.name,
+                category=meta.category,
+                target_type=target_str,
+                access_type=meta.access_type,
+                source_url=meta.source_url or "",
+                status=mod_status,
+                capabilities=[t.value for t in meta.supported_targets],
+                description=meta.description,
+                limitations=meta.limitations,
+                api_url=None,
+                is_active=meta.enabled,
+                canonical_domain=domain,
+                provider=prov,
+                execution_engine=eng,
+            )
+        )
+
+    if search:
+        q = search.lower().strip()
+        results = [
+            r
+            for r in results
+            if q in r.name.lower()
+            or q in r.id.lower()
+            or q in r.description.lower()
+            or (r.canonical_domain and q in r.canonical_domain.lower())
+            or (r.provider and q in r.provider.lower())
+        ]
+
     return results
 
 
@@ -154,21 +328,32 @@ async def get_source(
         if not mod:
             raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found.")
         meta = mod.metadata
+        prov, eng = _infer_provider_and_engine(meta.id)
+        domain = getattr(meta, "domain", None) or _extract_domain(meta.source_url)
+        mod_status = (
+            "requires_api_key"
+            if meta.requires_api_key
+            else ("implemented" if meta.enabled else "disabled")
+        )
         return SourceResponse(
             id=meta.id,
             name=meta.name,
             category=getattr(meta, "category", "general"),
             target_type=meta.supported_targets[0].value if meta.supported_targets else "unknown",
             access_type=getattr(meta, "access_type", "public_web"),
-            source_url=meta.source_url,
-            status=meta.implementation_status,
+            source_url=meta.source_url or "",
+            status=mod_status,
             capabilities=["active_module"],
             description=meta.description,
             limitations=meta.limitations,
-            is_active=True,
+            is_active=meta.enabled,
+            canonical_domain=domain,
+            provider=prov,
+            execution_engine=eng,
         )
 
     registered_ids = {m.metadata.id for m in registry.list_all()}
+    prov, eng = _infer_provider_and_engine(entry.id)
     return SourceResponse(
         id=entry.id,
         name=entry.name,
@@ -182,4 +367,7 @@ async def get_source(
         limitations=entry.limitations,
         api_url=entry.api_url,
         is_active=entry.id in registered_ids,
+        canonical_domain=_extract_domain(entry.source_url),
+        provider=prov,
+        execution_engine=eng,
     )

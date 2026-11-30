@@ -21,7 +21,7 @@ from typing import Any
 from opentrace.api.schemas.common import TargetType
 from opentrace.config import get_settings
 from opentrace.core.ssrf import validate_safe_url
-from opentrace.modules.base import ModuleMetadata, OSINTModule
+from opentrace.modules.base import BaseUsernameAdapter, ModuleMetadata, OSINTModule
 
 logger = logging.getLogger(__name__)
 
@@ -627,3 +627,137 @@ class GoSearchProvider(OSINTModule):
                 }
             )
         return findings
+
+
+DEFAULT_GOSEARCH_DATASET_PATH = (
+    Path(__file__).resolve().parents[4] / "sources" / "gosearch_dataset.json"
+)
+
+
+@dataclass(frozen=True)
+class GoSearchSiteDefinition:
+    """Site check definition extracted from GoSearch engine dataset."""
+
+    name: str
+    base_url: str
+    url_probe: str | None = None
+    follow_redirects: bool = True
+    error_type: str = "status_code"
+    error_msg: str | None = None
+    error_code: int | None = None
+    cookies: list[dict[str, str]] | None = None
+
+
+class GoSearchSiteAdapter(BaseUsernameAdapter):
+    """Adapter executing an individual GoSearch website check via OpenTrace async engine."""
+
+    originating_engine: str = "gosearch"
+
+    def __init__(
+        self,
+        definition: GoSearchSiteDefinition,
+        dataset_version: str = "2026.11.30",
+    ) -> None:
+        self.definition = definition
+        self.dataset_version = dataset_version
+
+        # In GoSearch, {} represents the username placeholder
+        url_check = definition.url_probe if definition.url_probe else definition.base_url
+        self.url_pattern = url_check.replace("{}", "{username}")
+        self.profile_url_pattern = definition.base_url.replace("{}", "{username}")
+
+        # Configure soft 404 indicators based on errorType
+        if definition.error_type == "errorMsg" and definition.error_msg:
+            self.soft_404_indicators = [definition.error_msg]
+        else:
+            self.soft_404_indicators = []
+
+        if definition.error_type == "profilePresence" and definition.error_msg:
+            self.positive_indicators = [definition.error_msg]
+        else:
+            self.positive_indicators = []
+
+        # Setup cookies/custom headers if defined
+        if definition.cookies:
+            cookie_pairs = [
+                f"{c.get('name')}={c.get('value')}"
+                for c in definition.cookies
+                if isinstance(c, dict) and c.get("name") and c.get("value")
+            ]
+            if cookie_pairs:
+                self.custom_headers = {"Cookie": "; ".join(cookie_pairs)}
+
+    @property
+    def platform_definition(self) -> dict[str, Any]:
+        return {
+            "engine": "gosearch",
+            "dataset_version": self.dataset_version,
+            "license": "GPL-3.0",
+            "site_name": self.definition.name,
+            "base_url": self.definition.base_url,
+            "url_probe": self.definition.url_probe,
+            "error_type": self.definition.error_type,
+        }
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        clean_name = re.sub(r"[^a-z0-9_]+", "_", self.definition.name.lower()).strip("_")
+        clean_id = f"username.gosearch_{clean_name}"
+        domain = (
+            urllib.parse.urlsplit(self.definition.base_url.replace("{}", "user")).netloc
+            or self.definition.name
+        )
+        return ModuleMetadata(
+            id=clean_id,
+            name=f"{self.definition.name} (GoSearch)",
+            version=self.dataset_version,
+            supported_targets=[TargetType.username],
+            source_name=self.definition.name,
+            source_url=f"https://{domain}" if not domain.startswith("http") else domain,
+            description=f"Public profile detection on {self.definition.name} via GoSearch dataset ({self.definition.error_type}).",
+            category="social",
+            access_type="public_web",
+            license="GPL-3.0",
+            is_free=True,
+            requires_api_key=False,
+            timeout=8.0,
+        )
+
+
+def load_gosearch_site_adapters(
+    dataset_path: Path | None = None,
+    only_deterministic: bool = True,
+) -> list[GoSearchSiteAdapter]:
+    """Load GoSearch site check adapters from versioned dataset."""
+    path = dataset_path or DEFAULT_GOSEARCH_DATASET_PATH
+    if not path.exists():
+        logger.warning("GoSearch dataset not found at %s", path)
+        return []
+
+    try:
+        import json
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        sites = data.get("websites", [])
+        adapters: list[GoSearchSiteAdapter] = []
+        for s in sites:
+            if not isinstance(s, dict) or not s.get("name") or not s.get("base_url"):
+                continue
+            error_type = s.get("errorType", "status_code")
+            if only_deterministic and error_type == "unknown":
+                continue
+            defn = GoSearchSiteDefinition(
+                name=s["name"],
+                base_url=s["base_url"],
+                url_probe=s.get("url_probe"),
+                follow_redirects=s.get("follow_redirects", True),
+                error_type=error_type,
+                error_msg=s.get("errorMsg"),
+                error_code=s.get("errorCode"),
+                cookies=s.get("cookies"),
+            )
+            adapters.append(GoSearchSiteAdapter(defn))
+        return adapters
+    except Exception as exc:
+        logger.error("Failed to load GoSearch site adapters: %s", exc)
+        return []

@@ -73,6 +73,26 @@ class AccountMetadataSchema(BaseModel):
     first_observed_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC), description="First observation by OpenTrace"
     )
+    verification_state: str = Field(
+        default="verified",
+        description="Account identity verification state (verified, candidate, unverified)",
+    )
+    developer_activity: dict[str, Any] | None = Field(
+        default=None,
+        description="Developer activity metrics, commit history, heatmap, and timezone data",
+    )
+    public_emails: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Public emails discovered from profile or commit history with provenance and classification",
+    )
+    cryptographic_keys: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Public GPG and SSH keys metadata associated with the developer profile",
+    )
+    repository_intel: dict[str, Any] | None = Field(
+        default=None,
+        description="Repository and commit intelligence summary",
+    )
 
 
 class PublicActivityEvent(BaseModel):

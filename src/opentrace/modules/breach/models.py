@@ -23,13 +23,18 @@ class BreachSearchType(enum.StrEnum):
 
 
 class ProviderAvailability(enum.StrEnum):
-    configured = "configured"
-    missing_api_key = "missing_api_key"
-    unsupported_search_type = "unsupported_search_type"
-    rate_limited = "rate_limited"
-    temporarily_unavailable = "temporarily_unavailable"
-    disabled = "disabled"
     operational = "operational"
+    missing_api_key = "missing_api_key"
+    invalid_api_key = "invalid_api_key"
+    rate_limited = "rate_limited"
+    unavailable = "unavailable"
+    unsupported = "unsupported"
+    disabled = "disabled"
+    configuration_error = "configuration_error"
+    # Backward-compatible aliases
+    configured = "operational"
+    unsupported_search_type = "unsupported"
+    temporarily_unavailable = "unavailable"
 
 
 class BreachVerificationStatus(enum.StrEnum):
@@ -173,6 +178,10 @@ class BreachSearch(BaseModel):
     authorization_scope: str = "public_personal"  # public_personal vs authorized_organizational
     authorization_purpose: str | None = None
     status: str = "completed"
+    execution_state: str = Field(
+        default="completed_no_exposure",
+        description="Distinct search state: idle, validating, running, partial, completed_found, completed_no_exposure, completed_no_compatible, completed_all_failed, completed_rate_limited, cancelled",
+    )
     providers_queried: int = 0
     successful_providers: int = 0
     failed_providers: int = 0

@@ -196,23 +196,161 @@ class StackExchangeUsernameModule(BaseUsernameAdapter):
         limitations=["Stack Exchange API throttle applies to unauthenticated requests"],
     )
     url_pattern = "https://api.stackexchange.com/2.3/users?inname={username}&site=stackoverflow"
-    profile_url_pattern = "https://stackoverflow.com/users"
+    profile_url_pattern = "https://stackoverflow.com/users/{username}"
     is_json_api = True
 
-    def extract_profile_data(self, response: Any, username: str) -> dict[str, Any]:
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        import uuid
+        from datetime import UTC, datetime
+
+        import httpx
+
+        from opentrace.api.schemas.common import (
+            Confidence,
+            FindingStatus,
+            SourceStatus,
+            TargetType,
+            VerificationStatus,
+        )
+        from opentrace.config import get_settings
+        from opentrace.core.evidence import compute_evidence_hash
+        from opentrace.core.ssrf import create_safe_client, validate_safe_url
+
+        settings = get_settings()
+        inv_id = (context or {}).get("investigation_id", "")
+        observed_at = datetime.now(UTC)
+        fid = str(uuid.uuid4())
+        url = self.url_pattern.format(username=target)
+
+        base: dict[str, Any] = {
+            "id": fid,
+            "investigation_id": inv_id,
+            "module_id": self.metadata.id,
+            "source_id": self.metadata.id,
+            "source_name": self.metadata.source_name,
+            "target_type": TargetType.username.value,
+            "search_type": TargetType.username.value,
+            "matched_identifier": target,
+            "observed_at": observed_at,
+            "source_url": f"https://stackoverflow.com/users?tab=users&filter={target}",
+            "limitations": self.metadata.limitations,
+        }
+
         try:
-            data = response.json()
-            items = data.get("items", [])
-            for item in items:
-                if item.get("display_name", "").lower() == username.lower():
-                    return {
-                        "username": username,
-                        "display_name": item.get("display_name"),
-                        "reputation": item.get("reputation"),
-                        "profile_url": item.get("link"),
-                        "avatar_url": item.get("profile_image"),
-                        "location": item.get("location"),
+            validate_safe_url(url)
+            headers = {"User-Agent": settings.user_agent, "Accept": "application/json"}
+            async with create_safe_client(timeout=httpx.Timeout(8.0), headers=headers) as client:
+                res = await client.get(url)
+
+            if res.status_code == 200:
+                data = res.json()
+                items = data.get("items", [])
+                exact_match = None
+                for item in items:
+                    if item.get("display_name", "").lower() == target.lower():
+                        exact_match = item
+                        break
+
+                if exact_match and exact_match.get("link"):
+                    profile_url = exact_match["link"]
+                    return [
+                        {
+                            **base,
+                            "status": FindingStatus.found.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "finding_type": "verified_account",
+                            "url_verification_status": "verified_profile",
+                            "source_url": profile_url,
+                            "profile_url": profile_url,
+                            "title": f"Stack Overflow profile verified for '{target}'",
+                            "evidence": f"Confirmed public user account at {profile_url} (reputation {exact_match.get('reputation', 0)}).",
+                            "confidence": Confidence.high.value,
+                            "confidence_reasons": [
+                                "Exact username matched in official StackExchange user API response"
+                            ],
+                            "data": {
+                                "username": target,
+                                "display_name": exact_match.get("display_name"),
+                                "reputation": exact_match.get("reputation"),
+                                "profile_url": profile_url,
+                                "avatar_url": exact_match.get("profile_image"),
+                                "location": exact_match.get("location"),
+                                "account_id": str(exact_match.get("user_id", "")),
+                            },
+                            "evidence_hash": compute_evidence_hash(
+                                url, 200, str(exact_match.get("user_id"))
+                            ),
+                        }
+                    ]
+
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found.value,
+                        "source_status": SourceStatus.no_match.value,
+                        "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "not_found",
+                        "url_verification_status": "not_found",
+                        "title": f"No Stack Overflow profile for '{target}'",
+                        "evidence": f"StackExchange API returned 0 exact user matches for '{target}'.",
+                        "confidence": Confidence.high.value,
+                        "confidence_reasons": [
+                            "StackExchange API returned empty or non-matching user list"
+                        ],
+                        "data": {"status_code": 200, "item_count": len(items)},
+                        "evidence_hash": compute_evidence_hash(url, 200, "0"),
                     }
-        except Exception:
-            pass
-        return super().extract_profile_data(response, username)
+                ]
+
+            elif res.status_code == 429:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown.value,
+                        "source_status": SourceStatus.rate_limited.value,
+                        "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "rate_limited",
+                        "url_verification_status": "unavailable",
+                        "title": "Stack Overflow API rate limit reached",
+                        "evidence": "HTTP 429 throttle from StackExchange API.",
+                        "confidence": Confidence.none.value,
+                        "confidence_reasons": ["API throttle limit"],
+                        "data": {"status_code": 429},
+                        "evidence_hash": compute_evidence_hash(url, 429, None),
+                    }
+                ]
+            else:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown.value,
+                        "source_status": SourceStatus.unavailable.value,
+                        "verification_status": VerificationStatus.unverified.value,
+                        "finding_type": "unavailable",
+                        "url_verification_status": "unavailable",
+                        "title": f"Stack Overflow API returned HTTP {res.status_code}",
+                        "evidence": f"Unexpected HTTP status {res.status_code} from StackExchange API.",
+                        "confidence": Confidence.none.value,
+                        "confidence_reasons": ["Remote API error"],
+                        "data": {"status_code": res.status_code},
+                        "evidence_hash": compute_evidence_hash(url, res.status_code, None),
+                    }
+                ]
+        except Exception as exc:
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.error.value,
+                    "source_status": SourceStatus.error.value,
+                    "verification_status": VerificationStatus.unverified.value,
+                    "finding_type": "error",
+                    "url_verification_status": "verification_error",
+                    "title": "Error connecting to Stack Overflow API",
+                    "evidence": f"Request failed: {type(exc).__name__}: {str(exc)}",
+                    "confidence": Confidence.none.value,
+                    "confidence_reasons": ["Transport exception"],
+                    "data": {"error": str(exc)},
+                    "evidence_hash": compute_evidence_hash(url, None, "error"),
+                }
+            ]

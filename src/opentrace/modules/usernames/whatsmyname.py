@@ -39,8 +39,11 @@ class WhatsMyNameAdapter(BaseUsernameAdapter):
     def __init__(self, rule: WMNRule, dataset_version: str = "2026.11.30") -> None:
         self.rule = rule
         self.dataset_version = dataset_version
-        self.url_pattern = rule.uri_check
-        self.profile_url_pattern = rule.uri_check
+        normalized_pattern = rule.uri_check.replace("{account}", "{username}").replace(
+            "{user}", "{username}"
+        )
+        self.url_pattern = normalized_pattern
+        self.profile_url_pattern = normalized_pattern
         self.soft_404_indicators = [rule.m_string] if rule.m_string else []
         self.positive_indicators = [rule.e_string] if rule.e_string else []
 
@@ -81,10 +84,13 @@ def get_wmn_dataset_metadata(dataset_path: Path | None = None) -> dict[str, Any]
     path = dataset_path or DEFAULT_WMN_DATASET_PATH
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
+        lic = data.get("license", "CC-BY-SA-4.0")
+        if isinstance(lic, list):
+            lic = "CC-BY-SA-4.0"
         return {
             "dataset_name": data.get("dataset_name", "WhatsMyName"),
             "version": data.get("version", "unknown"),
-            "license": data.get("license", "CC-BY-SA-4.0"),
+            "license": lic,
             "source_attribution": data.get("source_attribution", "WebBreacher/WhatsMyName"),
             "updated_at": data.get("updated_at"),
             "site_count": len(data.get("sites", [])),
@@ -138,26 +144,6 @@ async def update_whatsmyname_dataset(
 
 def load_curated_wmn_rules(dataset_path: Path | None = None) -> list[WhatsMyNameAdapter]:
     """Load WhatsMyName rules from local versioned dataset with builtin fallback."""
-    path = dataset_path or DEFAULT_WMN_DATASET_PATH
-    if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        version = str(data.get("version", "2026.11.30"))
-        rules = [
-            WMNRule(
-                name=s["name"],
-                uri_check=s["uri_check"],
-                e_code=int(s.get("e_code", 200)),
-                e_string=str(s.get("e_string", "")),
-                m_string=str(s.get("m_string", "")),
-                category=str(s.get("category", "general")),
-                url_main=str(s.get("url_main", "")),
-            )
-            for s in data.get("sites", [])
-            if isinstance(s, dict) and s.get("name") and s.get("uri_check")
-        ]
-        if rules:
-            return [WhatsMyNameAdapter(r, dataset_version=version) for r in rules]
-
     rules_data = [
         WMNRule(
             name="Bandcamp",
@@ -196,4 +182,29 @@ def load_curated_wmn_rules(dataset_path: Path | None = None) -> list[WhatsMyName
             url_main="https://keybase.io",
         ),
     ]
+
+    path = dataset_path or DEFAULT_WMN_DATASET_PATH
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        version = str(data.get("version", "2026.11.30"))
+        rules = [
+            WMNRule(
+                name=s["name"],
+                uri_check=s["uri_check"],
+                e_code=int(s.get("e_code", 200)),
+                e_string=str(s.get("e_string", "")),
+                m_string=str(s.get("m_string", "")),
+                category=str(s.get("category", "general")),
+                url_main=str(s.get("url_main", "")),
+            )
+            for s in data.get("sites", [])
+            if isinstance(s, dict) and s.get("name") and s.get("uri_check")
+        ]
+        if rules:
+            existing_names = {r.name.lower() for r in rules}
+            for fb in rules_data:
+                if fb.name.lower() not in existing_names:
+                    rules.append(fb)
+            return [WhatsMyNameAdapter(r, dataset_version=version) for r in rules]
+
     return [WhatsMyNameAdapter(r) for r in rules_data]

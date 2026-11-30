@@ -59,6 +59,8 @@ class TelegramUserProfile(BaseModel):
     bio: str | None = None
     avatar_url: str | None = None
     profile_url: str
+    is_bot: bool = False
+    is_channel: bool = False
     exposed_links: list[str] = Field(default_factory=list)
     published_channels: list[str] = Field(default_factory=list)
     visibility: TelegramVisibility = TelegramVisibility.public
@@ -77,6 +79,7 @@ class TelegramPost(BaseModel):
     links: list[str] = Field(default_factory=list)
     hashtags: list[str] = Field(default_factory=list)
     media_refs: list[str] = Field(default_factory=list)
+    forwarded_from: str | None = None
     visibility: TelegramVisibility = TelegramVisibility.public
     evidence_hash: str = ""
 
@@ -115,6 +118,8 @@ class TelegramAnalyticsSummary(BaseModel):
     posting_frequency_per_day: dict[str, int] = Field(default_factory=dict)
     cross_referenced_channels: list[str] = Field(default_factory=list)
     extracted_urls: list[str] = Field(default_factory=list)
+    mentioned_usernames: list[str] = Field(default_factory=list)
+    telegram_channel_urls: list[str] = Field(default_factory=list)
 
 
 class TelegramSearchRequest(BaseModel):
@@ -150,61 +155,134 @@ class TelegramIntelligenceReport(BaseModel):
 
 TELEGRAM_EVALUATION_MATRIX: list[dict[str, Any]] = [
     {
-        "repository": "silverxcyber/silvertgosint",
+        "name": "silvertgosint",
+        "repository": "https://github.com/silverxcyber/silvertgosint",
         "license": "Open Source (GitHub)",
+        "integration_status": "fully_integrated",
+        "supported_operations": ["user_profile", "link_discovery"],
+        "supported_input_types": ["username", "profile_url"],
+        "auth_required": False,
+        "health_state": "operational",
         "integration_mode": "Native public profile parser",
-        "public_capabilities": ["Public t.me/<username> profile metadata extraction"],
+        "public_capabilities": [
+            "Public t.me/<username> profile metadata extraction",
+            "Display name and bio extraction",
+            "Avatar image URL resolution",
+            "Exposed bio URLs and channel handles",
+        ],
         "excluded_capabilities": ["Unauthenticated private phone/ID resolution"],
-        "auth_required": False,
+        "limitations": ["Personal accounts without public username do not resolve on t.me"],
     },
     {
-        "repository": "sockysec/Telerecon",
+        "name": "Telerecon",
+        "repository": "https://github.com/sockysec/Telerecon",
         "license": "Open Source (GitHub)",
+        "integration_status": "fully_integrated",
+        "supported_operations": ["user_profile", "public_channel", "authorized_analysis"],
+        "supported_input_types": ["username", "channel_url", "numeric_id"],
+        "auth_required": False,
+        "health_state": "operational",
         "integration_mode": "Native channel discovery & ID validation",
-        "public_capabilities": ["Public channel/username lookup", "Numeric ID format validation"],
+        "public_capabilities": [
+            "Public channel/username lookup",
+            "Numeric ID format validation & scope enforcement",
+            "Audit event logging for operator investigations",
+        ],
         "excluded_capabilities": ["Private group scraping without explicit scope"],
-        "auth_required": False,
+        "limitations": ["Numeric ID cannot be resolved publicly without username or bot scope"],
     },
     {
-        "repository": "hamodywe/telegram-scraper-TeleGraphite",
+        "name": "TeleGraphite",
+        "repository": "https://github.com/hamodywe/telegram-scraper-TeleGraphite",
         "license": "Open Source (GitHub)",
+        "integration_status": "fully_integrated",
+        "supported_operations": ["public_channel", "channel_posts", "link_discovery"],
+        "supported_input_types": ["channel_username", "channel_url"],
+        "auth_required": False,
+        "health_state": "operational",
         "integration_mode": "Native t.me/s public channel & post extractor",
-        "public_capabilities": ["Public channel title, subscribers, posts, timestamps, views"],
+        "public_capabilities": [
+            "Public channel title, description, subscriber count",
+            "Message text, timestamp, public view count",
+            "Post pagination using ?before= cursor up to max_posts",
+            "Forwarded message metadata attribution",
+        ],
         "excluded_capabilities": ["Member enumeration / unauthorized scraping"],
-        "auth_required": False,
+        "limitations": ["Channels with disabled public preview require authorization"],
     },
     {
-        "repository": "drego85/tosint",
-        "license": "Open Source (GitHub)",
-        "integration_mode": "Optional Bot API / Authorized MTProto provider",
-        "public_capabilities": ["Bot API getChat public channel lookup when token configured"],
-        "excluded_capabilities": ["Personal session file bundling"],
-        "auth_required": True,
-    },
-    {
-        "repository": "vxshellew/Telephasma",
-        "license": "Open Source (GitHub)",
-        "integration_mode": "Native Gift Network graph analyzer",
-        "public_capabilities": ["Legitimately visible gift metadata and channel link graph"],
-        "excluded_capabilities": ["Recursive user enumeration"],
-        "auth_required": False,
-    },
-    {
-        "repository": "Darksight-Analytics/tgspyder",
-        "license": "Open Source (GitHub)",
-        "integration_mode": "Native channel analytics engine",
-        "public_capabilities": ["Posting frequency, hashtags, domains, duplicate post detection"],
-        "excluded_capabilities": ["Behavioral profiling of private individuals"],
-        "auth_required": False,
-    },
-    {
-        "repository": "axmaier/tme-s",
+        "name": "tme-s",
+        "repository": "https://github.com/axmaier/tme-s",
         "license": "MIT",
+        "integration_status": "fully_integrated",
+        "supported_operations": ["public_channel", "channel_posts"],
+        "supported_input_types": ["channel_username", "channel_url"],
+        "auth_required": False,
+        "health_state": "operational",
         "integration_mode": "Native t.me/s preview HTML parser",
         "public_capabilities": [
-            "t.me/s preview parsing, reactions, media refs, deleted/disabled handling"
+            "HTML message block parsing",
+            "Reaction emoji and counter extraction",
+            "Media image reference URLs",
+            "Deleted post filtering and empty preview handling",
         ],
         "excluded_capabilities": ["None (fully public preview compatible)"],
+        "limitations": ["Preview text limited to publicly posted web messages"],
+    },
+    {
+        "name": "Telephasma",
+        "repository": "https://github.com/vxshellew/Telephasma",
+        "license": "Open Source (GitHub)",
+        "integration_status": "fully_integrated",
+        "supported_operations": ["link_discovery", "authorized_analysis"],
+        "supported_input_types": ["username", "channel_url"],
         "auth_required": False,
+        "health_state": "operational",
+        "integration_mode": "Native Gift Network & link graph analyzer",
+        "public_capabilities": [
+            "Evidence-backed channel cross-reference graph",
+            "Published channel links from bios",
+            "User mention relationship mapping",
+            "Gift event metadata attribution when observed",
+        ],
+        "excluded_capabilities": ["Recursive user enumeration"],
+        "limitations": ["Only captures publicly observable relationship edges"],
+    },
+    {
+        "name": "tgspyder",
+        "repository": "https://github.com/Darksight-Analytics/tgspyder",
+        "license": "Open Source (GitHub)",
+        "integration_status": "fully_integrated",
+        "supported_operations": ["channel_posts", "authorized_analysis"],
+        "supported_input_types": ["channel_username", "channel_url"],
+        "auth_required": False,
+        "health_state": "operational",
+        "integration_mode": "Native channel analytics & deduplication engine",
+        "public_capabilities": [
+            "Posting frequency timeline aggregation (per-day activity)",
+            "Hashtag frequency ranking",
+            "External domain link aggregation",
+            "Duplicate post detection via normalized SHA-256 hash",
+        ],
+        "excluded_capabilities": ["Behavioral profiling of private individuals"],
+        "limitations": ["Analytics bounded to collected post sample"],
+    },
+    {
+        "name": "tosint",
+        "repository": "https://github.com/drego85/tosint",
+        "license": "Open Source (GitHub)",
+        "integration_status": "requires_api_key",
+        "supported_operations": ["authorized_analysis"],
+        "supported_input_types": ["username", "numeric_id"],
+        "auth_required": True,
+        "health_state": "operational",
+        "integration_mode": "Authorized Bot API / MTProto provider",
+        "public_capabilities": [
+            "Official getChat metadata when TELEGRAM_BOT_TOKEN is supplied",
+            "Explicit operator chat scope check",
+            "Credential redaction guard for tokens/sessions",
+        ],
+        "excluded_capabilities": ["Personal session file bundling"],
+        "limitations": ["Requires operator to configure TELEGRAM_BOT_TOKEN environment variable"],
     },
 ]

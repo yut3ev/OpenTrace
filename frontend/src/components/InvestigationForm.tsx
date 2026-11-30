@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowUpRight, User, Mail, Phone, Search, Globe, Sparkles } from "lucide-react";
+import { ArrowUpRight, User, Mail, Phone, Search, Globe, Sparkles, Server } from "lucide-react";
 import type { InvestigationRequest, TargetType } from "../types";
 
 interface InvestigationFormProps {
@@ -8,7 +8,7 @@ interface InvestigationFormProps {
   targetCounts?: Record<string, number>;
 }
 
-type TabMode = "unified" | "all" | "username" | "email" | "phone" | "name" | "web";
+type TabMode = "unified" | "all" | "username" | "email" | "phone" | "name" | "web" | "ip";
 
 export function InvestigationForm({ onSubmit, busy, targetCounts }: InvestigationFormProps) {
   const [activeTab, setActiveTab] = useState<TabMode>("unified");
@@ -19,6 +19,7 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [web, setWeb] = useState("");
+  const [ip, setIp] = useState("");
   const [enablePivot, setEnablePivot] = useState(false);
   const [searchProfile, setSearchProfile] = useState<"quick" | "standard" | "deep">("standard");
   const [localError, setLocalError] = useState("");
@@ -39,12 +40,14 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
       else if (unifiedType === "phone") payload.phone = unifiedQuery.trim();
       else if (unifiedType === "name") payload.name = unifiedQuery.trim();
       else if (unifiedType === "web") payload.web = unifiedQuery.trim();
+      else if (unifiedType === "ip") payload.ip = unifiedQuery.trim();
     } else {
       if (username.trim()) payload.username = username.trim();
       if (email.trim()) payload.email = email.trim();
       if (phone.trim()) payload.phone = phone.trim();
       if (name.trim()) payload.name = name.trim();
       if (web.trim()) payload.web = web.trim();
+      if (ip.trim()) payload.ip = ip.trim();
     }
 
     if (enablePivot) {
@@ -53,7 +56,15 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
       payload.max_pivot_budget = 5;
     }
 
-    if (!payload.username && !payload.email && !payload.phone && !payload.name && !payload.web && !payload.query) {
+    if (
+      !payload.username &&
+      !payload.email &&
+      !payload.phone &&
+      !payload.name &&
+      !payload.web &&
+      !payload.ip &&
+      !payload.query
+    ) {
       setLocalError("Enter at least one target identifier.");
       return;
     }
@@ -122,6 +133,13 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
         >
           <Globe size={13} /> Web Search
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("ip")}
+          className={`form-tab-btn ${activeTab === "ip" ? "active" : ""}`}
+        >
+          <Server size={13} /> IP Intel
+        </button>
       </div>
 
       {localError && (
@@ -166,6 +184,9 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
                 <option value="web">
                   Web / Domain{targetCounts?.web ? ` (${targetCounts.web})` : ""}
                 </option>
+                <option value="ip">
+                  IP Address{targetCounts?.ip ? ` (${targetCounts.ip})` : ""}
+                </option>
               </select>
               <input
                 id="unifiedQuery"
@@ -180,6 +201,8 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
                     ? "e.g. +14155552671"
                     : unifiedType === "name"
                     ? "e.g. Alan Turing, Claude Shannon"
+                    : unifiedType === "ip"
+                    ? "e.g. 1.1.1.1, 8.8.8.8, 2606:4700:4700::1111"
                     : "e.g. open source intelligence security"
                 }
                 maxLength={150}
@@ -261,6 +284,21 @@ export function InvestigationForm({ onSubmit, busy, targetCounts }: Investigatio
               onChange={(e) => setWeb(e.target.value)}
               placeholder="e.g. digital footprint investigation platform"
               maxLength={200}
+            />
+          </div>
+        )}
+
+        {(activeTab === "all" || activeTab === "ip") && (
+          <div>
+            <label htmlFor="ip">
+              IP Address <small>IPv4 / IPv6, RDAP ASN, PTR, Geolocation, GreyNoise &amp; Shodan InternetDB</small>
+            </label>
+            <input
+              id="ip"
+              value={ip}
+              onChange={(e) => setIp(e.target.value)}
+              placeholder="e.g. 1.1.1.1, 8.8.8.8, 2606:4700:4700::1111"
+              maxLength={64}
             />
           </div>
         )}

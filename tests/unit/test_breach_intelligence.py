@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -25,6 +24,12 @@ from opentrace.modules.breach import (
     compute_search_hmac,
     mask_identifier,
     redact_breach_payload,
+)
+from opentrace.modules.breach.providers import (
+    HashtrayGravatarAdapter,
+    HudsonRockAdapter,
+    LeakCheckAdapter,
+    compute_keccak512_hex,
 )
 from opentrace.storage.memory import MemoryStorage
 from opentrace.storage.migrations.runner import run_migrations
@@ -313,12 +318,12 @@ async def test_xposedornot_retry_after_and_kanon_sha3_512_prefix(
         == ProviderAvailability.temporarily_unavailable
     )
 
-    # Reset circuit to test k-anonymity SHA3-512 10-char prefix
+    # Reset circuit to test k-anonymity Keccak-512 10-char prefix
     adapter._circuit_open_until = 0.0
     pw_res = await adapter.check_kanon_prefix("CandidateInput_99")
-    expected_prefix = hashlib.sha3_512(b"CandidateInput_99").hexdigest()[:10]
+    expected_prefix = compute_keccak512_hex(b"CandidateInput_99")[:10]
     assert pw_res["prefix_sent"] == expected_prefix
-    assert pw_res["algorithm"] == "sha3_512_k_anon"
+    assert pw_res["algorithm"] == "keccak_512_k_anon"
     assert pw_res["exposed"] is True
     assert pw_res["count"] == 42
     assert any(expected_prefix in c for c in calls)
@@ -414,3 +419,243 @@ def test_api_routes_and_auth_isolation(monkeypatch: pytest.MonkeyPatch) -> None:
         json={"query": "example.org", "search_type": "domain", "domain_authorized": False},
     )
     assert r_bad_dom.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_hudsonrock_public_osint_and_redaction(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    class _FakeResponse:
+        def __init__(self, status_code: int, payload: Any = None):
+            self.status_code = status_code
+            self._payload = payload or {}
+
+        def json(self) -> Any:
+            return self._payload
+
+    class _FakeClient:
+        async def __aenter__(self) -> _FakeClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def get(self, url: str, **kwargs: Any) -> _FakeResponse:
+            calls.append(url)
+            if "search-by-email" in url:
+                return _FakeResponse(
+                    200,
+                    {
+                        "stealers": [
+                            {
+                                "stealer_family": "RedLine",
+                                "date_compromised": "2023-08-15",
+                                "computer_name": "PC-VICTIM",
+                                "operating_system": "Windows 11",
+                                "ip": "198.51.100.25",
+                                "malware_path": "C:\\Users\\Victim\\malware.exe",
+                                "credentials": [
+                                    {
+                                        "url": "https://service.com",
+                                        "username": "alice",
+                                        "password": "SuperSecretPassword123!",
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                )
+            if "search-by-username" in url:
+                return _FakeResponse(
+                    200,
+                    {
+                        "stealers": [
+                            {
+                                "stealer_family": "Racoon",
+                                "date_compromised": "2024-01-10",
+                                "computer_name": "DESKTOP-TEST",
+                            }
+                        ]
+                    },
+                )
+            return _FakeResponse(404)
+
+    monkeypatch.setattr(
+        "opentrace.modules.breach.providers.create_safe_client", lambda **kw: _FakeClient()
+    )
+
+    adapter = HudsonRockAdapter()
+    assert adapter.requires_api_key is False
+    assert adapter.get_availability(BreachSearchType.email) == ProviderAvailability.operational
+
+    findings, status, reason = await adapter.query("alice@victim.com", BreachSearchType.email)
+    assert status == "succeeded"
+    assert len(findings) == 1
+    f = findings[0]
+    assert "Infostealer Infection" in f.breach_name
+    assert any("RedLine" in cat for cat in f.exposed_data_categories)
+    # Verify raw credentials and passwords were redacted
+    assert "SuperSecretPassword123!" not in f.breach_name
+    assert "SuperSecretPassword123!" not in str(f.exposed_data_categories)
+
+    # Test username query
+    u_findings, u_status, _ = await adapter.query("admin_user", BreachSearchType.username)
+    assert u_status == "succeeded"
+    assert len(u_findings) == 1
+    assert any("Racoon" in cat for cat in u_findings[0].exposed_data_categories)
+
+    # Test unsupported search type rejection
+    bad_findings, bad_status, _ = await adapter.query("+12025550199", BreachSearchType.phone)
+    assert bad_status == "unsupported"
+    assert bad_findings == []
+
+
+@pytest.mark.asyncio
+async def test_leakcheck_public_osint(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _FakeResponse:
+        def __init__(self, status_code: int, payload: Any = None):
+            self.status_code = status_code
+            self._payload = payload or {}
+
+        def json(self) -> Any:
+            return self._payload
+
+    class _FakeClient:
+        async def __aenter__(self) -> _FakeClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def get(self, url: str, **kwargs: Any) -> _FakeResponse:
+            if "api/public" in url:
+                return _FakeResponse(
+                    200,
+                    {
+                        "success": True,
+                        "found": 4,
+                        "sources": ["Collection1", "ExploitIn", "AntiPublic"],
+                    },
+                )
+            return _FakeResponse(404)
+
+    monkeypatch.setattr(
+        "opentrace.modules.breach.providers.create_safe_client", lambda **kw: _FakeClient()
+    )
+
+    adapter = LeakCheckAdapter()
+    assert adapter.requires_api_key is False
+    findings, status, reason = await adapter.query("target@domain.org", BreachSearchType.email)
+    assert status == "succeeded"
+    assert len(findings) == 3
+    source_names = {f.breach_name for f in findings}
+    assert source_names == {"Collection1", "ExploitIn", "AntiPublic"}
+    assert all(f.reported_record_count == 4 for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_hashtray_gravatar_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _FakeResponse:
+        def __init__(self, status_code: int, payload: Any = None):
+            self.status_code = status_code
+            self._payload = payload or {}
+
+        def json(self) -> Any:
+            return self._payload
+
+    class _FakeClient:
+        async def __aenter__(self) -> _FakeClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def get(self, url: str, **kwargs: Any) -> _FakeResponse:
+            if "gravatar.com" in url:
+                return _FakeResponse(
+                    200,
+                    {
+                        "entry": [
+                            {
+                                "id": "12345",
+                                "hash": "d41d8cd98f00b204e9800998ecf8427e",
+                                "preferredUsername": "gravataruser",
+                                "displayName": "Gravatar User",
+                                "currentLocation": "Earth",
+                                "aboutMe": "Security Researcher",
+                                "urls": [{"value": "https://example.com", "title": "Blog"}],
+                            }
+                        ]
+                    },
+                )
+            return _FakeResponse(404)
+
+    monkeypatch.setattr(
+        "opentrace.modules.breach.providers.create_safe_client", lambda **kw: _FakeClient()
+    )
+
+    adapter = HashtrayGravatarAdapter()
+    findings, status, reason = await adapter.query(
+        "gravataruser@example.com", BreachSearchType.email
+    )
+    assert status == "succeeded"
+    assert len(findings) == 1
+    assert "Gravatar Public Profile" in findings[0].breach_name
+    assert "Gravatar User" in findings[0].breach_name
+    assert findings[0].visibility == "public"
+    assert "Location: Earth" in findings[0].exposed_data_categories
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_search_type_capability_and_states() -> None:
+    email_adapter = _MockAdapter(
+        "email_prov",
+        "EmailProv",
+        [BreachSearchType.email],
+        findings=[],
+        status="no_match",
+    )
+    phone_adapter = _MockAdapter(
+        "phone_prov",
+        "PhoneProv",
+        [BreachSearchType.phone],
+        findings=[
+            ExposureFinding(
+                provider_id="phone_prov",
+                provider_name="PhoneProv",
+                breach_name="PhoneBreach2024",
+            )
+        ],
+        status="succeeded",
+    )
+
+    storage = MemoryStorage()
+    orch = BreachIntelligenceOrchestrator(storage=storage, providers=[email_adapter, phone_adapter])
+
+    # 1. Search with IP (no provider supports it) -> completed_no_compatible
+    res_ip = await orch.search(
+        BreachSearchRequest(query="1.1.1.1", search_type=BreachSearchType.ip)
+    )
+    assert res_ip.execution_state == "completed_no_compatible"
+    assert len(res_ip.findings) == 0
+    assert all(r.status == "unsupported" for r in res_ip.provider_runs)
+
+    # 2. Search with Phone -> only phone_adapter runs as succeeded, email_adapter is unsupported
+    res_phone = await orch.search(
+        BreachSearchRequest(query="+12025550123", search_type=BreachSearchType.phone)
+    )
+    assert res_phone.execution_state == "completed_found"
+    assert len(res_phone.findings) == 1
+    phone_run = next(r for r in res_phone.provider_runs if r.provider_id == "phone_prov")
+    assert phone_run.status == "succeeded"
+    email_run = next(r for r in res_phone.provider_runs if r.provider_id == "email_prov")
+    assert email_run.status == "unsupported"
+
+    # 3. Search with Email -> email_adapter runs and returns no_match -> completed_no_exposure
+    res_email = await orch.search(
+        BreachSearchRequest(query="someone@clean.com", search_type=BreachSearchType.email)
+    )
+    assert res_email.execution_state == "completed_no_exposure"
+    assert len(res_email.findings) == 0
+    email_run2 = next(r for r in res_email.provider_runs if r.provider_id == "email_prov")
+    assert email_run2.status == "no_match"
