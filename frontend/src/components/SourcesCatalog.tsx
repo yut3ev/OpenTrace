@@ -1,20 +1,47 @@
-import { useEffect, useState } from "react";
-import { CheckCircle2, Globe, KeyRound, Lock, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Database,
+  ExternalLink,
+  Globe,
+  KeyRound,
+  Layers,
+  Lock,
+  RotateCcw,
+  Search,
+  Server,
+  ShieldCheck,
+} from "lucide-react";
 import { api } from "../api/client";
-import type { GoSearchDetails, ManifestSource } from "../types";
+import type { GoSearchDetails, ManifestSource, PlatformStats } from "../types";
 
 export function SourcesCatalog() {
   const [sources, setSources] = useState<ManifestSource[]>([]);
+  const [stats, setStats] = useState<PlatformStats | null>(null);
   const [gosearch, setGosearch] = useState<GoSearchDetails | null>(null);
   const [togglingGosearch, setTogglingGosearch] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // Filters & Search
   const [filterText, setFilterText] = useState("");
+  const [targetFilter, setTargetFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [providerFilter, setProviderFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("name");
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(48);
 
   useEffect(() => {
     void Promise.all([
       api.sources().then((data) => setSources(data)),
+      api.stats().then((st) => setStats(st)).catch(() => undefined),
       api.gosearchDetails().then((gs) => setGosearch(gs)).catch(() => undefined),
     ]).finally(() => setLoading(false));
   }, []);
@@ -30,37 +57,307 @@ export function SourcesCatalog() {
     }
   };
 
-  const categories = Array.from(new Set(sources.map((s) => s.category)));
+  const handleResetFilters = () => {
+    setFilterText("");
+    setTargetFilter("all");
+    setCategoryFilter("all");
+    setStatusFilter("all");
+    setProviderFilter("all");
+    setSortBy("name");
+    setCurrentPage(1);
+  };
 
-  const filtered = sources.filter((s) => {
-    const matchesText =
-      s.name.toLowerCase().includes(filterText.toLowerCase()) ||
-      s.id.toLowerCase().includes(filterText.toLowerCase()) ||
-      s.description.toLowerCase().includes(filterText.toLowerCase());
-    const matchesCategory = categoryFilter === "all" || s.category === categoryFilter;
-    const matchesStatus =
-      statusFilter === "all" ||
-      (statusFilter === "active" && s.is_active) ||
-      (statusFilter === "implemented" && s.status === "implemented") ||
-      (statusFilter === "planned" && s.status === "planned") ||
-      (statusFilter === "requires_api_key" && s.status === "requires_api_key");
+  // Distinct metadata options
+  const categories = useMemo(() => {
+    return Array.from(new Set(sources.map((s) => s.category).filter(Boolean))).sort();
+  }, [sources]);
 
-    return matchesText && matchesCategory && matchesStatus;
-  });
+  const providers = useMemo(() => {
+    return Array.from(new Set(sources.map((s) => s.provider).filter(Boolean) as string[])).sort();
+  }, [sources]);
+
+  const targetTypes = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of sources) {
+      const t = s.target_type || "unknown";
+      map[t] = (map[t] || 0) + 1;
+    }
+    return map;
+  }, [sources]);
+
+  // Telemetry metrics
+  const telemetry = useMemo(() => {
+    const totalExecutable = sources.length;
+    const operationalCount = sources.filter((s) => s.is_active || s.status === "implemented").length;
+    const requiresKeyCount = sources.filter(
+      (s) => s.access_type === "requires_api_key" || s.status === "requires_api_key"
+    ).length;
+
+    let canonicalCount = 0;
+    if (stats?.category_coverage) {
+      canonicalCount = Object.values(stats.category_coverage).reduce(
+        (sum, cov) => sum + (cov.unique_sources || 0),
+        0
+      );
+    }
+    if (canonicalCount === 0) {
+      canonicalCount = new Set(sources.map((s) => s.canonical_domain || s.name)).size;
+    }
+
+    return {
+      totalExecutable,
+      canonicalCount,
+      operationalCount,
+      requiresKeyCount,
+    };
+  }, [sources, stats]);
+
+  // Filter & Sort
+  const filtered = useMemo(() => {
+    const text = filterText.toLowerCase().trim();
+
+    const matches = sources.filter((s) => {
+      if (targetFilter !== "all" && s.target_type.toLowerCase() !== targetFilter.toLowerCase()) {
+        return false;
+      }
+      if (categoryFilter !== "all" && s.category.toLowerCase() !== categoryFilter.toLowerCase()) {
+        return false;
+      }
+      if (providerFilter !== "all" && s.provider !== providerFilter) {
+        return false;
+      }
+      if (statusFilter !== "all") {
+        if (statusFilter === "active" && !s.is_active) return false;
+        if (statusFilter === "implemented" && s.status !== "implemented" && !s.is_active) return false;
+        if (statusFilter === "requires_api_key" && s.status !== "requires_api_key" && s.access_type !== "requires_api_key") return false;
+        if (statusFilter === "planned" && s.status !== "planned") return false;
+      }
+      if (text) {
+        const inName = s.name.toLowerCase().includes(text);
+        const inId = s.id.toLowerCase().includes(text);
+        const inDesc = s.description.toLowerCase().includes(text);
+        const inDomain = s.canonical_domain ? s.canonical_domain.toLowerCase().includes(text) : false;
+        const inUrl = s.source_url ? s.source_url.toLowerCase().includes(text) : false;
+        const inProv = s.provider ? s.provider.toLowerCase().includes(text) : false;
+        if (!inName && !inId && !inDesc && !inDomain && !inUrl && !inProv) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    matches.sort((a, b) => {
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name);
+      }
+      if (sortBy === "name_desc") {
+        return b.name.localeCompare(a.name);
+      }
+      if (sortBy === "category") {
+        return a.category.localeCompare(b.category) || a.name.localeCompare(b.name);
+      }
+      if (sortBy === "target") {
+        return a.target_type.localeCompare(b.target_type) || a.name.localeCompare(b.name);
+      }
+      if (sortBy === "provider") {
+        return (a.provider || "").localeCompare(b.provider || "") || a.name.localeCompare(b.name);
+      }
+      if (sortBy === "status") {
+        return a.status.localeCompare(b.status) || a.name.localeCompare(b.name);
+      }
+      return 0;
+    });
+
+    return matches;
+  }, [sources, filterText, targetFilter, categoryFilter, statusFilter, providerFilter, sortBy]);
+
+  // Reset page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterText, targetFilter, categoryFilter, statusFilter, providerFilter, itemsPerPage]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * itemsPerPage;
+  const endIndex = Math.min(startIndex + itemsPerPage, filtered.length);
+  const currentItems = filtered.slice(startIndex, endIndex);
+
+  const isFiltered =
+    filterText !== "" ||
+    targetFilter !== "all" ||
+    categoryFilter !== "all" ||
+    statusFilter !== "all" ||
+    providerFilter !== "all";
 
   return (
     <div className="panel" style={{ marginTop: "18px" }}>
+      {/* Header */}
       <div className="sectionTitle">
         <span className="number">SRC</span>
         <div>
           <h2>Public Source Registry & Coverage Catalog</h2>
           <p>
-            {sources.length} cataloged sources · Transparently separating operational adapters from
-            planned roadmap sources.
+            {sources.length.toLocaleString()} cataloged sources · Transparently separating operational
+            adapters from roadmap definitions across all OSINT targets.
           </p>
         </div>
       </div>
 
+      {/* Telemetry Metrics Banner */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gap: "12px",
+          marginBottom: "18px",
+        }}
+      >
+        <div
+          style={{
+            background: "#161b22",
+            border: "1px solid #30363d",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#58a6ff", fontSize: "0.8rem", fontWeight: "600" }}>
+            <Database size={14} /> UNIQUE CANONICAL SOURCES
+          </div>
+          <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#f0f6fc", marginTop: "4px" }}>
+            {telemetry.canonicalCount.toLocaleString()}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>
+            Correlated public platforms & entities
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "#161b22",
+            border: "1px solid #30363d",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#3fb950", fontSize: "0.8rem", fontWeight: "600" }}>
+            <Server size={14} /> EXECUTABLE MODULE CHECKS
+          </div>
+          <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#3fb950", marginTop: "4px" }}>
+            {telemetry.totalExecutable.toLocaleString()}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>
+            Active runnable source adapters
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "#161b22",
+            border: "1px solid #30363d",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#00f0ff", fontSize: "0.8rem", fontWeight: "600" }}>
+            <ShieldCheck size={14} /> OPERATIONAL READY
+          </div>
+          <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#00f0ff", marginTop: "4px" }}>
+            {telemetry.operationalCount.toLocaleString()}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>
+            Zero-key public OSINT sources
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "#161b22",
+            border: "1px solid #30363d",
+            borderRadius: "8px",
+            padding: "14px 16px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#d29922", fontSize: "0.8rem", fontWeight: "600" }}>
+            <KeyRound size={14} /> REQUIRES CREDENTIALS
+          </div>
+          <div style={{ fontSize: "1.6rem", fontWeight: "700", color: "#d29922", marginTop: "4px" }}>
+            {telemetry.requiresKeyCount.toLocaleString()}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "#8b949e", marginTop: "2px" }}>
+            Optional authorized API key integrations
+          </div>
+        </div>
+      </div>
+
+      {/* Target Quick Filter Chips */}
+      <div
+        style={{
+          display: "flex",
+          gap: "8px",
+          flexWrap: "wrap",
+          marginBottom: "16px",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setTargetFilter("all")}
+          style={{
+            padding: "6px 12px",
+            fontSize: "0.8rem",
+            fontWeight: targetFilter === "all" ? "700" : "500",
+            background: targetFilter === "all" ? "#00f0ff" : "#161b22",
+            color: targetFilter === "all" ? "#0a0c10" : "#8b949e",
+            border: "1px solid #30363d",
+            borderRadius: "16px",
+            cursor: "pointer",
+          }}
+        >
+          All Targets ({sources.length})
+        </button>
+
+        {Object.entries(targetTypes).map(([t, count]) => {
+          const isSelected = targetFilter.toLowerCase() === t.toLowerCase();
+          const label =
+            t === "username"
+              ? "Username"
+              : t === "email"
+              ? "Email"
+              : t === "phone"
+              ? "Phone"
+              : t === "name"
+              ? "Full Name"
+              : t === "web"
+              ? "Domain / Web"
+              : t === "ip"
+              ? "IP Address"
+              : t === "telegram"
+              ? "Telegram"
+              : t.toUpperCase();
+
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTargetFilter(isSelected ? "all" : t)}
+              style={{
+                padding: "6px 12px",
+                fontSize: "0.8rem",
+                fontWeight: isSelected ? "700" : "500",
+                background: isSelected ? "#00f0ff" : "#161b22",
+                color: isSelected ? "#0a0c10" : "#c9d1d9",
+                border: "1px solid #30363d",
+                borderRadius: "16px",
+                cursor: "pointer",
+                transition: "all 0.15s ease",
+              }}
+            >
+              {label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* GoSearch Provider Card */}
       {gosearch && (
         <div
           style={{
@@ -110,6 +407,7 @@ export function SourcesCatalog() {
         </div>
       )}
 
+      {/* Filter and Search Bar */}
       <div
         style={{
           display: "flex",
@@ -119,7 +417,7 @@ export function SourcesCatalog() {
           alignItems: "center",
         }}
       >
-        <div style={{ position: "relative", flex: 1, minWidth: "200px" }}>
+        <div style={{ position: "relative", flex: 2, minWidth: "220px" }}>
           <Search
             size={14}
             style={{
@@ -132,7 +430,7 @@ export function SourcesCatalog() {
           />
           <input
             type="text"
-            placeholder="Search sources by name or ID..."
+            placeholder="Search by name, ID, domain, provider, or keyword..."
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             style={{ paddingLeft: "32px", width: "100%", margin: 0 }}
@@ -148,12 +446,33 @@ export function SourcesCatalog() {
             color: "#e6edf3",
             border: "1px solid #30363d",
             borderRadius: "6px",
+            fontSize: "0.85rem",
           }}
         >
           <option value="all">All Categories ({categories.length})</option>
           {categories.map((c) => (
             <option key={c} value={c}>
               {c.toUpperCase()}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={providerFilter}
+          onChange={(e) => setProviderFilter(e.target.value)}
+          style={{
+            padding: "8px 12px",
+            background: "#161b22",
+            color: "#e6edf3",
+            border: "1px solid #30363d",
+            borderRadius: "6px",
+            fontSize: "0.85rem",
+          }}
+        >
+          <option value="all">All Providers ({providers.length})</option>
+          {providers.map((p) => (
+            <option key={p} value={p}>
+              {p}
             </option>
           ))}
         </select>
@@ -167,41 +486,209 @@ export function SourcesCatalog() {
             color: "#e6edf3",
             border: "1px solid #30363d",
             borderRadius: "6px",
+            fontSize: "0.85rem",
           }}
         >
           <option value="all">All Statuses</option>
-          <option value="active">Active & Running ({sources.filter((s) => s.is_active).length})</option>
+          <option value="active">Active & Running ({telemetry.operationalCount})</option>
           <option value="implemented">Implemented</option>
-          <option value="requires_api_key">Requires API Key</option>
-          <option value="planned">Planned</option>
+          <option value="requires_api_key">Requires API Key ({telemetry.requiresKeyCount})</option>
+          <option value="planned">Planned Roadmap</option>
         </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          style={{
+            padding: "8px 12px",
+            background: "#161b22",
+            color: "#e6edf3",
+            border: "1px solid #30363d",
+            borderRadius: "6px",
+            fontSize: "0.85rem",
+          }}
+        >
+          <option value="name">Sort: Name (A-Z)</option>
+          <option value="name_desc">Sort: Name (Z-A)</option>
+          <option value="target">Sort: Target Type</option>
+          <option value="category">Sort: Category</option>
+          <option value="provider">Sort: Provider Engine</option>
+          <option value="status">Sort: Status</option>
+        </select>
+
+        {isFiltered && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="btn-secondary"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "7px 12px",
+              fontSize: "0.85rem",
+            }}
+          >
+            <RotateCcw size={12} /> Reset
+          </button>
+        )}
       </div>
 
+      {/* Results Telemetry & Pagination Bar */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "14px",
+          padding: "6px 2px",
+          borderBottom: "1px solid #21262d",
+          fontSize: "0.85rem",
+          color: "#8b949e",
+          flexWrap: "wrap",
+          gap: "8px",
+        }}
+      >
+        <div>
+          Showing <strong>{filtered.length === 0 ? 0 : startIndex + 1}–{endIndex}</strong> of{" "}
+          <strong>{filtered.length.toLocaleString()}</strong> matching sources
+          {isFiltered && ` (filtered from ${sources.length.toLocaleString()})`}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+            <span style={{ fontSize: "0.8rem" }}>Per page:</span>
+            <select
+              value={itemsPerPage}
+              onChange={(e) => setItemsPerPage(Number(e.target.value))}
+              style={{
+                padding: "3px 6px",
+                background: "#161b22",
+                color: "#c9d1d9",
+                border: "1px solid #30363d",
+                borderRadius: "4px",
+                fontSize: "0.8rem",
+              }}
+            >
+              <option value={24}>24</option>
+              <option value={48}>48</option>
+              <option value={96}>96</option>
+            </select>
+          </div>
+
+          {totalPages > 1 && (
+            <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(1)}
+                style={{ padding: "4px 6px" }}
+                title="First Page"
+              >
+                <ChevronsLeft size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                style={{ padding: "4px 8px" }}
+                title="Previous Page"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span style={{ padding: "0 6px", fontSize: "0.85rem", color: "#c9d1d9" }}>
+                {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                style={{ padding: "4px 8px" }}
+                title="Next Page"
+              >
+                <ChevronRight size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(totalPages)}
+                style={{ padding: "4px 6px" }}
+                title="Last Page"
+              >
+                <ChevronsRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Sources Grid */}
       {loading ? (
-        <div style={{ padding: "20px", textAlign: "center", color: "#8b949e" }}>
-          Loading source catalog...
+        <div style={{ padding: "40px", textAlign: "center", color: "#8b949e" }}>
+          Loading canonical source registry & coverage catalog...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div
+          style={{
+            padding: "40px",
+            textAlign: "center",
+            background: "#0d1117",
+            border: "1px dashed #30363d",
+            borderRadius: "8px",
+            color: "#8b949e",
+          }}
+        >
+          <Search size={24} style={{ marginBottom: "8px", opacity: 0.6 }} />
+          <div>No sources matched the selected filters.</div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleResetFilters}
+            style={{ marginTop: "12px" }}
+          >
+            Reset Filters
+          </button>
         </div>
       ) : (
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
             gap: "12px",
           }}
         >
-          {filtered.map((s) => {
-            const statusBg =
-              s.is_active || s.status === "implemented"
-                ? "#0e4429"
-                : s.status === "requires_api_key"
-                ? "#4d3800"
-                : "#21262d";
-            const statusColor =
-              s.is_active || s.status === "implemented"
-                ? "#3fb950"
-                : s.status === "requires_api_key"
+          {currentItems.map((s) => {
+            const isOperational = s.is_active || s.status === "implemented";
+            const requiresKey = s.status === "requires_api_key" || s.access_type === "requires_api_key";
+            const statusBg = isOperational ? "#0e4429" : requiresKey ? "#4d3800" : "#21262d";
+            const statusColor = isOperational ? "#3fb950" : requiresKey ? "#d29922" : "#8b949e";
+
+            // Provider badge coloring
+            const prov = s.provider || "OpenTrace Core";
+            const provBg =
+              prov === "WhatsMyName"
+                ? "rgba(138, 43, 226, 0.15)"
+                : prov === "GoSearch"
+                ? "rgba(0, 240, 255, 0.12)"
+                : prov === "Sherlock"
+                ? "rgba(210, 153, 34, 0.15)"
+                : prov === "Maigret"
+                ? "rgba(235, 87, 87, 0.15)"
+                : "rgba(56, 139, 253, 0.15)";
+            const provColor =
+              prov === "WhatsMyName"
+                ? "#bc8cff"
+                : prov === "GoSearch"
+                ? "#00f0ff"
+                : prov === "Sherlock"
                 ? "#d29922"
-                : "#8b949e";
+                : prov === "Maigret"
+                ? "#ff7b72"
+                : "#58a6ff";
 
             return (
               <div
@@ -214,31 +701,49 @@ export function SourcesCatalog() {
                   display: "flex",
                   flexDirection: "column",
                   justifyContent: "space-between",
+                  transition: "border-color 0.15s ease",
                 }}
               >
                 <div>
+                  {/* Top metadata tags */}
                   <div
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "flex-start",
                       marginBottom: "6px",
+                      gap: "6px",
                     }}
                   >
-                    <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                       <span
                         style={{
-                          fontSize: "11px",
+                          fontSize: "10px",
                           fontFamily: "monospace",
                           color: "#58a6ff",
+                          background: "rgba(56, 139, 253, 0.1)",
+                          padding: "2px 6px",
+                          borderRadius: "4px",
                           textTransform: "uppercase",
+                          fontWeight: "600",
                         }}
                       >
-                        {s.category} · {s.target_type}
+                        {s.target_type}
                       </span>
-                      <h4 style={{ margin: "2px 0 0 0", fontSize: "14px", fontWeight: "600" }}>
-                        {s.name}
-                      </h4>
+
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontFamily: "monospace",
+                          color: provColor,
+                          background: provBg,
+                          padding: "2px 6px",
+                          borderRadius: "4px",
+                          fontWeight: "600",
+                        }}
+                      >
+                        {prov}
+                      </span>
                     </div>
 
                     <span
@@ -249,24 +754,78 @@ export function SourcesCatalog() {
                         fontWeight: "600",
                         background: statusBg,
                         color: statusColor,
+                        whiteSpace: "nowrap",
                       }}
                     >
                       {s.is_active ? "ACTIVE" : s.status.toUpperCase()}
                     </span>
                   </div>
 
+                  {/* Title & Domain */}
+                  <h4
+                    style={{
+                      margin: "4px 0 2px 0",
+                      fontSize: "14px",
+                      fontWeight: "600",
+                      color: "#f0f6fc",
+                      lineHeight: "1.3",
+                    }}
+                  >
+                    {s.name}
+                  </h4>
+
+                  {(s.canonical_domain || s.source_url) && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        fontSize: "11px",
+                        color: "#58a6ff",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      <Globe size={11} />
+                      {s.source_url ? (
+                        <a
+                          href={s.source_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            color: "#58a6ff",
+                            textDecoration: "none",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "2px",
+                          }}
+                        >
+                          {s.canonical_domain || s.source_url.replace(/^https?:\/\//, "").slice(0, 32)}
+                          <ExternalLink size={10} style={{ opacity: 0.7 }} />
+                        </a>
+                      ) : (
+                        <span>{s.canonical_domain}</span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Description */}
                   <p
                     style={{
                       fontSize: "12px",
                       color: "#8b949e",
                       margin: "6px 0 10px 0",
                       lineHeight: "1.4",
+                      display: "-webkit-box",
+                      WebkitLineClamp: 3,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
                     }}
                   >
                     {s.description || "No description provided."}
                   </p>
                 </div>
 
+                {/* Footer metadata */}
                 <div
                   style={{
                     borderTop: "1px solid #21262d",
@@ -279,17 +838,17 @@ export function SourcesCatalog() {
                   }}
                 >
                   <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                    {s.access_type === "requires_api_key" ? (
+                    {requiresKey ? (
                       <KeyRound size={12} color="#d29922" />
                     ) : s.access_type === "public_api" ? (
-                      <Globe size={12} color="#58a6ff" />
+                      <Layers size={12} color="#58a6ff" />
                     ) : (
                       <Lock size={12} color="#8b949e" />
                     )}
-                    {s.access_type}
+                    {s.access_type || "public_web"}
                   </span>
 
-                  {s.is_active && (
+                  {isOperational && (
                     <span
                       style={{
                         color: "#3fb950",
@@ -306,6 +865,59 @@ export function SourcesCatalog() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Bottom Pagination Bar */}
+      {totalPages > 1 && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            marginTop: "20px",
+            gap: "8px",
+          }}
+        >
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={safePage <= 1}
+            onClick={() => setCurrentPage(1)}
+            style={{ padding: "6px 10px" }}
+          >
+            <ChevronsLeft size={14} /> First
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={safePage <= 1}
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            style={{ padding: "6px 12px" }}
+          >
+            <ChevronLeft size={14} /> Prev
+          </button>
+          <span style={{ padding: "0 10px", fontSize: "0.85rem", color: "#c9d1d9" }}>
+            Page <strong>{safePage}</strong> of <strong>{totalPages}</strong>
+          </span>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={safePage >= totalPages}
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            style={{ padding: "6px 12px" }}
+          >
+            Next <ChevronRight size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={safePage >= totalPages}
+            onClick={() => setCurrentPage(totalPages)}
+            style={{ padding: "6px 10px" }}
+          >
+            Last <ChevronsRight size={14} />
+          </button>
         </div>
       )}
     </div>

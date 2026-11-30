@@ -72,7 +72,7 @@ export function Dashboard({
             Investigate signals. <em>Preserve the evidence.</em>
           </h2>
           <p>
-            Run bounded asynchronous queries across {enabledCount || 149} verified public sources.
+            Run bounded asynchronous queries across {stats?.total_active_modules ? stats.total_active_modules.toLocaleString() : enabledCount || "1,180+"} verified public sources.
             Findings represent corroborated public indicators for investigation leads.
           </p>
         </div>
@@ -256,7 +256,7 @@ export function Dashboard({
               gap: "6px",
             }}
           >
-            <Database size={14} /> Full Source Registry (50+)
+            <Database size={14} /> Full Source Registry ({stats?.total_active_modules ? `${stats.total_active_modules.toLocaleString()}` : "1,180+"})
           </button>
         </div>
 

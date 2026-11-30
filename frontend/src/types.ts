@@ -130,6 +130,9 @@ export interface ManifestSource {
   limitations: string[];
   api_url?: string;
   is_active: boolean;
+  canonical_domain?: string;
+  provider?: string;
+  execution_engine?: string;
 }
 
 export interface PlatformStats {

@@ -9,7 +9,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from opentrace.api.schemas.common import InvestigationStatus, SourceStatus, TargetType
+from opentrace.api.schemas.common import (
+    Confidence,
+    InvestigationStatus,
+    SourceStatus,
+    TargetType,
+    VerificationStatus,
+)
 from opentrace.api.schemas.investigation import (
     EdgeSchema,
     EntitySchema,
@@ -364,14 +370,43 @@ class InvestigationOrchestrator:
                 self.settings.max_runtime,
             )
 
+            def _sanitize_finding(m_id: str, f: dict[str, Any], parent_id: str) -> dict[str, Any]:
+                res = dict(f)
+                if not res.get("id"):
+                    res["id"] = str(uuid.uuid4())
+                if not res.get("investigation_id"):
+                    res["investigation_id"] = parent_id
+                if not res.get("module_id"):
+                    res["module_id"] = m_id
+                if not res.get("source_id"):
+                    res["source_id"] = m_id
+                if not res.get("source_name"):
+                    res["source_name"] = m_id
+                if not res.get("title"):
+                    st = res.get("status", "finding")
+                    res["title"] = f"{m_id}: {st}"
+                if not res.get("evidence"):
+                    res["evidence"] = str(res.get("data") or "No evidence details provided.")
+                if not res.get("observed_at"):
+                    res["observed_at"] = datetime.now(UTC)
+                if not res.get("target_type"):
+                    res["target_type"] = TargetType.username.value
+                if not res.get("confidence"):
+                    res["confidence"] = (
+                        Confidence.none.value
+                        if res.get("status") in ("error", "not_found", "unknown")
+                        else Confidence.high.value
+                    )
+                if not res.get("verification_status"):
+                    res["verification_status"] = VerificationStatus.unverified.value
+                return res
+
             def _on_module_result(
                 mod_id: str, findings: list[dict[str, Any]], status_str: str
             ) -> None:
                 module_statuses[mod_id] = status_str
                 for f in findings:
-                    if "investigation_id" not in f or not f["investigation_id"]:
-                        f["investigation_id"] = inv_id
-                    all_findings.append(f)
+                    all_findings.append(_sanitize_finding(mod_id, f, inv_id))
 
             try:
                 await asyncio.wait_for(
@@ -740,9 +775,35 @@ class InvestigationOrchestrator:
         def _on_retry_result(mod_id: str, findings: list[dict[str, Any]], status_str: str) -> None:
             module_statuses[mod_id] = status_str
             for f in findings:
-                if "investigation_id" not in f or not f["investigation_id"]:
-                    f["investigation_id"] = investigation_id
-                all_findings.append(f)
+                res = dict(f)
+                if not res.get("id"):
+                    res["id"] = str(uuid.uuid4())
+                if not res.get("investigation_id"):
+                    res["investigation_id"] = investigation_id
+                if not res.get("module_id"):
+                    res["module_id"] = mod_id
+                if not res.get("source_id"):
+                    res["source_id"] = mod_id
+                if not res.get("source_name"):
+                    res["source_name"] = mod_id
+                if not res.get("title"):
+                    st = res.get("status", "finding")
+                    res["title"] = f"{mod_id}: {st}"
+                if not res.get("evidence"):
+                    res["evidence"] = str(res.get("data") or "No evidence details provided.")
+                if not res.get("observed_at"):
+                    res["observed_at"] = datetime.now(UTC)
+                if not res.get("target_type"):
+                    res["target_type"] = TargetType.username.value
+                if not res.get("confidence"):
+                    res["confidence"] = (
+                        Confidence.none.value
+                        if res.get("status") in ("error", "not_found", "unknown")
+                        else Confidence.high.value
+                    )
+                if not res.get("verification_status"):
+                    res["verification_status"] = VerificationStatus.unverified.value
+                all_findings.append(res)
 
         await self.scheduler.execute_tasks(tasks, on_result=_on_retry_result)
 
