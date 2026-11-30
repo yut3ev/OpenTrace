@@ -32,6 +32,10 @@ class ModuleMetadata:
     requires_api_key: bool = False
     is_free: bool = True
     rate_limit_policy: str = "default"
+    privacy_classification: str = "public"
+    is_passive: bool = True
+    aliases: list[str] = field(default_factory=list)
+    last_verified_at: str | None = None
 
 
 class OSINTModule(abc.ABC):
@@ -91,13 +95,25 @@ class OSINTModule(abc.ABC):
         """Check if source is reachable and operational."""
         return self.metadata.enabled
 
+    def is_configured(self) -> bool:
+        """Return True if all required credentials/configuration for this module are present."""
+        return not self.requires_api_key
+
+    def effective_status(self) -> str:
+        """Return honest runtime status distinguishing implemented vs requires_api_key."""
+        if self.requires_api_key and not self.is_configured():
+            return "requires_api_key"
+        return self.metadata.implementation_status
+
     async def health_check(self) -> dict[str, Any]:
         """Perform a basic health check on the source adapter."""
         return {
             "source_id": self.source_id,
             "status": "healthy" if self.metadata.enabled else "disabled",
+            "effective_status": self.effective_status(),
             "is_free": self.is_free,
             "requires_api_key": self.requires_api_key,
+            "is_configured": self.is_configured(),
         }
 
     async def search(
@@ -130,6 +146,30 @@ class BaseUsernameAdapter(OSINTModule):
     json_required_keys: list[str] = []
     custom_headers: dict[str, str] = {}
     is_json_api: bool = False
+    originating_engine: str = ""
+
+    def get_originating_engine(self) -> str:
+        """Return the engine that defined this site rule (sherlock, whatsmyname, maigret, or opentrace_native)."""
+        if self.originating_engine:
+            return self.originating_engine
+        mod_path = self.__class__.__module__
+        if "sherlock_" in mod_path:
+            return "sherlock"
+        if "whatsmyname" in mod_path:
+            return "whatsmyname"
+        if "maigret" in mod_path:
+            return "maigret"
+        return "opentrace_native"
+
+    @property
+    def platform_definition(self) -> dict[str, Any]:
+        """Return platform definition provenance metadata."""
+        return {
+            "engine": self.get_originating_engine(),
+            "url_pattern": self.url_pattern,
+            "profile_url_pattern": self.profile_url_pattern or self.url_pattern,
+            "license": self.metadata.license,
+        }
 
     def get_url(self, username: str) -> str:
         return self.url_pattern.format(username=username)
@@ -305,6 +345,8 @@ class BaseUsernameAdapter(OSINTModule):
 
                 # Confirmed valid profile
                 extracted = self.extract_profile_data(res, target)
+                extracted.setdefault("originating_engine", self.get_originating_engine())
+                extracted.setdefault("platform_definition", self.platform_definition)
                 return [
                     {
                         **base,

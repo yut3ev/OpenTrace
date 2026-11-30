@@ -147,8 +147,15 @@ class InvestigationOrchestrator:
             for target_type in active_target_types:
                 mods_for_type = self.registry.list_for_target(target_type)
                 for mod in mods_for_type:
-                    # Quick profile prioritizes fast, high-confidence sources (timeout <= 5.0)
-                    if profile == "quick" and mod.metadata.timeout > 5.0:
+                    # Quick profile prioritizes fast, free/configured sources (timeout <= 5.0)
+                    if profile == "quick" and (
+                        mod.metadata.timeout > 5.0 or not mod.is_configured()
+                    ):
+                        continue
+                    if profile == "standard" and not mod.is_configured():
+                        warnings.append(
+                            f"Source '{mod.metadata.id}' skipped in standard profile: requires API key."
+                        )
                         continue
                     selected.append((mod, target_type))
 

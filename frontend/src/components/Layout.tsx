@@ -2,7 +2,7 @@ import React from "react";
 import { Fingerprint, LogIn, LogOut, RefreshCw, Shield, User as UserIcon } from "lucide-react";
 import type { User } from "../types";
 
-export type NavTab = "home" | "console" | "sources" | "features" | "privacy";
+export type NavTab = "home" | "console" | "telegram" | "sources" | "features" | "privacy";
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -52,10 +52,16 @@ export function Layout({
             Console
           </button>
           <button
+            className={`nav-btn ${activeTab === "telegram" ? "active" : ""}`}
+            onClick={() => onTabChange("telegram")}
+          >
+            Telegram
+          </button>
+          <button
             className={`nav-btn ${activeTab === "sources" ? "active" : ""}`}
             onClick={() => onTabChange("sources")}
           >
-            Sources (149)
+            Sources
           </button>
           <button
             className={`nav-btn ${activeTab === "features" ? "active" : ""}`}

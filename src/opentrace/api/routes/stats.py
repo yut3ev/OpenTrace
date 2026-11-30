@@ -25,6 +25,9 @@ class PlatformStatsResponse(BaseModel):
     sources_by_status: dict[str, int]
     sources_by_category: dict[str, int]
     sources_by_target: dict[str, int]
+    adapters_by_target: dict[str, int]
+    adapters_by_status: dict[str, int]
+    requires_api_key_count: int
 
 
 @router.get("", response_model=PlatformStatsResponse)
@@ -46,14 +49,27 @@ async def get_platform_stats(
         sources_by_category[s.category] = sources_by_category.get(s.category, 0) + 1
         sources_by_target[s.target_type] = sources_by_target.get(s.target_type, 0) + 1
 
-    active_modules = len(registry.list_all())
+    all_mods = registry.list_all()
+    adapters_by_target: dict[str, int] = {}
+    adapters_by_status: dict[str, int] = {}
+    requires_key_count = 0
+    for mod in all_mods:
+        eff_status = mod.effective_status()
+        adapters_by_status[eff_status] = adapters_by_status.get(eff_status, 0) + 1
+        if mod.metadata.requires_api_key:
+            requires_key_count += 1
+        for t in mod.metadata.supported_targets:
+            adapters_by_target[t.value] = adapters_by_target.get(t.value, 0) + 1
 
     return PlatformStatsResponse(
         total_investigations=len(investigations),
         total_findings=total_findings,
         total_manifest_sources=len(manifest_sources),
-        total_active_modules=active_modules,
+        total_active_modules=len(all_mods),
         sources_by_status=sources_by_status,
         sources_by_category=sources_by_category,
         sources_by_target=sources_by_target,
+        adapters_by_target=adapters_by_target,
+        adapters_by_status=adapters_by_status,
+        requires_api_key_count=requires_key_count,
     )

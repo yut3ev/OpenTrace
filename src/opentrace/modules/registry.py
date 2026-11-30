@@ -20,8 +20,9 @@ from opentrace.modules.email.free_osint import (
     EmailRDAPDomainModule,
     EmailSecurityTxtModule,
 )
-from opentrace.modules.email.gravatar import GravatarEmailModule
+from opentrace.modules.email.gravatar import GravatarEmailModule, HashtrayGravatarUsernameModule
 from opentrace.modules.email.hibp import HaveIBeenPwnedEmailModule
+from opentrace.modules.email.mailaccess_discovery import MailAccessDiscoveryModule
 from opentrace.modules.email.security import EmailSecurityModule
 from opentrace.modules.email.syntax import EmailSyntaxModule
 from opentrace.modules.people.dblp import DblpAuthorModule
@@ -37,6 +38,7 @@ from opentrace.modules.people.free_people import (
 )
 from opentrace.modules.people.name_intel_module import NameIntelligenceModule
 from opentrace.modules.people.openalex import OpenAlexAuthorModule
+from opentrace.modules.people.orcid_gdelt import GdeltNewsModule, OrcidPublicModule
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
 from opentrace.modules.phone.extended_phone import (
     PhoneCarrierPrefixModule,
@@ -49,6 +51,11 @@ from opentrace.modules.phone.free_phone import (
 )
 from opentrace.modules.phone.numbering import PhoneNumberingModule
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
+from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
+from opentrace.modules.telegram.orchestrator import TelegramIntelligenceModule
+from opentrace.modules.usernames.blackbird_and_userscanner import (
+    load_blackbird_and_userscanner_adapters,
+)
 from opentrace.modules.usernames.developer import (
     BitbucketUsernameModule,
     DevToUsernameModule,
@@ -108,6 +115,7 @@ from opentrace.modules.usernames.gaming_community import (
 )
 from opentrace.modules.usernames.github import GitHubUsernameModule
 from opentrace.modules.usernames.gitlab import GitLabUsernameModule
+from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
     BloggerUsernameModule,
@@ -186,6 +194,11 @@ from opentrace.modules.usernames.social import (
     RedditUsernameModule,
 )
 from opentrace.modules.usernames.whatsmyname import load_curated_wmn_rules
+from opentrace.modules.web.archives_and_corporate import (
+    CommonCrawlIndexModule,
+    SecEdgarCompanyModule,
+    WaybackCdxModule,
+)
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
@@ -423,6 +436,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(SemanticScholarAuthorModule())
         reg.register(WikipediaFullTextSearchModule())
         reg.register(NameIntelligenceModule())
+        reg.register(OrcidPublicModule())
+        reg.register(GdeltNewsModule())
 
         # ------------------------------------------------------------------
         # WEB SEARCH & DOMAIN INTEL ADAPTERS
@@ -430,12 +445,31 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(DuckDuckGoInstantModule())
         reg.register(OpenWebSearchModule())
         reg.register(DomainIntelligenceModule())
+        reg.register(WaybackCdxModule())
+        reg.register(CommonCrawlIndexModule())
+        reg.register(SecEdgarCompanyModule())
 
         # ------------------------------------------------------------------
         # WHATSMYNAME CURATED DATASET ADAPTERS
         # ------------------------------------------------------------------
         for wmn_adapter in load_curated_wmn_rules():
             reg.register(wmn_adapter)
+
+        # ------------------------------------------------------------------
+        # MAIGRET SITE DEFINITION ADAPTERS (MIT)
+        # ------------------------------------------------------------------
+        for maigret_adapter in load_maigret_site_adapters():
+            reg.register(maigret_adapter)
+
+        # ------------------------------------------------------------------
+        # FIVE MANDATORY INTEGRATIONS (Hashtray, Leaker, Blackbird, User-Scanner, MailAccess)
+        # ------------------------------------------------------------------
+        reg.register(HashtrayGravatarUsernameModule())
+        reg.register(LeakerBreachMetadataModule())
+        reg.register(MailAccessDiscoveryModule())
+        reg.register(TelegramIntelligenceModule())
+        for bb_us_adapter in load_blackbird_and_userscanner_adapters():
+            reg.register(bb_us_adapter)
 
         _default_registry = reg
     return _default_registry

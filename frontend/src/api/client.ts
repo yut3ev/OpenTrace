@@ -4,6 +4,8 @@ import type {
   ManifestSource,
   ModuleInfo,
   PlatformStats,
+  TelegramIntelligenceReport,
+  TelegramSearchRequest,
   TokenResponse,
   User,
 } from "../types";
@@ -153,5 +155,16 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+  },
+  telegram: {
+    investigate: (payload: TelegramSearchRequest) =>
+      request<TelegramIntelligenceReport>("/telegram/investigate", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    sources: () =>
+      request<{ module_id: string; repositories: Array<Record<string, unknown>> }>(
+        "/telegram/sources"
+      ),
   },
 };

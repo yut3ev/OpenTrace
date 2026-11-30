@@ -24,6 +24,10 @@ class ModuleInfoResponse(BaseModel):
     implementation_status: str
     source: str
     limitations: list[str]
+    category: str = "general"
+    access_type: str = "public_web"
+    requires_api_key: bool = False
+    is_configured: bool = True
 
 
 @router.get("", response_model=list[ModuleInfoResponse])
@@ -41,9 +45,13 @@ async def list_modules(
                 version=meta.version,
                 supported_targets=[t.value for t in meta.supported_targets],
                 enabled=meta.enabled,
-                implementation_status=meta.implementation_status,
+                implementation_status=mod.effective_status(),
                 source=meta.source_name,
                 limitations=meta.limitations,
+                category=meta.category,
+                access_type=meta.access_type,
+                requires_api_key=meta.requires_api_key,
+                is_configured=mod.is_configured(),
             )
         )
     return result

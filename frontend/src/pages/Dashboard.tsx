@@ -48,6 +48,14 @@ export function Dashboard({
 
   const metrics = current?.summary?.metrics;
 
+  const targetCounts: Record<string, number> = {};
+  for (const m of modules) {
+    if (!m.enabled) continue;
+    for (const t of m.supported_targets) {
+      targetCounts[t] = (targetCounts[t] || 0) + 1;
+    }
+  }
+
   return (
     <>
       <section className="console-hero-banner">
@@ -75,7 +83,7 @@ export function Dashboard({
       </section>
 
       <div className="layout">
-        <InvestigationForm onSubmit={onSubmit} busy={busy} />
+        <InvestigationForm onSubmit={onSubmit} busy={busy} targetCounts={targetCounts} />
 
         <section className="panel resultsPanel">
           <div className="sectionTitle">

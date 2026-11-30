@@ -1,0 +1,45 @@
+{
+  "dataset_name": "WhatsMyName Curated Dataset",
+  "version": "2026.11.30",
+  "license": "CC-BY-SA-4.0",
+  "source_attribution": "WebBreacher/WhatsMyName (https://github.com/WebBreacher/WhatsMyName)",
+  "updated_at": "2026-11-30T00:00:00Z",
+  "sites": [
+    {
+      "name": "Bandcamp",
+      "uri_check": "https://bandcamp.com/{username}",
+      "e_code": 200,
+      "e_string": "bandcamp.com",
+      "m_string": "Sorry, that page doesn't exist",
+      "category": "audio",
+      "url_main": "https://bandcamp.com"
+    },
+    {
+      "name": "Letterboxd",
+      "uri_check": "https://letterboxd.com/{username}/",
+      "e_code": 200,
+      "e_string": "letterboxd.com",
+      "m_string": "Page not found",
+      "category": "media",
+      "url_main": "https://letterboxd.com"
+    },
+    {
+      "name": "ArchiveOrg",
+      "uri_check": "https://archive.org/details/@{username}",
+      "e_code": 200,
+      "e_string": "archive.org",
+      "m_string": "cannot be found",
+      "category": "academic",
+      "url_main": "https://archive.org"
+    },
+    {
+      "name": "KeybasePublic",
+      "uri_check": "https://keybase.io/{username}",
+      "e_code": 200,
+      "e_string": "keybase.io",
+      "m_string": "404 - Not Found",
+      "category": "security",
+      "url_main": "https://keybase.io"
+    }
+  ]
+}

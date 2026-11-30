@@ -34,7 +34,9 @@ class AuthorizedPhoneLookupModule(OSINTModule):
         category="phone",
         access_type="requires_api_key",
         enabled=True,
-        implementation_status="implemented",
+        implementation_status="requires_api_key",
+        requires_api_key=True,
+        is_free=False,
         limitations=[
             "Requires NUMVERIFY_API_KEY environment variable. Reports requires_api_key when unconfigured.",
             "Validates line allocation and carrier assignment, not active subscriber identity.",

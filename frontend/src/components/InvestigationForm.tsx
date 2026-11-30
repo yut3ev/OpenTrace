@@ -5,11 +5,12 @@ import type { InvestigationRequest, TargetType } from "../types";
 interface InvestigationFormProps {
   onSubmit: (payload: InvestigationRequest) => Promise<void>;
   busy: boolean;
+  targetCounts?: Record<string, number>;
 }
 
 type TabMode = "unified" | "all" | "username" | "email" | "phone" | "name" | "web";
 
-export function InvestigationForm({ onSubmit, busy }: InvestigationFormProps) {
+export function InvestigationForm({ onSubmit, busy, targetCounts }: InvestigationFormProps) {
   const [activeTab, setActiveTab] = useState<TabMode>("unified");
   const [unifiedQuery, setUnifiedQuery] = useState("");
   const [unifiedType, setUnifiedType] = useState<TargetType>("username");
@@ -19,11 +20,12 @@ export function InvestigationForm({ onSubmit, busy }: InvestigationFormProps) {
   const [name, setName] = useState("");
   const [web, setWeb] = useState("");
   const [enablePivot, setEnablePivot] = useState(false);
+  const [searchProfile, setSearchProfile] = useState<"quick" | "standard" | "deep">("standard");
   const [localError, setLocalError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const payload: InvestigationRequest = {};
+    const payload: InvestigationRequest = { profile: searchProfile };
 
     if (activeTab === "unified") {
       if (!unifiedQuery.trim()) {
@@ -149,11 +151,21 @@ export function InvestigationForm({ onSubmit, busy }: InvestigationFormProps) {
                   width: "160px",
                 }}
               >
-                <option value="username">Username (118)</option>
-                <option value="email">Email (13)</option>
-                <option value="phone">Phone (7)</option>
-                <option value="name">Name / Person (9)</option>
-                <option value="web">Web Query (2)</option>
+                <option value="username">
+                  Username{targetCounts?.username ? ` (${targetCounts.username})` : ""}
+                </option>
+                <option value="email">
+                  Email{targetCounts?.email ? ` (${targetCounts.email})` : ""}
+                </option>
+                <option value="phone">
+                  Phone{targetCounts?.phone ? ` (${targetCounts.phone})` : ""}
+                </option>
+                <option value="name">
+                  Name / Person{targetCounts?.name ? ` (${targetCounts.name})` : ""}
+                </option>
+                <option value="web">
+                  Web / Domain{targetCounts?.web ? ` (${targetCounts.web})` : ""}
+                </option>
               </select>
               <input
                 id="unifiedQuery"
@@ -180,7 +192,7 @@ export function InvestigationForm({ onSubmit, busy }: InvestigationFormProps) {
         {(activeTab === "all" || activeTab === "username") && (
           <div>
             <label htmlFor="username">
-              Username <small>Public developer, social, and community profiles (118 platforms)</small>
+              Username <small>Public developer, social, and community profiles</small>
             </label>
             <input
               id="username"
@@ -253,17 +265,41 @@ export function InvestigationForm({ onSubmit, busy }: InvestigationFormProps) {
           </div>
         )}
 
-        <div style={{ marginTop: "14px", display: "flex", alignItems: "center", gap: "8px" }}>
-          <input
-            id="enablePivot"
-            type="checkbox"
-            checked={enablePivot}
-            onChange={(e) => setEnablePivot(e.target.checked)}
-            style={{ width: "auto", margin: 0, cursor: "pointer" }}
-          />
-          <label htmlFor="enablePivot" style={{ margin: 0, cursor: "pointer", fontSize: "13px", color: "#c9d1d9" }}>
-            Enable Recursive Pivoting <small style={{ color: "#8b949e" }}>(Automatically extract discovered emails/usernames and investigate second layer)</small>
-          </label>
+        <div style={{ marginTop: "14px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <input
+              id="enablePivot"
+              type="checkbox"
+              checked={enablePivot}
+              onChange={(e) => setEnablePivot(e.target.checked)}
+              style={{ width: "auto", margin: 0, cursor: "pointer" }}
+            />
+            <label htmlFor="enablePivot" style={{ margin: 0, cursor: "pointer", fontSize: "13px", color: "#c9d1d9" }}>
+              Enable Recursive Pivoting <small style={{ color: "#8b949e" }}>(2nd layer discovery)</small>
+            </label>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <label htmlFor="searchProfile" style={{ margin: 0, fontSize: "13px", color: "#8b949e" }}>
+              Profile:
+            </label>
+            <select
+              id="searchProfile"
+              value={searchProfile}
+              onChange={(e) => setSearchProfile(e.target.value as "quick" | "standard" | "deep")}
+              style={{
+                background: "#161b22",
+                color: "#c9d1d9",
+                border: "1px solid #30363d",
+                borderRadius: "6px",
+                padding: "4px 8px",
+                fontSize: "13px",
+              }}
+            >
+              <option value="quick">Quick (Fast &amp; Free)</option>
+              <option value="standard">Standard (Balanced)</option>
+              <option value="deep">Deep (All Configured)</option>
+            </select>
+          </div>
         </div>
 
         <button className="primary" disabled={busy} style={{ marginTop: "16px" }}>
