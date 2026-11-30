@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/tests-143%20passed-brightgreen.svg" alt="143 Tests Passed" />
-  <img src="https://img.shields.io/badge/sources-155%20active-blue.svg" alt="155 Active Sources" />
+  <img src="https://img.shields.io/badge/tests-309%20passed-brightgreen.svg" alt="309 Tests Passed" />
+  <img src="https://img.shields.io/badge/sources-100%20curated%20%7C%20149+%20modules-blue.svg" alt="Curated & Active Sources" />
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React-18.3+-61DAFB.svg?logo=react" alt="React 18" />
@@ -256,6 +256,19 @@ opentrace export <INVESTIGATION_ID> -f csv -o report.csv
 
 # List all available source modules
 opentrace sources list
+```
+
+### Automated Self-Verification & Health Audit
+
+OpenTrace includes a standalone, self-healing verification engine that performs real-time health checks across security boundaries (SSRF, credential stripping, HMAC integrity), API routers, database query parameterization, and OSINT source registries:
+
+```bash
+# Run comprehensive terminal audit
+python -m opentrace.audit
+
+# Export audit results as JSON or Markdown
+python -m opentrace.audit --format json --output audit-results.json
+python -m opentrace.audit --format markdown --output audit-report.md
 ```
 
 ---

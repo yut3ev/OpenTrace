@@ -58,3 +58,11 @@ These platforms are cataloged in `sources/manifest.yaml` as `planned` or `requir
 
 - **Number Portability:** ITU-T E.164 analysis via `phonenumbers` validates geographic prefix, country code, and numbering structure. It **cannot** detect subsequent number porting across cellular carriers without access to SS7/HLR network lookup providers.
 - **Subscriber Activity:** A structurally valid phone number does not imply an active subscriber, live cellular connection, or registered WhatsApp/Telegram account.
+
+---
+
+## 6. Curated 100-Source Catalog & Policy Boundaries
+
+- **Holehe-Style Account Enumeration Rejection:** Row 31 of the curated catalog (`Holehe`) is explicitly marked as `is_rejected: True`. Password recovery flow enumeration transmits automated verification alerts (email/SMS) to targets, creating severe operational security compromise and alerting targets.
+- **Direct Search Links vs. Automated Checks:** Manual direct search query links (P2) do not inflate the automated source count. They provide safe query templates to human investigators for platforms that lack public unauthenticated APIs.
+- **Bounded Crawler Scope:** The controlled web crawler enforces a maximum depth of 1-3 hops and a 2MB response ceiling. It strictly skips binary downloads (e.g. video files, massive ISOs) and flags document references (`.pdf`, `.docx`) without heavy local execution.
