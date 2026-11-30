@@ -19,6 +19,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
+from opentrace.core.ssrf import create_safe_client, validate_safe_url
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -600,5 +601,149 @@ class HunterVerifierEmailModule(OSINTModule):
                     "confidence_reasons": ["Network transport error"],
                     "data": {"error": str(exc)},
                     "evidence_hash": compute_evidence_hash(url, None, "error"),
+                }
+            ]
+
+
+class ProtonVerificationEmailModule(OSINTModule):
+    """Verify if email has a public ProtonMail PGP key via public PKS lookup."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="email.proton_verification",
+            name="ProtonMail Public Key Verification",
+            version="1.0.0",
+            supported_targets=[TargetType.email],
+            source_name="ProtonMail Public PKS",
+            source_url="https://api.protonmail.ch/pks/lookup",
+            description="Queries Proton's public PKS endpoint to detect registered ProtonMail users with public keys.",
+            category="security",
+            access_type="public_api",
+            license="Open API",
+            is_free=True,
+            requires_api_key=False,
+            timeout=6.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_email = target.strip().lower()
+        url = f"https://api.protonmail.ch/pks/lookup?op=get&search={clean_email}"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200 and "BEGIN PGP PUBLIC KEY BLOCK" in res.text:
+                return [
+                    {
+                        "status": FindingStatus.found.value,
+                        "target_type": TargetType.email.value,
+                        "target_value": clean_email,
+                        "source_url": url,
+                        "title": f"ProtonMail PGP Key Discovered for {clean_email}",
+                        "evidence": "Public Proton PGP key successfully retrieved from official Proton PKS directory.",
+                        "confidence": Confidence.high.value,
+                        "verification_status": VerificationStatus.verified.value,
+                        "source_status": SourceStatus.succeeded.value,
+                        "data": {"has_proton_key": True, "key_length_bytes": len(res.text)},
+                        "evidence_hash": compute_evidence_hash(url, 200, clean_email),
+                    }
+                ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.email.value,
+                    "target_value": clean_email,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {
+                        "has_proton_key": False,
+                        "reason": "No public Proton PGP key published for this address.",
+                    },
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.email.value,
+                    "target_value": clean_email,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class MicrosoftTenantEmailModule(OSINTModule):
+    """Detect if the email domain operates on a Microsoft 365 / Entra ID corporate tenant."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="email.microsoft_tenant",
+            name="Microsoft 365 Tenant Discovery",
+            version="1.0.0",
+            supported_targets=[TargetType.email],
+            source_name="Microsoft OpenID Discovery",
+            source_url="https://login.microsoftonline.com",
+            description="Verifies whether the target email domain is associated with an active Microsoft 365 or Azure AD tenant.",
+            category="corporate",
+            access_type="public_api",
+            license="Public API",
+            is_free=True,
+            requires_api_key=False,
+            timeout=6.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_email = target.strip().lower()
+        domain = clean_email.split("@")[-1] if "@" in clean_email else clean_email
+        url = f"https://login.microsoftonline.com/{domain}/v2.0/.well-known/openid-configuration"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                payload = res.json()
+                issuer = payload.get("issuer", "")
+                tenant_id = issuer.split("/")[-2] if "/v2.0" in issuer else None
+                return [
+                    {
+                        "status": FindingStatus.found.value,
+                        "target_type": TargetType.email.value,
+                        "target_value": clean_email,
+                        "source_url": url,
+                        "title": f"Microsoft 365 Tenant Discovered for {domain}",
+                        "evidence": f"Domain operates on Microsoft 365 (Tenant ID: {tenant_id or 'Discovered'}).",
+                        "confidence": Confidence.high.value,
+                        "verification_status": VerificationStatus.verified.value,
+                        "source_status": SourceStatus.succeeded.value,
+                        "data": {
+                            "is_m365_tenant": True,
+                            "tenant_id": tenant_id,
+                            "token_endpoint": payload.get("token_endpoint"),
+                        },
+                        "evidence_hash": compute_evidence_hash(url, 200, str(tenant_id)),
+                    }
+                ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.email.value,
+                    "target_value": clean_email,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {
+                        "is_m365_tenant": False,
+                        "reason": "No Microsoft 365 tenant configured for this domain.",
+                    },
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.email.value,
+                    "target_value": clean_email,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
                 }
             ]

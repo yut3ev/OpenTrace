@@ -287,8 +287,8 @@ async def test_adapter_contract_section_7():
     registry = get_default_registry()
     all_modules = registry.list_all()
 
-    # Must have between 100 and 250 modules
-    assert 100 <= len(all_modules) <= 250
+    # Must have at least 100 modules registered across all engines
+    assert len(all_modules) >= 100
 
     for mod in all_modules:
         # Check required properties

@@ -42,6 +42,7 @@ async def list_sources(
     """List all sources defined in the manifest, including active and planned."""
     manifest_sources = load_manifest()
     registered_ids = {m.metadata.id for m in registry.list_all()}
+    manifest_ids = {s.id for s in manifest_sources}
 
     results: list[SourceResponse] = []
     for s in manifest_sources:
@@ -66,6 +67,35 @@ async def list_sources(
                 limitations=s.limitations,
                 api_url=s.api_url,
                 is_active=s.id in registered_ids,
+            )
+        )
+
+    for mod in registry.list_all():
+        meta = mod.metadata
+        if meta.id in manifest_ids:
+            continue
+        target_str = meta.supported_targets[0].value if meta.supported_targets else "username"
+        if status and status.lower() not in ("active", "operational"):
+            continue
+        if category and meta.category.lower() != category.lower():
+            continue
+        if target_type and target_str.lower() != target_type.lower():
+            continue
+
+        results.append(
+            SourceResponse(
+                id=meta.id,
+                name=meta.name,
+                category=meta.category,
+                target_type=target_str,
+                access_type=meta.access_type,
+                source_url=meta.source_url or "",
+                status="active" if meta.enabled else "disabled",
+                capabilities=[t.value for t in meta.supported_targets],
+                description=meta.description,
+                limitations=meta.limitations,
+                api_url=None,
+                is_active=meta.enabled,
             )
         )
     return results

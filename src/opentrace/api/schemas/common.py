@@ -15,6 +15,7 @@ class TargetType(StrEnum):
     phone = "phone"
     name = "name"
     web = "web"
+    ip = "ip"
 
 
 class FindingStatus(StrEnum):

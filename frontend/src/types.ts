@@ -1,4 +1,4 @@
-export type TargetType = "username" | "email" | "phone" | "name" | "web";
+export type TargetType = "username" | "email" | "phone" | "name" | "web" | "ip";
 export type FindingStatus = "found" | "not_found" | "unknown" | "info" | "error";
 export type SourceStatus =
   | "registered"
@@ -18,6 +18,7 @@ export interface InvestigationRequest {
   phone?: string;
   name?: string;
   web?: string;
+  ip?: string;
   query?: string;
   target_type?: TargetType;
   modules?: string[];

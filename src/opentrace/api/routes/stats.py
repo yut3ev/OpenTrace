@@ -47,7 +47,10 @@ async def get_platform_stats(
     for s in manifest_sources:
         sources_by_status[s.status] = sources_by_status.get(s.status, 0) + 1
         sources_by_category[s.category] = sources_by_category.get(s.category, 0) + 1
-        sources_by_target[s.target_type] = sources_by_target.get(s.target_type, 0) + 1
+
+    canonical_counts = registry.get_canonical_source_counts()
+    for t, c in canonical_counts.items():
+        sources_by_target[t] = c
 
     all_mods = registry.list_all()
     adapters_by_target: dict[str, int] = {}
@@ -64,7 +67,7 @@ async def get_platform_stats(
     return PlatformStatsResponse(
         total_investigations=len(investigations),
         total_findings=total_findings,
-        total_manifest_sources=len(manifest_sources),
+        total_manifest_sources=max(len(manifest_sources), sum(canonical_counts.values())),
         total_active_modules=len(all_mods),
         sources_by_status=sources_by_status,
         sources_by_category=sources_by_category,

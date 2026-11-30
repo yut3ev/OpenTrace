@@ -18,6 +18,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
+from opentrace.core.ssrf import create_safe_client, validate_safe_url
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -330,3 +331,151 @@ class SearchQueryGeneratorModule(OSINTModule):
                 "evidence_hash": compute_evidence_hash("search:queries", 200, clean_name),
             }
         ]
+
+
+class PubmedAuthorModule(OSINTModule):
+    """Query NCBI PubMed public biomedical author database."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="people.pubmed",
+            name="PubMed Author Bibliography",
+            version="1.0.0",
+            supported_targets=[TargetType.name],
+            source_name="NCBI PubMed E-Utilities",
+            source_url="https://pubmed.ncbi.nlm.nih.gov",
+            description="Searches National Library of Medicine PubMed open catalog for published scientific works.",
+            category="academic",
+            access_type="public_api",
+            license="Open Data",
+            is_free=True,
+            requires_api_key=False,
+            timeout=8.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term={quote(clean_name)}[Author]&retmode=json"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                esearch = data.get("esearchresult", {})
+                count = int(esearch.get("count", "0"))
+                idlist = esearch.get("idlist", [])
+                if count > 0:
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": f"https://pubmed.ncbi.nlm.nih.gov/?term={quote(clean_name)}",
+                            "title": f"PubMed publication author: {clean_name} ({count} works)",
+                            "evidence": f"Found {count} PubMed indexed publications for author '{clean_name}'.",
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {"work_count": count, "pmids": idlist[:10]},
+                            "evidence_hash": compute_evidence_hash(url, 200, str(count)),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {"reason": f"No PubMed author records found matching '{clean_name}'."},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class OpenLibraryAuthorModule(OSINTModule):
+    """Query Internet Archive Open Library public author registry."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="people.open_library",
+            name="Open Library Author Registry",
+            version="1.0.0",
+            supported_targets=[TargetType.name],
+            source_name="Open Library",
+            source_url="https://openlibrary.org",
+            description="Searches open internet book and literature author catalog maintained by the Internet Archive.",
+            category="academic",
+            access_type="public_api",
+            license="Open Data",
+            is_free=True,
+            requires_api_key=False,
+            timeout=8.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://openlibrary.org/search/authors.json?q={quote(clean_name)}"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                docs = data.get("docs", [])
+                if docs:
+                    top = docs[0]
+                    aname = top.get("name", clean_name)
+                    top_work = top.get("top_work")
+                    work_count = top.get("work_count", 0)
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": f"https://openlibrary.org/authors/{top.get('key')}",
+                            "title": f"Open Library Author: {aname} ({work_count} works)",
+                            "evidence": f"Found author entry on Open Library for '{aname}'. Top work: '{top_work or 'N/A'}'.",
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "author_key": top.get("key"),
+                                "name": aname,
+                                "top_work": top_work,
+                                "work_count": work_count,
+                                "birth_date": top.get("birth_date"),
+                            },
+                            "evidence_hash": compute_evidence_hash(url, 200, str(top.get("key"))),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {"reason": f"No Open Library author record found for '{clean_name}'."},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]

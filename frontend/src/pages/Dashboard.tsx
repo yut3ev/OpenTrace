@@ -6,12 +6,13 @@ import { InvestigationForm } from "../components/InvestigationForm";
 import { ModuleStatus } from "../components/ModuleStatus";
 import { SourcesCatalog } from "../components/SourcesCatalog";
 import { api } from "../api/client";
-import type { Investigation, InvestigationRequest, ModuleInfo } from "../types";
+import type { Investigation, InvestigationRequest, ModuleInfo, PlatformStats } from "../types";
 
 interface DashboardProps {
   current: Investigation | null;
   history: Investigation[];
   modules: ModuleInfo[];
+  stats?: PlatformStats | null;
   busy: boolean;
   onSubmit: (payload: InvestigationRequest) => Promise<void>;
   onSelectHistory: (id: string) => void;
@@ -22,6 +23,7 @@ export function Dashboard({
   current,
   history,
   modules,
+  stats,
   busy,
   onSubmit,
   onSelectHistory,
@@ -48,11 +50,13 @@ export function Dashboard({
 
   const metrics = current?.summary?.metrics;
 
-  const targetCounts: Record<string, number> = {};
-  for (const m of modules) {
-    if (!m.enabled) continue;
-    for (const t of m.supported_targets) {
-      targetCounts[t] = (targetCounts[t] || 0) + 1;
+  const targetCounts: Record<string, number> = { ...(stats?.sources_by_target || {}) };
+  if (Object.keys(targetCounts).length === 0) {
+    for (const m of modules) {
+      if (!m.enabled) continue;
+      for (const t of m.supported_targets) {
+        targetCounts[t] = (targetCounts[t] || 0) + 1;
+      }
     }
   }
 

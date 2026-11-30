@@ -385,3 +385,168 @@ class PhoneHlrLookupModule(OSINTModule):
                     "evidence_hash": compute_evidence_hash(url, None, "error"),
                 }
             ]
+
+
+class PhoneLineTypeModule(OSINTModule):
+    """Accurately classify telecommunication line type (Fixed, Mobile, VoIP, Toll-Free)."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="phone.line_type",
+            name="Phone Line Type Classification",
+            version="1.0.0",
+            supported_targets=[TargetType.phone],
+            source_name="ITU / Libphonenumber Type Classification",
+            source_url="https://www.itu.int",
+            description="Classifies phone number into mobile, fixed-line, VoIP, toll-free, or shared-cost using ITU numbering specifications.",
+            category="phone",
+            access_type="local_analysis",
+            license="Apache-2.0",
+            is_free=True,
+            requires_api_key=False,
+            timeout=2.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        import phonenumbers
+        from phonenumbers import PhoneNumberType
+
+        clean = target.strip()
+        try:
+            parsed = phonenumbers.parse(clean, None)
+            if not phonenumbers.is_valid_number(parsed):
+                return [
+                    {
+                        "status": FindingStatus.not_found.value,
+                        "target_type": TargetType.phone.value,
+                        "target_value": clean,
+                        "source_status": SourceStatus.no_match.value,
+                        "data": {"reason": "Number is not a valid ITU-T E.164 phone number."},
+                    }
+                ]
+
+            ntype = phonenumbers.number_type(parsed)
+            type_map = {
+                PhoneNumberType.FIXED_LINE: "fixed_line",
+                PhoneNumberType.MOBILE: "mobile",
+                PhoneNumberType.FIXED_LINE_OR_MOBILE: "fixed_or_mobile",
+                PhoneNumberType.TOLL_FREE: "toll_free",
+                PhoneNumberType.PREMIUM_RATE: "premium_rate",
+                PhoneNumberType.SHARED_COST: "shared_cost",
+                PhoneNumberType.VOIP: "voip",
+                PhoneNumberType.PERSONAL_NUMBER: "personal_number",
+                PhoneNumberType.PAGER: "pager",
+                PhoneNumberType.UAN: "uan",
+                PhoneNumberType.VOICEMAIL: "voicemail",
+                PhoneNumberType.UNKNOWN: "unknown",
+            }
+            line_type = type_map.get(ntype, "unknown")
+            return [
+                {
+                    "status": FindingStatus.found.value,
+                    "target_type": TargetType.phone.value,
+                    "target_value": clean,
+                    "title": f"Line Type: {line_type.replace('_', ' ').upper()}",
+                    "evidence": f"Phone number '{clean}' classified as line type '{line_type}'.",
+                    "confidence": Confidence.high.value,
+                    "verification_status": VerificationStatus.verified.value,
+                    "source_status": SourceStatus.succeeded.value,
+                    "data": {
+                        "line_type": line_type,
+                        "is_mobile": ntype
+                        in (PhoneNumberType.MOBILE, PhoneNumberType.FIXED_LINE_OR_MOBILE),
+                        "is_fixed_line": ntype
+                        in (PhoneNumberType.FIXED_LINE, PhoneNumberType.FIXED_LINE_OR_MOBILE),
+                        "is_voip": ntype == PhoneNumberType.VOIP,
+                        "is_toll_free": ntype == PhoneNumberType.TOLL_FREE,
+                    },
+                    "evidence_hash": compute_evidence_hash(
+                        "itu:linetype", 200, f"{clean}:{line_type}"
+                    ),
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.phone.value,
+                    "target_value": clean,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class PhoneMccMncModule(OSINTModule):
+    """Resolve ITU E.212 Mobile Country Code (MCC) and network code for phone prefix."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="phone.itu_mcc_mnc",
+            name="ITU-T E.212 MCC/MNC Resolver",
+            version="1.0.0",
+            supported_targets=[TargetType.phone],
+            source_name="ITU-T E.212 Mobile Codes",
+            source_url="https://www.itu.int/pub/T-SP-E.212B-2018",
+            description="Maps international phone country code and national carrier prefix to ITU E.212 MCC network assignments.",
+            category="phone",
+            access_type="local_analysis",
+            license="Open Data",
+            is_free=True,
+            requires_api_key=False,
+            timeout=2.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        import phonenumbers
+
+        clean = target.strip()
+        try:
+            parsed = phonenumbers.parse(clean, None)
+            if not phonenumbers.is_valid_number(parsed):
+                return [
+                    {
+                        "status": FindingStatus.not_found.value,
+                        "target_type": TargetType.phone.value,
+                        "target_value": clean,
+                        "source_status": SourceStatus.no_match.value,
+                        "data": {"reason": "Not a valid ITU-T E.164 phone number."},
+                    }
+                ]
+
+            from phonenumbers import carrier as carrier_mapper
+
+            cname = carrier_mapper.name_for_number(parsed, "en") or "Standard Regulatory Assignment"
+            country_code = parsed.country_code
+            return [
+                {
+                    "status": FindingStatus.found.value,
+                    "target_type": TargetType.phone.value,
+                    "target_value": clean,
+                    "title": f"ITU Carrier Allocation: {cname}",
+                    "evidence": f"Phone prefix mapped to country code {country_code} and carrier '{cname}'.",
+                    "confidence": Confidence.high.value,
+                    "verification_status": VerificationStatus.verified.value,
+                    "source_status": SourceStatus.succeeded.value,
+                    "data": {
+                        "country_code": country_code,
+                        "carrier_name": cname,
+                        "national_number": parsed.national_number,
+                    },
+                    "evidence_hash": compute_evidence_hash(
+                        "itu:mcc_mnc", 200, f"{country_code}:{cname}"
+                    ),
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.phone.value,
+                    "target_value": clean,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]

@@ -414,3 +414,161 @@ class SecEdgarCompanyModule(OSINTModule):
                     "evidence_hash": compute_evidence_hash(url, None, "error"),
                 }
             ]
+
+
+class WebRdapDomainModule(OSINTModule):
+    """Query ICANN RDAP bootstrap service for domain registration metadata."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="web.rdap_domain",
+            name="Domain RDAP Registration Authority",
+            version="1.0.0",
+            supported_targets=[TargetType.web],
+            source_name="ICANN RDAP Bootstrap",
+            source_url="https://rdap.org",
+            description="Queries official ICANN Registration Data Access Protocol (RDAP) for authoritative domain registrar metadata.",
+            category="domain",
+            access_type="public_api",
+            license="Open Data",
+            is_free=True,
+            requires_api_key=False,
+            timeout=8.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean = target.strip().lower()
+        if clean.startswith("http://") or clean.startswith("https://"):
+            import urllib.parse
+
+            clean = urllib.parse.urlsplit(clean).netloc or clean
+        clean = clean.split("/")[0].split(":")[0]
+
+        url = f"https://rdap.org/domain/{clean}"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(
+                    url, headers={"Accept": "application/rdap+json, application/json"}
+                )
+            if res.status_code == 200:
+                payload = res.json()
+                handle = payload.get("handle") or clean
+                status_list = payload.get("status", [])
+                events = {
+                    e.get("eventAction"): e.get("eventDate")
+                    for e in payload.get("events", [])
+                    if isinstance(e, dict)
+                }
+                return [
+                    {
+                        "status": FindingStatus.found.value,
+                        "target_type": TargetType.web.value,
+                        "target_value": clean,
+                        "source_url": url,
+                        "title": f"Domain RDAP: {clean}",
+                        "evidence": f"Authoritative RDAP records retrieved for domain '{clean}'.",
+                        "confidence": Confidence.high.value,
+                        "verification_status": VerificationStatus.verified.value,
+                        "source_status": SourceStatus.succeeded.value,
+                        "data": {
+                            "domain": clean,
+                            "handle": handle,
+                            "status": status_list,
+                            "registration_date": events.get("registration"),
+                            "expiration_date": events.get("expiration"),
+                            "last_changed": events.get("last changed"),
+                        },
+                        "evidence_hash": compute_evidence_hash(url, 200, str(handle)),
+                    }
+                ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.web.value,
+                    "target_value": clean,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {"reason": f"No RDAP record found for domain '{clean}'."},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.web.value,
+                    "target_value": clean,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class WebSecurityHeadersModule(OSINTModule):
+    """Audit public domain security headers (HSTS, CSP, X-Frame-Options, Permissions-Policy)."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="web.security_headers",
+            name="Domain Security Headers Audit",
+            version="1.0.0",
+            supported_targets=[TargetType.web],
+            source_name="HTTP Security Standards",
+            source_url="https://owasp.org/www-project-secure-headers/",
+            description="Inspects public web server response headers for modern defensive security controls.",
+            category="domain",
+            access_type="public_web",
+            license="MIT",
+            is_free=True,
+            requires_api_key=False,
+            timeout=6.0,
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean = target.strip().lower()
+        if not clean.startswith("http://") and not clean.startswith("https://"):
+            url = f"https://{clean}"
+        else:
+            url = clean
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
+                res = await client.head(url)
+            headers = {k.lower(): v for k, v in res.headers.items()}
+            hsts = headers.get("strict-transport-security")
+            csp = headers.get("content-security-policy")
+            xfo = headers.get("x-frame-options")
+            xcto = headers.get("x-content-type-options")
+            return [
+                {
+                    "status": FindingStatus.found.value,
+                    "target_type": TargetType.web.value,
+                    "target_value": clean,
+                    "source_url": url,
+                    "title": f"Security Headers Audit for {clean}",
+                    "evidence": f"Inspected HTTP response headers from {url}.",
+                    "confidence": Confidence.high.value,
+                    "verification_status": VerificationStatus.verified.value,
+                    "source_status": SourceStatus.succeeded.value,
+                    "data": {
+                        "has_hsts": bool(hsts),
+                        "hsts_value": hsts,
+                        "has_csp": bool(csp),
+                        "has_x_frame_options": bool(xfo),
+                        "has_x_content_type_options": bool(xcto),
+                        "server": headers.get("server"),
+                    },
+                    "evidence_hash": compute_evidence_hash(url, 200, str(hsts)),
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.web.value,
+                    "target_value": clean,
+                    "source_status": SourceStatus.unavailable.value,
+                    "data": {"error": str(exc)},
+                }
+            ]

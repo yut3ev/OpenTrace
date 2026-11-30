@@ -167,6 +167,7 @@ export default function App() {
             current={current}
             history={history}
             modules={modules}
+            stats={stats}
             busy={busy}
             onSubmit={handleSubmit}
             onSelectHistory={handleOpenHistory}

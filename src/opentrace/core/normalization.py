@@ -122,3 +122,20 @@ def normalize_web(raw: str) -> str:
     if len(query) > 200:
         raise ValidationError("Web search query exceeds 200 characters")
     return query
+
+
+def normalize_ip(raw: str) -> str:
+    """Normalize and validate an IPv4 or IPv6 address.
+
+    Returns canonical string representation of the IP. Raises ValidationError on invalid input.
+    """
+    import ipaddress
+
+    clean = raw.strip()
+    if not clean:
+        raise ValidationError("IP address cannot be empty")
+    try:
+        ip = ipaddress.ip_address(clean)
+        return str(ip)
+    except ValueError as exc:
+        raise ValidationError(f"Invalid IP address '{clean}': {exc}") from exc

@@ -26,6 +26,7 @@ from opentrace.core.errors import ValidationError
 from opentrace.core.events import Event, EventBus, EventType
 from opentrace.core.normalization import (
     normalize_email,
+    normalize_ip,
     normalize_name,
     normalize_phone,
     normalize_username,
@@ -107,6 +108,12 @@ class InvestigationOrchestrator:
             except ValidationError as e:
                 warnings.append(f"Invalid web query '{req.web}': {e}")
 
+        if getattr(req, "ip", None):
+            try:
+                normalized[TargetType.ip] = normalize_ip(req.ip)  # type: ignore[arg-type]
+            except ValidationError as e:
+                warnings.append(f"Invalid IP address '{req.ip}': {e}")
+
         return normalized, warnings
 
     def _select_modules(
@@ -145,7 +152,12 @@ class InvestigationOrchestrator:
         else:
             # Automatic selection based on active target types and investigation profile
             for target_type in active_target_types:
-                mods_for_type = self.registry.list_for_target(target_type)
+                # In quick profile, prioritize unique canonical sources to minimize network requests
+                if profile == "quick" and target_type == TargetType.username:
+                    mods_for_type = self.registry.list_canonical_for_target(target_type)
+                else:
+                    mods_for_type = self.registry.list_for_target(target_type)
+
                 for mod in mods_for_type:
                     # Quick profile prioritizes fast, free/configured sources (timeout <= 5.0)
                     if profile == "quick" and (
