@@ -460,13 +460,29 @@ export interface UnifiedIntelligenceProfile {
 export type BreachSearchType = "email" | "username" | "name" | "phone" | "ip" | "domain";
 
 export type ProviderAvailability =
-  | "configured"
+  | "operational"
   | "missing_api_key"
-  | "unsupported_search_type"
+  | "invalid_api_key"
   | "rate_limited"
-  | "temporarily_unavailable"
+  | "unavailable"
+  | "unsupported"
   | "disabled"
-  | "operational";
+  | "configuration_error"
+  | "configured"
+  | "unsupported_search_type"
+  | "temporarily_unavailable";
+
+export type SearchExecutionState =
+  | "idle"
+  | "validating"
+  | "running"
+  | "partial"
+  | "completed_found"
+  | "completed_no_exposure"
+  | "completed_no_compatible"
+  | "completed_all_failed"
+  | "completed_rate_limited"
+  | "cancelled";
 
 export type BreachVerificationStatus =
   | "confirmed_source_match"
@@ -561,6 +577,7 @@ export interface BreachSearch {
   authorization_scope: string;
   authorization_purpose?: string | null;
   status: string;
+  execution_state?: SearchExecutionState;
   providers_queried: number;
   successful_providers: number;
   failed_providers: number;
@@ -576,6 +593,7 @@ export interface PasswordKAnonResponse {
   prefix_sent: string;
   count: number;
   algorithm?: string;
+  char?: string;
   status_code?: number;
 }
 

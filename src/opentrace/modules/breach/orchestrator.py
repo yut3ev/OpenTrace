@@ -348,6 +348,23 @@ class BreachIntelligenceOrchestrator:
         successful = sum(1 for r in provider_runs if r.status in ("succeeded", "no_match"))
         failed = sum(1 for r in provider_runs if r.status in ("error", "rate_limited"))
 
+        active_runs = [r for r in provider_runs if r.status != "unsupported"]
+        if incidents:
+            if any(r.status in ("error", "rate_limited") for r in active_runs):
+                exec_state = "partial"
+            else:
+                exec_state = "completed_found"
+        elif supported_count == 0:
+            exec_state = "completed_no_compatible"
+        elif all(r.status == "skipped" for r in active_runs):
+            exec_state = "completed_no_compatible"
+        elif active_runs and all(r.status == "rate_limited" for r in active_runs):
+            exec_state = "completed_rate_limited"
+        elif active_runs and all(r.status in ("error", "rate_limited") for r in active_runs):
+            exec_state = "completed_all_failed"
+        else:
+            exec_state = "completed_no_exposure"
+
         search = BreachSearch(
             user_id=user_id,
             masked_query=masked,
@@ -362,6 +379,7 @@ class BreachIntelligenceOrchestrator:
             ),
             authorization_purpose=request.authorization_purpose,
             status="completed",
+            execution_state=exec_state,
             providers_queried=len(provider_runs),
             successful_providers=successful,
             failed_providers=failed,
