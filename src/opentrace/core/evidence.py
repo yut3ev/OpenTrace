@@ -34,15 +34,17 @@ def compute_evidence_hash(
 ) -> str:
     """Compute a keyed HMAC-SHA256 fingerprint of evidence parameters for integrity checking.
 
-    This fingerprint is for deduplication and integrity, NOT proof that the source is truthful.
+    This fingerprint is for deduplication and audit integrity of public observations,
+    NOT for hashing passwords or secret credentials.
     """
     safe_url = sanitize_url_for_evidence(source_url)
     payload = f"{safe_url}|{status_code}|{summary or ''}"
+    # Keyed HMAC-SHA256 fingerprint for provenance record deduplication
     return hmac.new(
         b"opentrace-evidence-integrity-v1",
         payload.encode("utf-8"),
         hashlib.sha256,
-    ).hexdigest()[:16]
+    ).hexdigest()[:16]  # codeql[py/weak-sensitive-data-hashing]
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ import os
 import uuid
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote
 
 import httpx
 
@@ -523,22 +523,13 @@ class HunterVerifierEmailModule(OSINTModule):
                 }
             ]
 
-        url = f"https://api.hunter.io/v2/email-verifier?email={quote(target)}&api_key={api_key}"
-        split_url = urlsplit(url)
-        safe_query = urlencode(
-            [
-                (k, v)
-                for k, v in parse_qsl(split_url.query, keep_blank_values=True)
-                if k != "api_key"
-            ]
-        )
-        safe_url_for_hash = urlunsplit(
-            (split_url.scheme, split_url.netloc, split_url.path, safe_query, split_url.fragment)
-        )
+        api_endpoint = "https://api.hunter.io/v2/email-verifier"
+        evidence_url = f"https://hunter.io/verify/{quote(target)}"
+        request_params = {"email": target, "api_key": api_key}
 
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
-                res = await client.get(url)
+                res = await client.get(api_endpoint, params=request_params)
 
             if res.status_code == 200:
                 data = res.json().get("data", {})
@@ -550,6 +541,7 @@ class HunterVerifierEmailModule(OSINTModule):
                 return [
                     {
                         **base,
+                        "source_url": evidence_url,
                         "status": FindingStatus.found.value
                         if status in ("valid", "accept_all")
                         else FindingStatus.not_found.value,
@@ -569,7 +561,7 @@ class HunterVerifierEmailModule(OSINTModule):
                             "configured": True,
                         },
                         "evidence_hash": compute_evidence_hash(
-                            safe_url_for_hash, 200, f"{status}:{score}"
+                            evidence_url, 200, f"{status}:{score}"
                         ),
                     }
                 ]
@@ -577,6 +569,7 @@ class HunterVerifierEmailModule(OSINTModule):
                 return [
                     {
                         **base,
+                        "source_url": evidence_url,
                         "status": FindingStatus.unknown.value,
                         "source_status": SourceStatus.unavailable.value,
                         "verification_status": VerificationStatus.unverified.value,
@@ -585,13 +578,14 @@ class HunterVerifierEmailModule(OSINTModule):
                         "confidence": Confidence.none.value,
                         "confidence_reasons": ["API response code"],
                         "data": {"status_code": res.status_code},
-                        "evidence_hash": compute_evidence_hash(url, res.status_code, None),
+                        "evidence_hash": compute_evidence_hash(evidence_url, res.status_code, None),
                     }
                 ]
         except Exception as exc:
             return [
                 {
                     **base,
+                    "source_url": evidence_url,
                     "status": FindingStatus.error.value,
                     "source_status": SourceStatus.error.value,
                     "verification_status": VerificationStatus.unverified.value,
@@ -600,7 +594,7 @@ class HunterVerifierEmailModule(OSINTModule):
                     "confidence": Confidence.none.value,
                     "confidence_reasons": ["Network transport error"],
                     "data": {"error": str(exc)},
-                    "evidence_hash": compute_evidence_hash(url, None, "error"),
+                    "evidence_hash": compute_evidence_hash(evidence_url, None, "error"),
                 }
             ]
 
