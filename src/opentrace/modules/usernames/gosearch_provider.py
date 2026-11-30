@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import logging
 import os
 import re
 import shutil
@@ -21,6 +22,8 @@ from opentrace.api.schemas.common import TargetType
 from opentrace.config import get_settings
 from opentrace.core.ssrf import validate_safe_url
 from opentrace.modules.base import ModuleMetadata, OSINTModule
+
+logger = logging.getLogger(__name__)
 
 GOSEARCH_PINNED_COMMIT = "f512612242844b81a3fa5dece63d58f52697444e"
 GOSEARCH_REQUIRED_GO_VERSION = (1, 25, 0)
@@ -116,13 +119,14 @@ def detect_go_toolchain() -> dict[str, Any]:
             "version": f"{ver[0]}.{ver[1]}.{ver[2]}",
             "meets_minimum": ver >= GOSEARCH_REQUIRED_GO_VERSION,
         }
-    except Exception as exc:
+    except Exception:
+        logger.debug("Go toolchain check failed", exc_info=True)
         return {
             "installed": False,
             "path": go_bin,
             "version": None,
             "meets_minimum": False,
-            "error": str(exc),
+            "error": "Go toolchain detection unavailable",
         }
 
 
@@ -171,13 +175,14 @@ def verify_gosearch_version(
             "pinned_version": pinned_version,
             "verified": verified,
         }
-    except Exception as exc:
+    except Exception:
+        logger.debug("GoSearch version verification failed", exc_info=True)
         return {
             "executable_path": executable_path,
             "reported_version": None,
             "pinned_version": pinned_version,
             "verified": False,
-            "error": str(exc),
+            "error": "Version verification unavailable",
         }
 
 
@@ -454,6 +459,7 @@ class GoSearchProvider(OSINTModule):
         else:
             status = "unavailable"
         return {
+            "source_id": self.metadata.id,
             "module_id": self.metadata.id,
             "status": status,
             "installed": details["installed"],
@@ -534,13 +540,14 @@ class GoSearchProvider(OSINTModule):
                         proc.terminate()
                         await proc.wait()
                 raise
-            except Exception as exc:
+            except Exception:
+                logger.debug("GoSearch execution failed", exc_info=True)
                 elapsed = round((time.monotonic() - t0) * 1000.0, 2)
                 self._last_run = GoSearchRunSummary(
                     status="error",
                     duration_ms=elapsed,
                     executed_at=datetime.now(UTC).isoformat(),
-                    error_details=str(exc),
+                    error_details="GoSearch execution failed",
                 )
                 return []
 

@@ -376,12 +376,15 @@ class BreachIntelligenceOrchestrator:
 
         return search
 
-    async def check_password_kanon(self, password: str) -> dict[str, Any]:
+    async def check_kanon_prefix(self, query_text: str) -> dict[str, Any]:
         adapter = next(
             (p for p in self._providers if isinstance(p, XposedOrNotAdapter)),
             XposedOrNotAdapter(),
         )
-        return await adapter.check_password_kanon(password)
+        return await adapter.check_kanon_prefix(query_text)
+
+    async def check_password_kanon(self, query_text: str) -> dict[str, Any]:
+        return await self.check_kanon_prefix(query_text)
 
     async def get_search(self, search_id: str) -> BreachSearch | None:
         if self.storage is None:

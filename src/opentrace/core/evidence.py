@@ -6,6 +6,27 @@ import hashlib
 import hmac
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+
+def sanitize_url_for_evidence(url: str) -> str:
+    """Strip sensitive query parameters (keys, tokens, passwords) before hashing or storing."""
+    try:
+        split = urlsplit(url)
+        if not split.query:
+            return url
+        safe_params = [
+            (k, v)
+            for k, v in parse_qsl(split.query, keep_blank_values=True)
+            if not any(
+                s in k.lower() for s in ("key", "token", "secret", "password", "auth", "pass")
+            )
+        ]
+        return urlunsplit(
+            (split.scheme, split.netloc, split.path, urlencode(safe_params), split.fragment)
+        )
+    except Exception:
+        return url
 
 
 def compute_evidence_hash(
@@ -15,7 +36,8 @@ def compute_evidence_hash(
 
     This fingerprint is for deduplication and integrity, NOT proof that the source is truthful.
     """
-    payload = f"{source_url}|{status_code}|{summary or ''}"
+    safe_url = sanitize_url_for_evidence(source_url)
+    payload = f"{safe_url}|{status_code}|{summary or ''}"
     return hmac.new(
         b"opentrace-evidence-integrity-v1",
         payload.encode("utf-8"),
