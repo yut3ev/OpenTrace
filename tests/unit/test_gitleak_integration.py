@@ -335,3 +335,73 @@ def test_commit_email_candidate_not_pivoted_as_account_entity():
     assert len(email_edges) == 1
     assert email_edges[0].label == "candidate"
     assert email_edges[0].provenance_source == "GitLeak"
+
+
+def test_commit_email_findings_do_not_create_duplicate_github_accounts():
+    """Verify that multiple commit email findings alongside GitLeak main finding create only 1 GitHub account."""
+    findings = [
+        {
+            "id": "f-gitleak-main",
+            "module_id": "username.gitleak",
+            "source_name": "GitLeak",
+            "target_type": "username",
+            "matched_identifier": "octocat",
+            "status": "found",
+            "finding_type": "account_enrichment",
+            "data": {
+                "username": "octocat",
+                "commit_emails": [{"email": "octocat@nowhere.com"}],
+                "followers": 42,
+            },
+        },
+        {
+            "id": "f-email-1",
+            "module_id": "username.gitleak",
+            "source_name": "GitLeak",
+            "target_type": "email",
+            "matched_identifier": "octocat@nowhere.com",
+            "status": "info",
+            "finding_type": "public_commit_email_candidate",
+            "data": {
+                "email": "octocat@nowhere.com",
+                "github_username": "octocat",
+            },
+        },
+        {
+            "id": "f-email-2",
+            "module_id": "username.gitleak",
+            "source_name": "GitLeak",
+            "target_type": "email",
+            "matched_identifier": "support+octocat@github.com",
+            "status": "info",
+            "finding_type": "public_commit_email_candidate",
+            "data": {
+                "email": "support+octocat@github.com",
+                "github_username": "octocat",
+            },
+        },
+    ]
+
+    enricher = ProfileEnricher()
+    profile = enricher.enrich("octocat", TargetType.username, findings)
+    assert len(profile.accounts) == 1
+    assert profile.accounts[0].username == "octocat"
+    assert len(profile.accounts[0].public_emails) == 2
+
+
+def test_wmn_adapter_url_formatting_with_account_placeholder():
+    """Verify WhatsMyName adapter correctly formats {account} placeholders in URL patterns."""
+    from opentrace.modules.usernames.whatsmyname import WhatsMyNameAdapter, WMNRule
+
+    rule = WMNRule(
+        name="247Sports",
+        uri_check="https://247sports.com/User/{account}/",
+        e_code=200,
+        e_string="",
+        m_string="User Not Found",
+        category="sports",
+        url_main="https://247sports.com/",
+    )
+    adapter = WhatsMyNameAdapter(rule)
+    assert adapter.get_url("alice") == "https://247sports.com/User/alice/"
+    assert adapter.get_profile_url("alice") == "https://247sports.com/User/alice/"

@@ -172,11 +172,26 @@ class BaseUsernameAdapter(OSINTModule):
         }
 
     def get_url(self, username: str) -> str:
-        return self.url_pattern.format(username=username)
+        pattern = self.url_pattern
+        if "{account}" in pattern:
+            pattern = pattern.replace("{account}", "{username}")
+        if "{user}" in pattern:
+            pattern = pattern.replace("{user}", "{username}")
+        try:
+            return pattern.format(username=username)
+        except Exception:
+            return pattern.replace("{username}", username)
 
     def get_profile_url(self, username: str) -> str:
         pattern = self.profile_url_pattern or self.url_pattern
-        return pattern.format(username=username)
+        if "{account}" in pattern:
+            pattern = pattern.replace("{account}", "{username}")
+        if "{user}" in pattern:
+            pattern = pattern.replace("{user}", "{username}")
+        try:
+            return pattern.format(username=username)
+        except Exception:
+            return pattern.replace("{username}", username)
 
     def extract_profile_data(
         self,

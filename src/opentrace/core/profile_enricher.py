@@ -100,15 +100,41 @@ class ProfileEnricher:
                 f.get("source_name") == "GitLeak" or f.get("module_id") == "username.gitleak"
             )
             if is_gitleak:
+                if f.get("finding_type") == "public_commit_email_candidate":
+                    # This is a discovered commit author email candidate, NOT an account.
+                    # Ensure it is attached to the existing GitHub account's public_emails if present
+                    gh_username = data.get("github_username") or target_query
+                    gh_account = next(
+                        (
+                            a
+                            for a in accounts
+                            if a.platform == "GitHub"
+                            and (not a.username or a.username.lower() == str(gh_username).lower())
+                        ),
+                        None,
+                    )
+                    if gh_account:
+                        existing_emails = {
+                            e.get("email")
+                            for e in (gh_account.public_emails or [])
+                            if isinstance(e, dict)
+                        }
+                        c_email = data.get("email") or f.get("matched_identifier")
+                        if c_email and c_email not in existing_emails:
+                            if gh_account.public_emails is None:
+                                gh_account.public_emails = []
+                            gh_account.public_emails.append(data)
+                    continue
+
                 # Merge GitLeak intelligence into GitHub account without creating duplicate accounts
-                gh_username = username or target_query
+                gh_username = data.get("username") or data.get("github_username") or target_query
                 user_prof = data.get("user_profile") or {}
                 gh_account = next(
                     (
                         a
                         for a in accounts
                         if a.platform == "GitHub"
-                        and (not a.username or a.username.lower() == gh_username.lower())
+                        and (not a.username or a.username.lower() == str(gh_username).lower())
                     ),
                     None,
                 )

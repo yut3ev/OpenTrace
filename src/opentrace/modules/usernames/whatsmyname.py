@@ -39,8 +39,11 @@ class WhatsMyNameAdapter(BaseUsernameAdapter):
     def __init__(self, rule: WMNRule, dataset_version: str = "2026.11.30") -> None:
         self.rule = rule
         self.dataset_version = dataset_version
-        self.url_pattern = rule.uri_check
-        self.profile_url_pattern = rule.uri_check
+        normalized_pattern = rule.uri_check.replace("{account}", "{username}").replace(
+            "{user}", "{username}"
+        )
+        self.url_pattern = normalized_pattern
+        self.profile_url_pattern = normalized_pattern
         self.soft_404_indicators = [rule.m_string] if rule.m_string else []
         self.positive_indicators = [rule.e_string] if rule.e_string else []
 
