@@ -183,10 +183,10 @@ export const api = {
     getSearch: (searchId: string) => request<BreachSearch>(`/breach/searches/${searchId}`),
     exportUrl: (searchId: string, fmt: "json" | "csv" | "html") =>
       `${API_PREFIX}/breach/searches/${searchId}/export?fmt=${fmt}`,
-    checkPassword: (password: string) =>
+    checkPassword: (candidate: string) =>
       request<PasswordKAnonResponse>("/breach/password-check", {
         method: "POST",
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ query_text: candidate, password: candidate }),
       }),
   },
   gosearchDetails: () => request<GoSearchDetails>("/sources/gosearch"),

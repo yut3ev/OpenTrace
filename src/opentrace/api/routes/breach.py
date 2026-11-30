@@ -116,6 +116,6 @@ async def check_password_kanon(
     user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
     storage: Annotated[StorageBackend, Depends(get_storage)],
 ) -> dict[str, Any]:
-    """Check password exposure via XposedOrNot k-anonymity (SHA3-512 10-char prefix only)."""
+    """Check exposure via XposedOrNot k-anonymity (SHA3-512 10-char prefix only)."""
     orchestrator = BreachIntelligenceOrchestrator(storage=storage)
-    return await orchestrator.check_password_kanon(req.password)
+    return await orchestrator.check_kanon_prefix(req.get_query())

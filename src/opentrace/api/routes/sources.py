@@ -99,10 +99,15 @@ async def get_gosearch_details(
     registry: Annotated[ModuleRegistry, Depends(get_registry)],
 ) -> dict[str, Any]:
     """Return GoSearch external provider installation, version, coverage, and run telemetry."""
-    mod = registry.get("username.gosearch")
-    if isinstance(mod, GoSearchProvider):
-        return mod.get_provider_details()
-    return GoSearchProvider().get_provider_details()
+    try:
+        mod = registry.get("username.gosearch")
+        if isinstance(mod, GoSearchProvider):
+            return mod.get_provider_details()
+        return GoSearchProvider().get_provider_details()
+    except Exception:
+        raise HTTPException(
+            status_code=500, detail="Failed to retrieve GoSearch provider details."
+        ) from None
 
 
 @router.patch("/gosearch")
@@ -112,11 +117,16 @@ async def toggle_gosearch_provider(
     registry: Annotated[ModuleRegistry, Depends(get_registry)],
 ) -> dict[str, Any]:
     """Enable or disable GoSearch external provider at runtime."""
-    mod = registry.get("username.gosearch")
-    if isinstance(mod, GoSearchProvider):
-        mod.set_enabled(payload.enabled)
-        return mod.get_provider_details()
-    raise HTTPException(status_code=404, detail="GoSearch provider is not registered.")
+    try:
+        mod = registry.get("username.gosearch")
+        if isinstance(mod, GoSearchProvider):
+            mod.set_enabled(payload.enabled)
+            return mod.get_provider_details()
+        raise HTTPException(status_code=404, detail="GoSearch provider is not registered.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to toggle GoSearch provider.") from None
 
 
 @router.get("/{source_id}/health")

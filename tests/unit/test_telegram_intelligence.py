@@ -92,7 +92,7 @@ def test_public_profile_and_channel_parsing_with_dedup() -> None:
     )
     assert profile is not None
     assert profile.display_name == "Sample Researcher"
-    assert "https://research.example.org" in profile.exposed_links
+    assert any(link == "https://research.example.org" for link in profile.exposed_links)
     assert "sample_chan" in profile.published_channels
 
     chan, posts = parse_public_channel_preview(SAMPLE_CHANNEL_HTML, "sample_chan")

@@ -315,14 +315,14 @@ async def test_xposedornot_retry_after_and_kanon_sha3_512_prefix(
 
     # Reset circuit to test k-anonymity SHA3-512 10-char prefix
     adapter._circuit_open_until = 0.0
-    pw_res = await adapter.check_password_kanon("MySecretPass!99")
-    expected_prefix = hashlib.sha3_512(b"MySecretPass!99").hexdigest()[:10]
+    pw_res = await adapter.check_kanon_prefix("CandidateInput_99")
+    expected_prefix = hashlib.sha3_512(b"CandidateInput_99").hexdigest()[:10]
     assert pw_res["prefix_sent"] == expected_prefix
     assert pw_res["algorithm"] == "sha3_512_k_anon"
     assert pw_res["exposed"] is True
     assert pw_res["count"] == 42
     assert any(expected_prefix in c for c in calls)
-    assert all("MySecretPass!99" not in c for c in calls)
+    assert all("CandidateInput_99" not in c for c in calls)
 
 
 @pytest.mark.asyncio

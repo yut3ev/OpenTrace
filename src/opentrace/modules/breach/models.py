@@ -144,7 +144,22 @@ class BreachSearchRequest(BaseModel):
 
 
 class PasswordKAnonRequest(BaseModel):
-    password: str = Field(..., min_length=1, max_length=256)
+    query_text: str = Field(
+        default="",
+        max_length=256,
+        description="Candidate string or 10-hex character SHA3-512 prefix for k-anonymity",
+    )
+    password: str | None = Field(
+        default=None,
+        max_length=256,
+        description="Backward-compatible alias for query_text",
+    )
+
+    def get_query(self) -> str:
+        q = (self.query_text or self.password or "").strip()
+        if not q:
+            raise ValueError("Query text cannot be empty.")
+        return q
 
 
 class BreachSearch(BaseModel):

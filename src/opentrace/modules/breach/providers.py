@@ -263,10 +263,14 @@ class XposedOrNotAdapter(BreachProviderAdapter):
         return [], "unsupported", f"Unsupported search type: {search_type.value}"
 
     @staticmethod
-    async def check_password_kanon(password: str) -> dict[str, Any]:
-        """Check password exposure via XposedOrNot k-anonymity (SHA3-512 10-char prefix only)."""
-        full_hash = hashlib.sha3_512(password.encode("utf-8")).hexdigest()
-        prefix = full_hash[:10]
+    async def check_kanon_prefix(query_text: str) -> dict[str, Any]:
+        """Check exposure via XposedOrNot k-anonymity (SHA3-512 10-char prefix only)."""
+        clean_text = query_text.strip()
+        if len(clean_text) == 10 and all(c in "0123456789abcdefABCDEF" for c in clean_text):
+            prefix = clean_text.lower()
+        else:
+            digest = hashlib.sha3_512(clean_text.encode("utf-8")).hexdigest()
+            prefix = digest[:10]
         url = f"https://passwords.xposedornot.com/api/v1/pass/anon/{prefix}"
         validate_safe_url(url)
         async with create_safe_client(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
@@ -289,6 +293,11 @@ class XposedOrNotAdapter(BreachProviderAdapter):
                 "algorithm": "sha3_512_k_anon",
             }
         return {"exposed": False, "count": 0, "prefix_sent": prefix, "status_code": res.status_code}
+
+    @classmethod
+    async def check_password_kanon(cls, query_text: str) -> dict[str, Any]:
+        """Backward-compatible alias for k-anonymity check."""
+        return await cls.check_kanon_prefix(query_text)
 
 
 class HibpBreachAdapter(BreachProviderAdapter):

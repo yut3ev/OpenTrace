@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlparse
 
 import pytest
 import respx
@@ -116,14 +117,20 @@ async def test_unified_username_scan_across_all_three_engines_with_dedup() -> No
     found_findings = [f for f in resp.findings if f.status.value == "found"]
     assert len(found_findings) == 3
 
-    bandcamp = next(f for f in found_findings if "alice.bandcamp.com" in (f.source_url or ""))
+    bandcamp = next(
+        f for f in found_findings if urlparse(f.source_url or "").netloc == "alice.bandcamp.com"
+    )
     assert set(bandcamp.data["originating_engines"]) == {"opentrace_native", "whatsmyname"}
     assert len(bandcamp.data["platform_definitions"]) == 2
 
-    codewars = next(f for f in found_findings if "codewars.com" in (f.source_url or ""))
+    codewars = next(
+        f
+        for f in found_findings
+        if urlparse(f.source_url or "").netloc in ("codewars.com", "www.codewars.com")
+    )
     assert codewars.data["originating_engine"] == "sherlock"
     assert codewars.verification_status == "verified"
 
-    habr = next(f for f in found_findings if "habr.com" in (f.source_url or ""))
+    habr = next(f for f in found_findings if urlparse(f.source_url or "").netloc == "habr.com")
     assert habr.data["originating_engine"] == "maigret"
     assert habr.data["platform_definition"]["license"] == "MIT"
