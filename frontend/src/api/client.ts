@@ -11,6 +11,7 @@ import type {
   PlatformStats,
   TelegramIntelligenceReport,
   TelegramSearchRequest,
+  TelegramSelfTestResult,
   TokenResponse,
   User,
 } from "../types";
@@ -171,6 +172,10 @@ export const api = {
       request<{ module_id: string; repositories: Array<Record<string, unknown>> }>(
         "/telegram/sources"
       ),
+    selfTest: () =>
+      request<TelegramSelfTestResult>("/telegram/self-test", {
+        method: "POST",
+      }),
   },
   breach: {
     providers: () => request<BreachProvider[]>("/breach/providers"),

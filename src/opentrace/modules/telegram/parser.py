@@ -102,6 +102,15 @@ def parse_public_profile_html(
     avatar_match = re.search(r'<img class="tgme_page_photo_image"[^>]*src="([^"]+)"', html_text)
     avatar_url = html.unescape(avatar_match.group(1)) if avatar_match else None
 
+    extra_match = re.search(r'<div class="tgme_page_extra"[^>]*>(.*?)</div>', html_text, re.DOTALL)
+    extra_text = _clean_html_text(extra_match.group(1)) if extra_match else ""
+    is_channel = "subscriber" in extra_text.lower() or "member" in extra_text.lower()
+    is_bot = (
+        username.lower().endswith("bot")
+        or "bot" in (bio or "").lower()
+        or "send message to bot" in html_text.lower()
+    )
+
     exposed_links = sorted(set(_URL_RE.findall(bio))) if bio else []
     published_channels = (
         sorted({m.lower() for m in _TME_LINK_RE.findall(bio) if m.lower() != username.lower()})
@@ -116,6 +125,8 @@ def parse_public_profile_html(
         bio=bio,
         avatar_url=avatar_url,
         profile_url=source_url,
+        is_bot=is_bot,
+        is_channel=is_channel,
         exposed_links=exposed_links,
         published_channels=published_channels,
         visibility=TelegramVisibility.public,
@@ -219,6 +230,13 @@ def parse_public_channel_preview(
         hashtags = sorted({h.lower() for h in _HASHTAG_RE.findall(text)})
         post_url = f"https://t.me/{clean_chan}/{post_id}"
 
+        forward_m = re.search(
+            r'class="tgme_widget_message_forwarded_from_name"[^>]*>(.*?)</a>',
+            blk,
+            re.DOTALL,
+        )
+        forwarded_from = _clean_html_text(forward_m.group(1)) if forward_m else None
+
         posts.append(
             TelegramPost(
                 post_id=post_id,
@@ -231,6 +249,7 @@ def parse_public_channel_preview(
                 links=links,
                 hashtags=hashtags,
                 media_refs=media_refs,
+                forwarded_from=forwarded_from,
                 visibility=TelegramVisibility.public,
                 evidence_hash=compute_evidence_hash(post_url, 200, text[:120]),
             )

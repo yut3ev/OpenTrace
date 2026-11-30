@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import re
+
 from opentrace.modules.telegram.models import (
     TelegramChannelInfo,
     TelegramGiftEdge,
     TelegramPost,
     TelegramUserProfile,
 )
+
+_MENTION_RE = re.compile(r"(?<!\w)@([a-zA-Z][a-zA-Z0-9_]{3,31})")
 
 
 def build_gift_and_channel_graph(
@@ -56,6 +60,22 @@ def build_gift_and_channel_graph(
                                 provenance_url=post.post_url,
                             )
                         )
+        for mention in _MENTION_RE.findall(post.text):
+            m_user = mention.lower()
+            if m_user != post.channel_username.lower():
+                pair_m = (src_id, f"tg:user:{m_user}")
+                if pair_m not in seen_refs:
+                    seen_refs.add(pair_m)
+                    edges.append(
+                        TelegramGiftEdge(
+                            source_id=pair_m[0],
+                            target_id=pair_m[1],
+                            relation_type="USER_MENTION_REFERENCE",
+                            confidence="medium",
+                            verification_status="observed",
+                            provenance_url=post.post_url,
+                        )
+                    )
 
     if raw_gift_events:
         for ev in raw_gift_events:

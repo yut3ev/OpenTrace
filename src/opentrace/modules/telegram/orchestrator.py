@@ -173,6 +173,8 @@ class TelegramIntelligenceOrchestrator:
             elif p_res.status_code == 429:
                 source_statuses["telegram_public_profile"] = "rate_limited"
                 warnings.append("Telegram public profile endpoint returned HTTP 429 rate limit.")
+            elif p_res.status_code == 404:
+                source_statuses["telegram_public_profile"] = "no_match"
             else:
                 source_statuses["telegram_public_profile"] = "unavailable"
         except Exception as exc:
@@ -211,11 +213,40 @@ class TelegramIntelligenceOrchestrator:
                             ),
                         )
                     )
+
+                    # Paginate with TeleGraphite / tme-s ?before= cursor if more posts requested
+                    if len(raw_posts) < req.max_posts and raw_posts:
+                        numeric_ids = [int(p.post_id) for p in raw_posts if p.post_id.isdigit()]
+                        if numeric_ids:
+                            oldest_id = min(numeric_ids)
+                            page_url = f"https://t.me/s/{normalized}?before={oldest_id}"
+                            try:
+                                validate_safe_url(page_url)
+                                async with create_safe_client(
+                                    timeout=httpx.Timeout(8.0, connect=4.0),
+                                    headers=headers,
+                                ) as p_client:
+                                    p2_res = await p_client.get(page_url)
+                                if p2_res.status_code == 200:
+                                    _, more_posts = parse_public_channel_preview(
+                                        p2_res.text,
+                                        normalized,
+                                        max_posts=req.max_posts - len(raw_posts),
+                                    )
+                                    seen_pids = {p.post_id for p in raw_posts}
+                                    for mp in more_posts:
+                                        if mp.post_id not in seen_pids:
+                                            raw_posts.append(mp)
+                                            seen_pids.add(mp.post_id)
+                            except Exception:
+                                pass
                 else:
                     source_statuses["telegram_public_channel"] = "no_match"
             elif c_res.status_code == 429:
                 source_statuses["telegram_public_channel"] = "rate_limited"
                 warnings.append("Telegram t.me/s channel preview returned HTTP 429 rate limit.")
+            elif c_res.status_code == 404:
+                source_statuses["telegram_public_channel"] = "no_match"
             else:
                 source_statuses["telegram_public_channel"] = "unavailable"
         except Exception as exc:
@@ -229,16 +260,36 @@ class TelegramIntelligenceOrchestrator:
             else []
         )
 
+        has_findings = bool(user_profile or channels or unique_posts)
         is_partial = any(
             v in ("rate_limited", "unavailable", "error") for v in source_statuses.values()
         )
+        all_rate_limited = source_statuses and all(
+            v == "rate_limited" for v in source_statuses.values()
+        )
+        all_unavailable = source_statuses and all(
+            v in ("unavailable", "error") for v in source_statuses.values()
+        )
+        all_no_match = source_statuses and all(v == "no_match" for v in source_statuses.values())
+
+        if has_findings:
+            exec_status = "partial" if is_partial else "found"
+        elif all_rate_limited:
+            exec_status = "rate_limited"
+        elif all_unavailable:
+            exec_status = "unavailable"
+        elif all_no_match:
+            exec_status = "not_found"
+        else:
+            exec_status = "not_found" if not is_partial else "partial"
+
         return TelegramIntelligenceReport(
             investigation_id=inv_id,
             query=req.query,
             normalized_identifier=normalized,
             identifier_kind=kind,
             mode=req.mode,
-            status="partial" if is_partial else "completed",
+            status=exec_status,
             partial_results=is_partial,
             warnings=warnings,
             source_statuses=source_statuses,
@@ -265,6 +316,7 @@ class TelegramIntelligenceOrchestrator:
                 "channel_username",
                 "published_at",
                 "views",
+                "forwarded_from",
                 "post_url",
                 "visibility",
                 "evidence_hash",
@@ -278,6 +330,7 @@ class TelegramIntelligenceOrchestrator:
                     _safe_csv(p.channel_username),
                     _safe_csv(p.published_at.isoformat() if p.published_at else ""),
                     _safe_csv(p.views),
+                    _safe_csv(p.forwarded_from or ""),
                     _safe_csv(p.post_url),
                     _safe_csv(p.visibility.value),
                     _safe_csv(p.evidence_hash),

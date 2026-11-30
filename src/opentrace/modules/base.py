@@ -302,6 +302,31 @@ class BaseUsernameAdapter(OSINTModule):
                             }
                         ]
 
+                # Check for positive match indicators if specified
+                if self.positive_indicators:
+                    matched_positive = any(
+                        pos.lower() in lower_body for pos in self.positive_indicators
+                    )
+                    if not matched_positive:
+                        return [
+                            {
+                                **base,
+                                "status": FindingStatus.not_found.value,
+                                "source_status": SourceStatus.no_match.value,
+                                "verification_status": VerificationStatus.unverified.value,
+                                "title": f"No public profile for '{target}' on {self.metadata.source_name}",
+                                "evidence": "Positive match indicator pattern not found in response.",
+                                "confidence": Confidence.high.value,
+                                "confidence_reasons": [
+                                    "Response did not contain expected profile match indicators"
+                                ],
+                                "data": {"status_code": 200, "positive_indicator_unmatched": True},
+                                "evidence_hash": compute_evidence_hash(
+                                    url, 200, "positive_unmatched"
+                                ),
+                            }
+                        ]
+
                 # Check JSON required keys if applicable
                 if self.is_json_api:
                     try:

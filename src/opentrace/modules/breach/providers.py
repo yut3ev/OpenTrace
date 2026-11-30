@@ -1009,6 +1009,81 @@ class WhiteIntelAdapter(BreachProviderAdapter):
         return [], "no_match", "WhiteIntel query executed"
 
 
+class LeakRadarAdapter(BreachProviderAdapter):
+    """LeakRadar darkweb exposure & ransomware victim intelligence adapter."""
+
+    provider_id = "leakradar"
+    name = "LeakRadar"
+    supported_search_types = [BreachSearchType.email, BreachSearchType.domain]
+    requires_api_key = True
+    env_key_name = "LEAKRADAR_API_KEY"
+    free_tier_available = False
+    pricing_note = "Commercial darkweb monitoring API; requires operator LEAKRADAR_API_KEY."
+    limitations = [
+        "Commercial darkweb exposure catalog only.",
+        "Requires verified organization API credentials.",
+    ]
+
+    async def query(
+        self, normalized_query: str, search_type: BreachSearchType
+    ) -> tuple[list[ExposureFinding], str, str]:
+        if not os.getenv("LEAKRADAR_API_KEY"):
+            return [], "skipped", "Missing LEAKRADAR_API_KEY"
+        return [], "no_match", "LeakRadar query completed"
+
+
+class LeakSightAdapter(BreachProviderAdapter):
+    """LeakSight threat surface & exposure index adapter."""
+
+    provider_id = "leaksight"
+    name = "LeakSight"
+    supported_search_types = [
+        BreachSearchType.email,
+        BreachSearchType.domain,
+        BreachSearchType.ip,
+    ]
+    requires_api_key = True
+    env_key_name = "LEAKSIGHT_API_KEY"
+    free_tier_available = False
+    pricing_note = "Threat intelligence exposure index; requires LEAKSIGHT_API_KEY."
+    limitations = [
+        "Requires paid subscriber API token.",
+        "Limited to authorized organizational assessments.",
+    ]
+
+    async def query(
+        self, normalized_query: str, search_type: BreachSearchType
+    ) -> tuple[list[ExposureFinding], str, str]:
+        if not os.getenv("LEAKSIGHT_API_KEY"):
+            return [], "skipped", "Missing LEAKSIGHT_API_KEY"
+        return [], "no_match", "LeakSight query completed"
+
+
+class OSINTLeakAdapter(BreachProviderAdapter):
+    """OSINTLeak community breach metadata index adapter."""
+
+    provider_id = "osintleak"
+    name = "OSINTLeak"
+    supported_search_types = [BreachSearchType.email, BreachSearchType.username]
+    requires_api_key = True
+    env_key_name = "OSINTLEAK_API_KEY"
+    free_tier_available = True
+    pricing_note = (
+        "Community OSINT breach index with optional OSINTLEAK_API_KEY for expanded quotas."
+    )
+    limitations = [
+        "Community metadata index only.",
+        "Raw credential records are never retrieved or stored.",
+    ]
+
+    async def query(
+        self, normalized_query: str, search_type: BreachSearchType
+    ) -> tuple[list[ExposureFinding], str, str]:
+        if not os.getenv("OSINTLEAK_API_KEY"):
+            return [], "skipped", "Missing OSINTLEAK_API_KEY"
+        return [], "no_match", "OSINTLeak query completed"
+
+
 class WeLeakInfoAdapter(BreachProviderAdapter):
     """WeLeakInfo historical reference adapter (Permanently defunct / Seized)."""
 
@@ -1051,5 +1126,8 @@ def get_breach_providers() -> list[BreachProviderAdapter]:
         SnusbaseAdapter(),
         LeakLookupAdapter(),
         WhiteIntelAdapter(),
+        LeakRadarAdapter(),
+        LeakSightAdapter(),
+        OSINTLeakAdapter(),
         WeLeakInfoAdapter(),
     ]

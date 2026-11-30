@@ -357,6 +357,8 @@ export interface TelegramIntelligenceReport {
     bio?: string;
     avatar_url?: string;
     profile_url: string;
+    is_bot?: boolean;
+    is_channel?: boolean;
     exposed_links: string[];
     published_channels: string[];
     visibility: string;
@@ -383,6 +385,7 @@ export interface TelegramIntelligenceReport {
     links: string[];
     hashtags: string[];
     media_refs: string[];
+    forwarded_from?: string;
     visibility: string;
     evidence_hash: string;
   }>;
@@ -396,6 +399,8 @@ export interface TelegramIntelligenceReport {
     posting_frequency_per_day: Record<string, number>;
     cross_referenced_channels: string[];
     extracted_urls: string[];
+    mentioned_usernames?: string[];
+    telegram_channel_urls?: string[];
   };
   gift_edges: Array<{
     edge_id: string;
@@ -408,6 +413,37 @@ export interface TelegramIntelligenceReport {
     provenance_url: string;
   }>;
   collected_at: string;
+}
+
+export interface TelegramRepositoryEvaluation {
+  name: string;
+  repository: string;
+  license: string;
+  integration_status: string;
+  supported_operations: string[];
+  supported_input_types: string[];
+  auth_required: boolean;
+  health_state: string;
+  integration_mode: string;
+  public_capabilities: string[];
+  excluded_capabilities: string[];
+  limitations: string[];
+}
+
+export interface TelegramSelfTestResult {
+  status: string;
+  total_latency_ms: number;
+  tested_at: string;
+  engines: Record<
+    string,
+    {
+      name: string;
+      status: string;
+      latency_ms?: number;
+      test_url?: string;
+      auth_configured?: boolean;
+    }
+  >;
 }
 
 export interface PublicActivityEvent {
