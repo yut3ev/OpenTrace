@@ -160,12 +160,12 @@ class ControlledWebCrawler:
             if resp.status_code == 200:
                 rp.parse(resp.text.splitlines()[:5000])  # limit lines parsed
             elif resp.status_code in (401, 403):
-                # Forbidden robots.txt generally disallows automated crawling
-                rp.disallow_all = True
+                # Forbidden robots.txt disallows automated crawling
+                rp.parse(["User-agent: *", "Disallow: /"])
             else:
-                rp.allow_all = True
+                rp.parse(["User-agent: *", "Allow: /"])
         except Exception:
-            rp.allow_all = True
+            rp.parse(["User-agent: *", "Allow: /"])
 
         self._robots_cache[hostname] = rp
         return rp
