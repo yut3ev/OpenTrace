@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenTrace OSINT — Complete UI &amp; Design System Showcase</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #0d1526;
+      --surface-2: #111c33;
+      --border: #1e2d4a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #06b6d4;
+      --sky: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --indigo: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    code, .mono { font-family: "JetBrains Mono", Consolas, monospace; }
+
+    /* Showcase Top Switcher */
+    .showcase-nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(7, 11, 20, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+    }
+    .brand span { color: var(--sky); }
+    .state-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .state-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .state-btn:hover { color: var(--text); border-color: var(--sky); }
+    .state-btn.active {
+      background: rgba(6, 182, 212, 0.14);
+      border-color: var(--cyan);
+      color: var(--sky);
+    }
+
+    .container { max-width: 1280px; margin: 0 auto; padding: 2rem 1.5rem; }
+    .view-panel { display: none; animation: fadeIn 0.22s ease; }
+    .view-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Shared Cards & Badges */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-title { font-size: 1rem; font-weight: 700; color: var(--text); }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge-cyan { background: rgba(6, 182, 212, 0.15); color: var(--sky); border: 1px solid rgba(6, 182, 212, 0.35); }
+    .badge-green { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-amber { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-rose { background: rgba(244, 63, 94, 0.15); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.35); }
+    .badge-slate { background: rgba(148, 163, 184, 0.12); color: var(--muted); border: 1px solid var(--border); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.6rem 1.15rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .btn-primary { background: linear-gradient(135deg, #06b6d4, #0284c7); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-outline { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+    .btn-outline:hover { border-color: var(--sky); }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.25rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
+
+    /* Landing Hero */
+    .hero {
+      background: radial-gradient(circle at 80% 20%, rgba(6, 182, 212, 0.14), transparent 55%),
+                  linear-gradient(180deg, #0b1222 0%, #070b14 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 3rem 2.5rem;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 2.5rem;
+      align-items: center;
+      margin-bottom: 2rem;
+    }
+    @media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding: 2rem 1.5rem; } }
+    .hero h1 { font-size: 2.6rem; line-height: 1.12; letter-spacing: -0.03em; margin: 1rem 0; }
+    .hero h1 em { font-style: normal; color: var(--sky); }
+    .hero p { color: var(--muted); font-size: 1.02rem; margin-bottom: 1.5rem; }
+    .hero-graph {
+      background: #080e1c;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      position: relative;
+      min-height: 270px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Form Controls */
+    .input-group { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1rem; }
+    .input-group label { font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+    .input, select {
+      background: #080e1c;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.65rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .input:focus { border-color: var(--cyan); }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 0.75rem 0.9rem; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; background: rgba(8, 14, 28, 0.6); }
+    tr:hover td { background: rgba(56, 189, 248, 0.03); }
+
+    /* Timeline */
+    .timeline { border-left: 2px solid var(--border); margin-left: 0.6rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+    .tl-item { position: relative; }
+    .tl-item::before {
+      content: ""; position: absolute; left: -1.6rem; top: 0.35rem;
+      width: 10px; height: 10px; border-radius: 50%; background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+
+    /* Mock Map & Graph */
+    .canvas-box {
+      background: radial-gradient(circle at center, #0e1a33 0%, #070c18 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      height: 330px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .grid-bg {
+      position: absolute; inset: 0;
+      background-image: linear-gradient(to right, rgba(30, 58, 95, 0.25) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(30, 58, 95, 0.25) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    .section-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.6rem; }
+    .muted { color: var(--muted); }
+    .stat-num { font-size: 1.85rem; font-weight: 800; color: var(--text); }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Switcher -->
+  <nav class="showcase-nav">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      OpenTrace <span>OSINT</span>
+      <span class="badge badge-cyan" style="margin-left: 0.4rem;">UI Design System</span>
+    </div>
+    <div class="state-tabs">
+      <button class="state-btn active" onclick="showView('landing', this)">1. Landing Page</button>
+      <button class="state-btn" onclick="showView('dashboard', this)">2. Console / Dashboard</button>
+      <button class="state-btn" onclick="showView('profile', this)">3. Unified Profile &amp; Matrix</button>
+      <button class="state-btn" onclick="showView('graph', this)">4. Link Graph &amp; Timeline</button>
+      <button class="state-btn" onclick="showView('geoint', this)">5. GEOINT &amp; EXIF</button>
+      <button class="state-btn" onclick="showView('evidence', this)">6. Evidence, CTI &amp; Auth</button>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- =========================================================
+         STATE 1: LANDING PAGE
+         ========================================================= -->
+    <section id="view-landing" class="view-panel active">
+      <div class="hero">
+        <div>
+          <span class="badge badge-green">● v0.2 PRODUCTION · EVIDENCE-FIRST OSINT</span>
+          <h1>Multi-Source <em>Digital Footprint</em> &amp; Forensic Intelligence</h1>
+          <p>
+            Interrogate 155+ public OSINT sources in parallel with cryptographic HMAC-SHA256 provenance,
+            interactive link-graph correlation, GEOINT satellite telemetry, and offline local AI synthesis.
+          </p>
+          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="document.querySelectorAll('.state-btn')[1].click()">Launch Console →</button>
+            <button class="btn btn-outline" onclick="document.querySelectorAll('.state-btn')[2].click()">View Sample Dossier</button>
+          </div>
+        </div>
+        <div class="hero-graph">
+          <div class="grid-bg"></div>
+          <svg viewBox="0 0 360 240" width="100%" height="230" style="position:relative; z-index:1;">
+            <line x1="180" y1="120" x2="70" y2="55" stroke="#06b6d4" stroke-width="1.8" stroke-opacity="0.7" />
+            <line x1="180" y1="120" x2="290" y2="55" stroke="#38bdf8" stroke-width="1.8" stroke-opacity="0.7" />
+            <line x1="180" y1="120" x2="65" y2="185" stroke="#10b981" stroke-width="1.8" stroke-opacity="0.7" />
+            <line x1="180" y1="120" x2="295" y2="185" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="5,4" />
+            <circle cx="180" cy="120" r="24" fill="#0d172a" stroke="#06b6d4" stroke-width="3" />
+            <text x="180" y="124" fill="#fff" font-size="10" text-anchor="middle" font-family="monospace">TARGET</text>
+            <circle cx="70" cy="55" r="14" fill="#0d172a" stroke="#38bdf8" stroke-width="2" />
+            <text x="70" y="34" fill="#94a3b8" font-size="10" text-anchor="middle">GitHub</text>
+            <circle cx="290" cy="55" r="14" fill="#0d172a" stroke="#38bdf8" stroke-width="2" />
+            <text x="290" y="34" fill="#94a3b8" font-size="10" text-anchor="middle">GitLab</text>
+            <circle cx="65" cy="185" r="14" fill="#0d172a" stroke="#10b981" stroke-width="2" />
+            <text x="65" y="212" fill="#94a3b8" font-size="10" text-anchor="middle">DNS / RDAP</text>
+            <circle cx="295" cy="185" r="14" fill="#0d172a" stroke="#f59e0b" stroke-width="2" />
+            <text x="295" y="212" fill="#94a3b8" font-size="10" text-anchor="middle">GEOINT</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="badge badge-cyan" style="margin-bottom:0.6rem;">01 · Provenance</div>
+          <h3 style="margin-bottom:0.4rem;">Attribute-Level Evidence</h3>
+          <p class="muted" style="font-size:0.88rem;">Preserves multi-source observations, conflicting values, confidence ratings, and HMAC-SHA256 custody hashes.</p>
+        </div>
+        <div class="card">
+          <div class="badge badge-green" style="margin-bottom:0.6rem;">02 · Security</div>
+          <h3 style="margin-bottom:0.4rem;">Anti-SSRF &amp; Tenant Isolation</h3>
+          <p class="muted" style="font-size:0.88rem;">Blocks private subnets and metadata IPs on egress, enforces strict JWT/API-key separation, and isolates cases per user.</p>
+        </div>
+        <div class="card">
+          <div class="badge badge-amber" style="margin-bottom:0.6rem;">03 · Local AI &amp; CTI</div>
+          <h3 style="margin-bottom:0.4rem;">Offline Ollama &amp; STIX 2.1</h3>
+          <p class="muted" style="font-size:0.88rem;">Synthesizes briefings locally via loopback-restricted Ollama with [Evidence #ID] citations and STIX 2.1 / MISP export.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STATE 2: CONSOLE / DASHBOARD
+         ========================================================= -->
+    <section id="view-dashboard" class="view-panel">
+      <div class="grid-4" style="margin-bottom: 1.5rem;">
+        <div class="card"><div class="muted" style="font-size:0.75rem;">REGISTERED SOURCES</div><div class="stat-num">155+</div></div>
+        <div class="card"><div class="muted" style="font-size:0.75rem;">ACTIVE ADAPTERS</div><div class="stat-num" style="color:var(--emerald);">149</div></div>
+        <div class="card"><div class="muted" style="font-size:0.75rem;">INVESTIGATIONS</div><div class="stat-num" style="color:var(--sky);">24</div></div>
+        <div class="card"><div class="muted" style="font-size:0.75rem;">EVIDENCE ARTIFACTS</div><div class="stat-num">318</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Launch New Investigation</span>
+            <span class="badge badge-cyan">Unified Query</span>
+          </div>
+          <div class="input-group">
+            <label>Target Type</label>
+            <select>
+              <option>Username (Social &amp; Developer Platforms)</option>
+              <option>Email Address (Syntax, DNS, Gravatar, CT)</option>
+              <option>Phone Number (E.164, Carrier, Timezone)</option>
+              <option>Full Name (Transliteration, Academic, Wiki)</option>
+              <option>Domain / Web (RDAP, crt.sh, OpenGraph)</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label>Target Identifier</label>
+            <input class="input" type="text" value="octocat" placeholder="Enter username, email, phone, or domain..." />
+          </div>
+          <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1.25rem; font-size:0.86rem;" class="muted">
+            <label><input type="checkbox" checked /> Enable Recursive Pivoting (Depth 1)</label>
+            <label><input type="checkbox" checked /> Synthesize Unified Profile</label>
+          </div>
+          <button class="btn btn-primary" style="width:100%;" onclick="document.querySelectorAll('.state-btn')[2].click()">Launch Investigation</button>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Recent Investigations</span>
+            <span class="badge badge-slate">Tenant Isolated</span>
+          </div>
+          <table>
+            <thead><tr><th>Target</th><th>Type</th><th>Status</th><th>Findings</th></tr></thead>
+            <tbody>
+              <tr><td><code>octocat</code></td><td>username</td><td><span class="badge badge-green">completed</span></td><td>14</td></tr>
+              <tr><td><code>example.com</code></td><td>web</td><td><span class="badge badge-green">completed</span></td><td>6</td></tr>
+              <tr><td><code>+14155552671</code></td><td>phone</td><td><span class="badge badge-green">completed</span></td><td>4</td></tr>
+              <tr><td><code>alice@example.org</code></td><td>email</td><td><span class="badge badge-amber">partial</span></td><td>5</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STATE 3: UNIFIED PROFILE & ACCOUNT MATRIX
+         ========================================================= -->
+    <section id="view-profile" class="view-panel">
+      <div class="card" style="margin-bottom:1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+        <div style="display:flex; align-items:center; gap:1rem;">
+          <div style="width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#06b6d4,#6366f1); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.3rem;">OC</div>
+          <div>
+            <h2 style="font-size:1.3rem;">The Octocat <span class="badge badge-green">Confidence: 0.94</span></h2>
+            <div class="muted mono" style="font-size:0.82rem;">@octocat · San Francisco, CA · https://github.blog</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+          <button class="btn btn-outline">Export JSON</button>
+          <button class="btn btn-outline">Export CSV</button>
+          <button class="btn btn-primary">Export HTML Report</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Attribute Provenance &amp; Conflict Preservation</span>
+            <span class="badge badge-cyan">Multi-Observation</span>
+          </div>
+          <table>
+            <thead><tr><th>Field</th><th>Observed Value</th><th>Source</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td><code>display_name</code></td><td>The Octocat</td><td>GitHub API</td><td><span class="badge badge-green">observed</span></td></tr>
+              <tr><td><code>location</code></td><td>San Francisco, CA</td><td>GitHub API</td><td><span class="badge badge-amber">conflicting</span></td></tr>
+              <tr><td><code>location</code></td><td>Tokyo, Japan</td><td>GitLab API</td><td><span class="badge badge-amber">conflicting</span></td></tr>
+              <tr><td><code>organization</code></td><td>@github</td><td>GitHub API</td><td><span class="badge badge-green">observed</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Account Matrix</span>
+            <span class="badge badge-green">3 Verified Profiles</span>
+          </div>
+          <table>
+            <thead><tr><th>Platform</th><th>Handle</th><th>Followers</th><th>Created</th></tr></thead>
+            <tbody>
+              <tr><td><strong>GitHub</strong></td><td><code>@octocat</code></td><td>9,500</td><td>2011-01-25</td></tr>
+              <tr><td><strong>GitLab</strong></td><td><code>@octocat</code></td><td>— (Not exposed)</td><td>—</td></tr>
+              <tr><td><strong>Gravatar</strong></td><td><code>octocat</code></td><td>—</td><td>—</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STATE 4: LINK GRAPH & TIMELINE
+         ========================================================= -->
+    <section id="view-graph" class="view-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Interactive Link Analysis Graph</span>
+            <div style="display:flex; gap:0.4rem;">
+              <span class="badge badge-green">Solid: Verified</span>
+              <span class="badge badge-amber">Dashed: Candidate</span>
+            </div>
+          </div>
+          <div class="canvas-box">
+            <div class="grid-bg"></div>
+            <svg viewBox="0 0 440 280" width="100%" height="100%" style="position:relative; z-index:1;">
+              <line x1="220" y1="140" x2="90" y2="70" stroke="#10b981" stroke-width="2.5" />
+              <line x1="220" y1="140" x2="350" y2="70" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6,4" />
+              <line x1="220" y1="140" x2="110" y2="220" stroke="#38bdf8" stroke-width="2" />
+              <line x1="220" y1="140" x2="330" y2="220" stroke="#f43f5e" stroke-width="2" stroke-dasharray="4,4" />
+              <circle cx="220" cy="140" r="24" fill="#0d172a" stroke="#06b6d4" stroke-width="3" />
+              <text x="220" y="144" fill="#fff" font-size="10" text-anchor="middle">octocat</text>
+              <circle cx="90" cy="70" r="16" fill="#0d172a" stroke="#10b981" stroke-width="2" />
+              <text x="90" y="46" fill="#34d399" font-size="10" text-anchor="middle">hosted_on: GitHub</text>
+              <circle cx="350" cy="70" r="16" fill="#0d172a" stroke="#f59e0b" stroke-width="2" />
+              <text x="350" y="46" fill="#fbbf24" font-size="10" text-anchor="middle">SAME_USERNAME: GitLab</text>
+              <circle cx="110" cy="220" r="16" fill="#0d172a" stroke="#38bdf8" stroke-width="2" />
+              <text x="110" y="250" fill="#38bdf8" font-size="10" text-anchor="middle">OWNS_PUBLIC_WEBSITE</text>
+              <circle cx="330" cy="220" r="16" fill="#0d172a" stroke="#f43f5e" stroke-width="2" />
+              <text x="330" y="250" fill="#fb7185" font-size="10" text-anchor="middle">CONFLICTS_WITH (Loc)</text>
+            </svg>
+          </div>
+          <div style="display:flex; gap:0.5rem; margin-top:0.85rem;">
+            <button class="btn btn-outline">Export Graph JSON</button>
+            <button class="btn btn-outline">Export GraphML</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Public Activity &amp; Relationship Timeline</span>
+            <span class="badge badge-cyan">UTC Chronological</span>
+          </div>
+          <div class="timeline">
+            <div class="tl-item">
+              <div class="mono muted" style="font-size:0.75rem;">2011-01-25T18:44:36Z · ACTUAL CREATION</div>
+              <div><strong>GitHub Account Registered</strong></div>
+              <div class="muted" style="font-size:0.84rem;">Confirmed via public GitHub API (`id: 583231`).</div>
+            </div>
+            <div class="tl-item">
+              <div class="mono muted" style="font-size:0.75rem;">2026-03-01T10:00:00Z · PROFILE UPDATED</div>
+              <div><strong>Upstream GitHub Profile Activity</strong></div>
+              <div class="muted" style="font-size:0.84rem;">Declared location: San Francisco, CA; 8 public repos.</div>
+            </div>
+            <div class="tl-item">
+              <div class="mono muted" style="font-size:0.75rem;">2026-11-29T23:10:00Z · CORRELATION EDGE</div>
+              <div><strong>Cross-Platform Candidate Link (GitLab)</strong></div>
+              <div class="muted" style="font-size:0.84rem;">Matched handle <code>octocat</code>; flagged location conflict.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STATE 5: GEOINT & EXIF
+         ========================================================= -->
+    <section id="view-geoint" class="view-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">GEOINT Spatial Canvas (Leaflet / OSM)</span>
+            <span class="badge badge-rose">1 Contradiction Alert</span>
+          </div>
+          <div class="canvas-box">
+            <div class="grid-bg"></div>
+            <div style="position:relative; z-index:1; text-align:center; padding:1.5rem;">
+              <div class="badge badge-cyan" style="margin-bottom:0.75rem;">37.7749° N, 122.4194° W (San Francisco)</div>
+              <p class="muted" style="font-size:0.88rem; margin-bottom:1rem;">
+                Spatial discrepancy detected (8,280 km): GitHub declares San Francisco vs. GitLab declares Tokyo.
+              </p>
+              <div style="display:flex; gap:0.6rem; justify-content:center; flex-wrap:wrap;">
+                <a class="btn btn-primary" href="https://browser.dataprocess.copernicus.eu/" target="_blank">Open Copernicus Sentinel</a>
+                <a class="btn btn-outline" href="https://worldview.earthdata.nasa.gov/" target="_blank">Open NASA Worldview</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">EXIF Forensic Telemetry Upload</span>
+            <span class="badge badge-slate">Max 25 MB · Auth Protected</span>
+          </div>
+          <div style="border: 2px dashed var(--border); border-radius:10px; padding:1.75rem; text-align:center; margin-bottom:1rem;">
+            <div style="font-weight:700; margin-bottom:0.3rem;">Drop Image for EXIF &amp; GPS Extraction</div>
+            <div class="muted" style="font-size:0.82rem;">Extracts DMS → Decimal GPS, Camera Make/Model, Timestamp &amp; SHA-256</div>
+          </div>
+          <table>
+            <tbody>
+              <tr><td class="muted">Image SHA-256</td><td class="mono" style="font-size:0.8rem;">e3b0c44298fc1c149afbf4c8996fb924...</td></tr>
+              <tr><td class="muted">GPS Decimal</td><td class="mono">30.04440, 31.23570</td></tr>
+              <tr><td class="muted">Camera Model</td><td>Canon EOS R5 (Sample Telemetry)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STATE 6: EVIDENCE, CTI, AI & AUTH
+         ========================================================= -->
+    <section id="view-evidence" class="view-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Local AI Analyst &amp; Evidence Citations</span>
+            <span class="badge badge-green">Loopback Only (127.0.0.1:11434)</span>
+          </div>
+          <p style="font-size:0.9rem; margin-bottom:0.85rem;">
+            <strong>Executive Briefing:</strong> Subject <code>octocat</code> has confirmed public profiles on GitHub
+            <span class="badge badge-cyan">[Evidence #1]</span> and GitLab <span class="badge badge-cyan">[Evidence #2]</span>.
+            No external telemetry left localhost; heuristic fallback guarantees offline continuity.
+          </p>
+          <div class="card" style="background:#080e1c;">
+            <div class="mono muted" style="font-size:0.78rem;">CUSTODY HASH (HMAC-SHA256): 9f84c21a08e7b112</div>
+            <div class="mono muted" style="font-size:0.78rem;">MITRE ATT&amp;CK: TA0043 (T1589, T1593, T1596) · STIX 2.1 Ready</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Auth &amp; Tenant Isolation Modal</span>
+            <span class="badge badge-amber">JWT + API Key Separated</span>
+          </div>
+          <div class="input-group">
+            <label>Email</label>
+            <input class="input" type="email" value="analyst@opentrace.local" />
+          </div>
+          <div class="input-group">
+            <label>Password</label>
+            <input class="input" type="password" value="••••••••••••" />
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="muted" style="font-size:0.78rem;">SEC-01/02/03 Protected · Bcrypt + HS256</span>
+            <button class="btn btn-primary">Sign In</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    function showView(name, btn) {
+      document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.state-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+  </script>
+</body>
+</html>
