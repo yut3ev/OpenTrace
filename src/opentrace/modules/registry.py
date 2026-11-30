@@ -40,10 +40,17 @@ from opentrace.modules.ip.infrastructure import (
 from opentrace.modules.people.dblp import DblpAuthorModule
 from opentrace.modules.people.extended_people import (
     ArxivAuthorModule,
+    CompaniesHouseOfficerModule,
     CrossrefAuthorModule,
+    EuropePmcAuthorModule,
+    GleifLeiEntityOfficerModule,
+    HalScienceAuthorModule,
+    OpenCorporatesOfficerModule,
     OpenLibraryAuthorModule,
     PubmedAuthorModule,
     SearchQueryGeneratorModule,
+    SecEdgarOfficerInsiderModule,
+    ZenodoAuthorModule,
 )
 from opentrace.modules.people.free_people import (
     SemanticScholarAuthorModule,
@@ -56,10 +63,15 @@ from opentrace.modules.people.orcid_gdelt import GdeltNewsModule, OrcidPublicMod
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
 from opentrace.modules.phone.extended_phone import (
     PhoneCarrierPrefixModule,
+    PhoneEmergencyTollFreeModule,
     PhoneHlrLookupModule,
     PhoneInternationalModule,
     PhoneLineTypeModule,
     PhoneMccMncModule,
+    PhoneNanpaAllocationModule,
+    PhoneNationalDestinationCodeModule,
+    PhoneNumverifyMetadataModule,
+    PhoneVoipClecRiskModule,
 )
 from opentrace.modules.phone.free_phone import (
     PhoneTimezoneModule,
@@ -218,8 +230,17 @@ from opentrace.modules.web.archives_and_corporate import (
     CommonCrawlIndexModule,
     SecEdgarCompanyModule,
     WaybackCdxModule,
+    WebAlienVaultOtxModule,
+    WebCrtShCertificateModule,
+    WebDnsRecordModule,
+    WebDnssecValidatorModule,
+    WebHackerTargetDnsModule,
     WebRdapDomainModule,
+    WebRobotsSitemapModule,
     WebSecurityHeadersModule,
+    WebSecurityTxtModule,
+    WebTlsProtocolAuditModule,
+    WebUrlscanIntelligenceModule,
 )
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
@@ -508,6 +529,11 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneValidationRulesModule())
         reg.register(PhoneLineTypeModule())
         reg.register(PhoneMccMncModule())
+        reg.register(PhoneNanpaAllocationModule())
+        reg.register(PhoneNationalDestinationCodeModule())
+        reg.register(PhoneEmergencyTollFreeModule())
+        reg.register(PhoneVoipClecRiskModule())
+        reg.register(PhoneNumverifyMetadataModule())
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)
@@ -526,6 +552,13 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(GdeltNewsModule())
         reg.register(PubmedAuthorModule())
         reg.register(OpenLibraryAuthorModule())
+        reg.register(ZenodoAuthorModule())
+        reg.register(EuropePmcAuthorModule())
+        reg.register(HalScienceAuthorModule())
+        reg.register(OpenCorporatesOfficerModule())
+        reg.register(CompaniesHouseOfficerModule())
+        reg.register(SecEdgarOfficerInsiderModule())
+        reg.register(GleifLeiEntityOfficerModule())
 
         # ------------------------------------------------------------------
         # WEB SEARCH & DOMAIN INTEL ADAPTERS
@@ -538,6 +571,15 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(SecEdgarCompanyModule())
         reg.register(WebRdapDomainModule())
         reg.register(WebSecurityHeadersModule())
+        reg.register(WebDnsRecordModule())
+        reg.register(WebDnssecValidatorModule())
+        reg.register(WebCrtShCertificateModule())
+        reg.register(WebUrlscanIntelligenceModule())
+        reg.register(WebHackerTargetDnsModule())
+        reg.register(WebAlienVaultOtxModule())
+        reg.register(WebSecurityTxtModule())
+        reg.register(WebRobotsSitemapModule())
+        reg.register(WebTlsProtocolAuditModule())
 
         # ------------------------------------------------------------------
         # IP INFRASTRUCTURE & NETWORK INTELLIGENCE ADAPTERS

@@ -479,3 +479,571 @@ class OpenLibraryAuthorModule(OSINTModule):
                     "data": {"error": str(exc)},
                 }
             ]
+
+
+class ZenodoAuthorModule(OSINTModule):
+    """European Open Science CERN Zenodo research archive author and deposit search."""
+
+    metadata = ModuleMetadata(
+        id="people.zenodo",
+        name="Zenodo Open Science Research Archive",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="Zenodo Research Repository",
+        source_url="https://zenodo.org/",
+        description="Searches public research papers, datasets, software, and academic deposits by creator full name.",
+        category="academic",
+        access_type="public_api",
+        license="Creative Commons",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://zenodo.org/api/records?q=metadata.creators.person_or_org.name:{quote(clean_name)}&size=3"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                hits = data.get("hits", {}).get("hits", [])
+                if hits:
+                    top = hits[0]
+                    meta = top.get("metadata", {})
+                    title = meta.get("title", "Research Deposit")
+                    doi = top.get("doi")
+                    pub_date = meta.get("publication_date")
+                    rec_id = str(top.get("id"))
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": top.get("links", {}).get("html")
+                            or f"https://zenodo.org/records/{rec_id}",
+                            "title": f"Zenodo Record: {title}",
+                            "evidence": f"Found research deposit authored by or credited to '{clean_name}'. Title: '{title}'.",
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "record_id": rec_id,
+                                "title": title,
+                                "doi": doi,
+                                "publication_date": pub_date,
+                                "resource_type": meta.get("resource_type", {}).get("title"),
+                            },
+                            "evidence_hash": compute_evidence_hash(url, 200, str(doi or rec_id)),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {"reason": f"No Zenodo open science record found for '{clean_name}'."},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class EuropePmcAuthorModule(OSINTModule):
+    """Europe PubMed Central (EMBL-EBI) open biomedical and life science author search."""
+
+    metadata = ModuleMetadata(
+        id="people.europe_pmc",
+        name="Europe PMC Biomedical Literature",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="Europe PMC / EMBL-EBI",
+        source_url="https://europepmc.org/",
+        description="Searches peer-reviewed life sciences and biomedical publications by author full name.",
+        category="academic",
+        access_type="public_api",
+        license="Open Access",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://api.europepmc.org/search?query=AUTH:{quote(clean_name)}&format=json&pageSize=3"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                results = data.get("resultList", {}).get("result", [])
+                if results:
+                    top = results[0]
+                    title = top.get("title", "Biomedical Publication")
+                    pmid = top.get("pmid") or top.get("id")
+                    author_str = top.get("authorString", clean_name)
+                    journal = top.get("journalTitle")
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": f"https://europepmc.org/article/MED/{pmid}"
+                            if pmid
+                            else "https://europepmc.org/",
+                            "title": f"Europe PMC: {title}",
+                            "evidence": f"Found biomedical literature record matching author '{clean_name}'. Journal: '{journal or 'N/A'}'.",
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "pmid": pmid,
+                                "title": title,
+                                "author_string": author_str,
+                                "journal": journal,
+                                "pub_year": top.get("pubYear"),
+                            },
+                            "evidence_hash": compute_evidence_hash(url, 200, str(pmid or title)),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {
+                        "reason": f"No Europe PMC literature record found for '{clean_name}'."
+                    },
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class HalScienceAuthorModule(OSINTModule):
+    """HAL Open Science National European academic archive author query."""
+
+    metadata = ModuleMetadata(
+        id="people.hal_science",
+        name="HAL Open Science European Archive",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="HAL Open Science / CNRS",
+        source_url="https://hal.science/",
+        description="Queries European national academic archive for research publications and lab affiliations by author name.",
+        category="academic",
+        access_type="public_api",
+        license="Open Data",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://api.archives-ouvertes.fr/search/?q=authFullName_t:{quote(clean_name)}&wt=json&rows=3"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                docs = data.get("response", {}).get("docs", [])
+                if docs:
+                    top = docs[0]
+                    hal_id = top.get("halId_s") or str(top.get("docid"))
+                    title = (
+                        top.get("title_s", ["Publication"])[0]
+                        if isinstance(top.get("title_s"), list)
+                        else str(top.get("title_s") or "Publication")
+                    )
+                    doc_type = top.get("docType_s", "Article")
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": top.get("uri_s") or f"https://hal.science/{hal_id}",
+                            "title": f"HAL Archive: {title}",
+                            "evidence": f"Found research deposit in HAL Archive for author '{clean_name}'. Document type: '{doc_type}'.",
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "hal_id": hal_id,
+                                "title": title,
+                                "doc_type": doc_type,
+                                "produced_date": top.get("producedDate_s"),
+                            },
+                            "evidence_hash": compute_evidence_hash(url, 200, str(hal_id)),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {"reason": f"No HAL open science record found for '{clean_name}'."},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class OpenCorporatesOfficerModule(OSINTModule):
+    """OpenCorporates global public company officer and corporate director directory."""
+
+    metadata = ModuleMetadata(
+        id="people.opencorporates_officers",
+        name="OpenCorporates Corporate Officers",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="OpenCorporates Global Registry",
+        source_url="https://opencorporates.com/",
+        description="Searches global corporate registries for company directorships, officer appointments, and executive roles.",
+        category="corporate",
+        access_type="public_api",
+        license="ODbL 1.0",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://api.opencorporates.com/v1/officers/search?q={quote(clean_name)}&per_page=3"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                officers = (
+                    data.get("results", {}).get("officers", [])
+                    if isinstance(data.get("results"), dict)
+                    else []
+                )
+                if officers:
+                    top = (
+                        officers[0].get("officer", {}) if "officer" in officers[0] else officers[0]
+                    )
+                    officer_name = top.get("name", clean_name)
+                    company = top.get("company", {})
+                    company_name = company.get("name", "Registered Entity")
+                    jurisdiction = company.get("jurisdiction_code", "global")
+                    position = top.get("position", "Director/Officer")
+                    officer_url = (
+                        top.get("opencorporates_url")
+                        or f"https://opencorporates.com/officers/{top.get('id')}"
+                    )
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": officer_url,
+                            "title": f"Corporate Officer: {officer_name} ({company_name})",
+                            "evidence": (
+                                f"Identified corporate officer appointment for '{officer_name}' "
+                                f"at '{company_name}' ({jurisdiction}). Role: '{position}'."
+                            ),
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "officer_name": officer_name,
+                                "company_name": company_name,
+                                "jurisdiction": jurisdiction,
+                                "position": position,
+                                "start_date": top.get("start_date"),
+                                "end_date": top.get("end_date"),
+                            },
+                            "evidence_hash": compute_evidence_hash(
+                                url, 200, str(top.get("id") or company_name)
+                            ),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {
+                        "reason": f"No OpenCorporates officer appointment found for '{clean_name}'."
+                    },
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class CompaniesHouseOfficerModule(OSINTModule):
+    """UK Companies House official public corporate officer and director search."""
+
+    metadata = ModuleMetadata(
+        id="people.companies_house",
+        name="UK Companies House Officer Register",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="Companies House (UK Government)",
+        source_url="https://find-and-update.company-information.service.gov.uk/",
+        description="Queries official UK government register of company directors, corporate appointments, and officers.",
+        category="corporate",
+        access_type="public_web",
+        license="Open Government Licence v3.0",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://find-and-update.company-information.service.gov.uk/search/officers?q={quote(clean_name)}"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200 and "results-list" in res.text:
+                return [
+                    {
+                        "status": FindingStatus.found.value,
+                        "target_type": TargetType.name.value,
+                        "target_value": clean_name,
+                        "source_url": url,
+                        "title": f"UK Companies House: Officer match for {clean_name}",
+                        "evidence": f"Found public officer and directorship listings on UK Companies House for '{clean_name}'.",
+                        "confidence": Confidence.high.value,
+                        "verification_status": VerificationStatus.verified.value,
+                        "source_status": SourceStatus.succeeded.value,
+                        "data": {
+                            "query": clean_name,
+                            "registry": "Companies House UK",
+                            "has_listings": True,
+                        },
+                        "evidence_hash": compute_evidence_hash(url, 200, clean_name),
+                    }
+                ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {
+                        "reason": f"No UK Companies House officer record found for '{clean_name}'."
+                    },
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class SecEdgarOfficerInsiderModule(OSINTModule):
+    """US Securities and Exchange Commission (SEC) EDGAR executive and insider ownership records."""
+
+    metadata = ModuleMetadata(
+        id="people.sec_edgar_officers",
+        name="SEC EDGAR Executive & Insider Filings",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="US Securities and Exchange Commission",
+        source_url="https://www.sec.gov/edgar/searchedgar/companysearch",
+        description="Searches SEC EDGAR Form 3, 4, and 5 filings for corporate officers, directors, and institutional insiders.",
+        category="corporate",
+        access_type="public_api",
+        license="Public Domain",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f'https://efts.sec.gov/LATEST/search-index?q="{quote(clean_name)}"&forms=3,4,5'
+        headers = {"User-Agent": "OpenTrace-OSINT/1.0 (compliance@opentrace.dev)"}
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url, headers=headers)
+            if res.status_code == 200:
+                data = res.json()
+                hits = data.get("hits", {}).get("hits", [])
+                if hits:
+                    top = hits[0].get("_source", {})
+                    entity = top.get("entity_name", "Public Reporting Issuer")
+                    form_type = top.get("form", "Form 4")
+                    file_date = top.get("file_date")
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": "https://www.sec.gov/edgar/searchedgar/companysearch",
+                            "title": f"SEC Insider Filing: {entity} ({form_type})",
+                            "evidence": (
+                                f"SEC EDGAR insider ownership record identified for '{clean_name}'. "
+                                f"Issuer: '{entity}', Filing: '{form_type}', Date: '{file_date}'."
+                            ),
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "entity_name": entity,
+                                "form": form_type,
+                                "filing_date": file_date,
+                                "cik": top.get("cik"),
+                            },
+                            "evidence_hash": compute_evidence_hash(
+                                url, 200, str(top.get("cik") or entity)
+                            ),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {
+                        "reason": f"No SEC insider ownership filing found for '{clean_name}'."
+                    },
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class GleifLeiEntityOfficerModule(OSINTModule):
+    """Global Legal Entity Identifier Foundation (GLEIF) institutional entity directory."""
+
+    metadata = ModuleMetadata(
+        id="people.gleif_lei",
+        name="GLEIF Global Legal Entity Register",
+        version="1.0.0",
+        supported_targets=[TargetType.name],
+        source_name="Global Legal Entity Identifier Foundation",
+        source_url="https://www.gleif.org/",
+        description="Searches global ISO 17442 Legal Entity Identifier records for named corporate entities and managing organizations.",
+        category="corporate",
+        access_type="public_api",
+        license="CC0 1.0",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+    )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean_name = target.strip()
+        url = f"https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]={quote(clean_name)}&page[size]=1"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+                res = await client.get(url)
+            if res.status_code == 200:
+                data = res.json()
+                records = data.get("data", [])
+                if records:
+                    top = records[0]
+                    lei = top.get("id")
+                    attrs = top.get("attributes", {})
+                    entity = attrs.get("entity", {})
+                    legal_name = entity.get("legalName", {}).get("name", clean_name)
+                    jur = entity.get("jurisdiction")
+                    status = entity.get("status")
+                    return [
+                        {
+                            "status": FindingStatus.found.value,
+                            "target_type": TargetType.name.value,
+                            "target_value": clean_name,
+                            "source_url": f"https://search.gleif.org/#/record/{lei}",
+                            "title": f"GLEIF LEI Record: {legal_name}",
+                            "evidence": (
+                                f"ISO 17442 Legal Entity Identifier matched for '{legal_name}' "
+                                f"(LEI: {lei}, Jurisdiction: {jur}, Status: {status})."
+                            ),
+                            "confidence": Confidence.high.value,
+                            "verification_status": VerificationStatus.verified.value,
+                            "source_status": SourceStatus.succeeded.value,
+                            "data": {
+                                "lei": lei,
+                                "legal_name": legal_name,
+                                "jurisdiction": jur,
+                                "entity_status": status,
+                            },
+                            "evidence_hash": compute_evidence_hash(url, 200, str(lei)),
+                        }
+                    ]
+            return [
+                {
+                    "status": FindingStatus.not_found.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.no_match.value,
+                    "data": {"reason": f"No GLEIF entity record found for '{clean_name}'."},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error.value,
+                    "target_type": TargetType.name.value,
+                    "target_value": clean_name,
+                    "source_status": SourceStatus.error.value,
+                    "data": {"error": str(exc)},
+                }
+            ]

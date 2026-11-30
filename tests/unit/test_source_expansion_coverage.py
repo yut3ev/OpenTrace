@@ -30,18 +30,18 @@ def test_registry_overall_source_coverage():
     )
 
     # Phone coverage expanded with compatible public metadata sources
-    assert canonical_counts.get("phone", 0) >= 7, (
-        f"Phone coverage expected >= 7, got {canonical_counts.get('phone')}"
+    assert canonical_counts.get("phone", 0) >= 12, (
+        f"Phone coverage expected >= 12, got {canonical_counts.get('phone')}"
     )
 
     # Full Name coverage expanded with public academic and registry sources
-    assert canonical_counts.get("name", 0) >= 15, (
-        f"Name coverage expected >= 15, got {canonical_counts.get('name')}"
+    assert canonical_counts.get("name", 0) >= 20, (
+        f"Name coverage expected >= 20, got {canonical_counts.get('name')}"
     )
 
     # Domain / Web coverage
-    assert canonical_counts.get("web", 0) >= 10, (
-        f"Web coverage expected >= 10, got {canonical_counts.get('web')}"
+    assert canonical_counts.get("web", 0) >= 18, (
+        f"Web coverage expected >= 18, got {canonical_counts.get('web')}"
     )
 
     # IP coverage includes 8 infrastructure sources
@@ -160,3 +160,28 @@ async def test_ip_validator_bogon_execution():
     assert len(results_public) == 1
     assert results_public[0]["data"]["is_bogon"] is False
     assert results_public[0]["data"]["is_global"] is True
+
+
+@pytest.mark.asyncio
+async def test_nanpa_phone_allocation_execution():
+    """Verify NANPA module analyzes North American numbering plan prefixes."""
+    from opentrace.modules.phone.extended_phone import PhoneNanpaAllocationModule
+
+    module = PhoneNanpaAllocationModule()
+    results = await module.run("+14155552671")
+    assert len(results) == 1
+    assert results[0]["status"] == "found"
+    assert results[0]["data"]["npa"] == "415"
+    assert "San Francisco" in results[0]["data"]["region_description"]
+
+
+@pytest.mark.asyncio
+async def test_web_dns_records_execution():
+    """Verify DNS comprehensive records module executes without failure."""
+    from opentrace.modules.web.archives_and_corporate import WebDnsRecordModule
+
+    module = WebDnsRecordModule()
+    # Query localhost or standard domain
+    results = await module.run("localhost")
+    assert len(results) >= 1
+    assert results[0]["status"] in ("found", "not_found")
