@@ -5,6 +5,7 @@ import type {
   DirectSearchLink,
   DirectSearchSource,
   DirectSearchSummary,
+  SystemVerificationResponse,
   GoSearchDetails,
   Investigation,
   InvestigationRequest,
@@ -218,5 +219,12 @@ export const api = {
         `/sources/direct-search/links?target=${encodeURIComponent(target)}&target_type=${encodeURIComponent(targetType)}&limit=${limit}`
       ),
     summary: () => request<DirectSearchSummary>("/sources/direct-search/summary"),
+  },
+  systemHealth: {
+    getVerification: () => request<SystemVerificationResponse>("/health/system-verification"),
+    runVerification: () =>
+      request<SystemVerificationResponse>("/health/system-verification/run", {
+        method: "POST",
+      }),
   },
 };

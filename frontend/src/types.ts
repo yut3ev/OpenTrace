@@ -762,3 +762,30 @@ export interface DirectSearchSummary {
   categories: string[];
 }
 
+export interface AuditCheckItem {
+  name: string;
+  status: "passed" | "warning" | "failed";
+  details: string;
+}
+
+export interface AuditModuleResult {
+  id: string;
+  title: string;
+  status: "not_tested" | "healthy" | "warning" | "failed";
+  description: string;
+  checks_count: number;
+  passed_count: number;
+  items: AuditCheckItem[];
+}
+
+export interface SystemVerificationResponse {
+  timestamp: string;
+  execution_time_ms: number;
+  verified_features: number;
+  detected_issues: number;
+  tests_passed: number;
+  total_tests: number;
+  integrations_checked: number;
+  modules: AuditModuleResult[];
+}
+

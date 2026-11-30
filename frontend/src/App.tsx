@@ -9,6 +9,7 @@ import { InvestigationDetail } from "./pages/InvestigationDetail";
 import { BreachIntelligence } from "./pages/BreachIntelligence";
 import { LandingPage } from "./pages/LandingPage";
 import { PrivacyTermsPage } from "./pages/PrivacyTermsPage";
+import { SystemHealthPage } from "./pages/SystemHealthPage";
 import { TelegramIntelligence } from "./pages/TelegramIntelligence";
 import type { Investigation, InvestigationRequest, ModuleInfo, PlatformStats, User } from "./types";
 
@@ -194,6 +195,9 @@ export default function App() {
           <SourcesCatalog />
         </div>
       )}
+
+      {/* System Health & Verification Tab */}
+      {activeTab === "health" && <SystemHealthPage />}
 
       {/* Features & Architecture Page */}
       {activeTab === "features" && (
