@@ -7,9 +7,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from opentrace.api.dependencies import get_registry
+from opentrace.api.dependencies import get_investigation_user, get_registry
 from opentrace.modules.manifest import get_source_manifest_entry, load_manifest
 from opentrace.modules.registry import ModuleRegistry
+from opentrace.modules.usernames.gosearch_provider import GoSearchProvider
 
 router = APIRouter(prefix="/sources", tags=["sources"])
 
@@ -87,6 +88,35 @@ async def get_sources_health_summary(
         "requires_key_count": sum(1 for h in health_results if h.get("requires_api_key", False)),
         "sources": health_results,
     }
+
+
+class GoSearchToggleRequest(BaseModel):
+    enabled: bool
+
+
+@router.get("/gosearch")
+async def get_gosearch_details(
+    registry: Annotated[ModuleRegistry, Depends(get_registry)],
+) -> dict[str, Any]:
+    """Return GoSearch external provider installation, version, coverage, and run telemetry."""
+    mod = registry.get("username.gosearch")
+    if isinstance(mod, GoSearchProvider):
+        return mod.get_provider_details()
+    return GoSearchProvider().get_provider_details()
+
+
+@router.patch("/gosearch")
+async def toggle_gosearch_provider(
+    payload: GoSearchToggleRequest,
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+    registry: Annotated[ModuleRegistry, Depends(get_registry)],
+) -> dict[str, Any]:
+    """Enable or disable GoSearch external provider at runtime."""
+    mod = registry.get("username.gosearch")
+    if isinstance(mod, GoSearchProvider):
+        mod.set_enabled(payload.enabled)
+        return mod.get_provider_details()
+    raise HTTPException(status_code=404, detail="GoSearch provider is not registered.")
 
 
 @router.get("/{source_id}/health")

@@ -187,6 +187,79 @@ MIGRATIONS: list[SchemaMigration] = [
             """,
         ],
     ),
+    SchemaMigration(
+        version=3,
+        name="breach_intelligence_schema",
+        up=[
+            """
+            CREATE TABLE IF NOT EXISTS breach_searches (
+                search_id TEXT PRIMARY KEY,
+                user_id TEXT,
+                masked_query TEXT NOT NULL,
+                query_hmac TEXT NOT NULL,
+                search_type TEXT NOT NULL,
+                ip_version INTEGER,
+                authorization_scope TEXT NOT NULL DEFAULT 'public_personal',
+                authorization_purpose TEXT,
+                status TEXT NOT NULL DEFAULT 'completed',
+                providers_queried INTEGER NOT NULL DEFAULT 0,
+                successful_providers INTEGER NOT NULL DEFAULT 0,
+                failed_providers INTEGER NOT NULL DEFAULT 0,
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_breach_searches_user ON breach_searches(user_id);",
+            "CREATE INDEX IF NOT EXISTS idx_breach_searches_hmac ON breach_searches(query_hmac);",
+            """
+            CREATE TABLE IF NOT EXISTS breach_incidents (
+                incident_id TEXT PRIMARY KEY,
+                search_id TEXT NOT NULL,
+                breach_name TEXT NOT NULL,
+                affected_domain TEXT,
+                incident_date TEXT,
+                verification_status TEXT NOT NULL,
+                confidence TEXT NOT NULL,
+                reported_record_count INTEGER,
+                exposed_categories_json TEXT NOT NULL DEFAULT '[]',
+                FOREIGN KEY(search_id) REFERENCES breach_searches(search_id) ON DELETE CASCADE
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_breach_incidents_search ON breach_incidents(search_id);",
+            """
+            CREATE TABLE IF NOT EXISTS breach_findings (
+                finding_id TEXT PRIMARY KEY,
+                search_id TEXT NOT NULL,
+                provider_id TEXT NOT NULL,
+                breach_name TEXT NOT NULL,
+                affected_domain TEXT,
+                incident_date TEXT,
+                verification_status TEXT NOT NULL,
+                confidence TEXT NOT NULL,
+                visibility TEXT NOT NULL DEFAULT 'public',
+                ip_observation_kind TEXT,
+                is_identity_confirmed INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY(search_id) REFERENCES breach_searches(search_id) ON DELETE CASCADE
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_breach_findings_search ON breach_findings(search_id);",
+            """
+            CREATE TABLE IF NOT EXISTS breach_provider_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                search_id TEXT NOT NULL,
+                provider_id TEXT NOT NULL,
+                provider_name TEXT NOT NULL,
+                status TEXT NOT NULL,
+                availability TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                findings_count INTEGER NOT NULL DEFAULT 0,
+                duration_ms REAL NOT NULL DEFAULT 0.0,
+                FOREIGN KEY(search_id) REFERENCES breach_searches(search_id) ON DELETE CASCADE
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_breach_runs_search ON breach_provider_runs(search_id);",
+        ],
+    ),
 ]
 
 

@@ -1,26 +1,34 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Globe, KeyRound, Lock, Search } from "lucide-react";
 import { api } from "../api/client";
-import type { ManifestSource } from "../types";
+import type { GoSearchDetails, ManifestSource } from "../types";
 
 export function SourcesCatalog() {
   const [sources, setSources] = useState<ManifestSource[]>([]);
+  const [gosearch, setGosearch] = useState<GoSearchDetails | null>(null);
+  const [togglingGosearch, setTogglingGosearch] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filterText, setFilterText] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
   useEffect(() => {
-    void api
-      .sources()
-      .then((data) => {
-        setSources(data);
-        setLoading(false);
-      })
-      .catch(() => {
-        setLoading(false);
-      });
+    void Promise.all([
+      api.sources().then((data) => setSources(data)),
+      api.gosearchDetails().then((gs) => setGosearch(gs)).catch(() => undefined),
+    ]).finally(() => setLoading(false));
   }, []);
+
+  const handleToggleGosearch = async () => {
+    if (!gosearch) return;
+    setTogglingGosearch(true);
+    try {
+      const updated = await api.toggleGosearch(!gosearch.enabled);
+      setGosearch(updated);
+    } finally {
+      setTogglingGosearch(false);
+    }
+  };
 
   const categories = Array.from(new Set(sources.map((s) => s.category)));
 
@@ -52,6 +60,55 @@ export function SourcesCatalog() {
           </p>
         </div>
       </div>
+
+      {gosearch && (
+        <div
+          style={{
+            marginBottom: "16px",
+            padding: "14px",
+            borderRadius: "8px",
+            border: "1px solid #30363d",
+            background: "rgba(22, 27, 34, 0.7)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+            <div>
+              <strong>GoSearch External Username Engine</strong>{" "}
+              <span style={{ opacity: 0.75, fontSize: "0.85rem" }}>
+                (GPL-3.0 optional external binary · Pinned{" "}
+                <code>{gosearch.pinned_version.slice(0, 12)}</code>)
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={togglingGosearch}
+              onClick={() => void handleToggleGosearch()}
+            >
+              {gosearch.enabled ? "Disable GoSearch" : "Enable GoSearch"}
+            </button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "8px", marginTop: "10px", fontSize: "0.85rem" }}>
+            <div>
+              <strong>Status:</strong> {gosearch.enabled ? (gosearch.installed ? "Installed & Enabled" : "Enabled (Binary Missing)") : "Disabled"}
+            </div>
+            <div>
+              <strong>Go Toolchain:</strong> {gosearch.go_toolchain.installed ? `Go ${gosearch.go_toolchain.version}` : "Not installed"}
+            </div>
+            <div>
+              <strong>Coverage:</strong> {gosearch.coverage.deterministic_checks}/{gosearch.coverage.total_upstream_definitions} deterministic ({gosearch.coverage.uncertain_definitions} uncertain)
+            </div>
+            <div>
+              <strong>Last Run:</strong> {gosearch.last_run.status} ({gosearch.last_run.confirmed_profiles} confirmed, {gosearch.last_run.uncertain_matches} uncertain, {gosearch.last_run.duration_ms.toFixed(0)} ms)
+            </div>
+          </div>
+          {gosearch.last_run.error_details && (
+            <div style={{ marginTop: "8px", color: "#ff7b72", fontSize: "0.85rem" }}>
+              Last error: {gosearch.last_run.error_details}
+            </div>
+          )}
+        </div>
+      )}
 
       <div
         style={{

@@ -237,6 +237,77 @@ class PostgreSQLStorage(StorageBackend):
                         """,
                         (datetime.now(UTC).isoformat(),),
                     )
+                cur.execute("SELECT version FROM schema_migrations WHERE version = 3;")
+                if not cur.fetchone():
+                    logger.info("Applying PostgreSQL schema migration v3...")
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS breach_searches (
+                            search_id VARCHAR(128) PRIMARY KEY,
+                            user_id VARCHAR(128),
+                            masked_query TEXT NOT NULL,
+                            query_hmac VARCHAR(128) NOT NULL,
+                            search_type VARCHAR(32) NOT NULL,
+                            ip_version INTEGER,
+                            authorization_scope VARCHAR(64) NOT NULL DEFAULT 'public_personal',
+                            authorization_purpose TEXT,
+                            status VARCHAR(32) NOT NULL DEFAULT 'completed',
+                            providers_queried INTEGER NOT NULL DEFAULT 0,
+                            successful_providers INTEGER NOT NULL DEFAULT 0,
+                            failed_providers INTEGER NOT NULL DEFAULT 0,
+                            payload_json TEXT NOT NULL,
+                            created_at VARCHAR(100) NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_breach_searches_user ON breach_searches(user_id);
+                        CREATE INDEX IF NOT EXISTS idx_breach_searches_hmac ON breach_searches(query_hmac);
+
+                        CREATE TABLE IF NOT EXISTS breach_incidents (
+                            incident_id VARCHAR(128) PRIMARY KEY,
+                            search_id VARCHAR(128) NOT NULL REFERENCES breach_searches(search_id) ON DELETE CASCADE,
+                            breach_name TEXT NOT NULL,
+                            affected_domain TEXT,
+                            incident_date VARCHAR(100),
+                            verification_status VARCHAR(64) NOT NULL,
+                            confidence VARCHAR(32) NOT NULL,
+                            reported_record_count BIGINT,
+                            exposed_categories_json TEXT NOT NULL DEFAULT '[]'
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_breach_incidents_search ON breach_incidents(search_id);
+
+                        CREATE TABLE IF NOT EXISTS breach_findings (
+                            finding_id VARCHAR(128) PRIMARY KEY,
+                            search_id VARCHAR(128) NOT NULL REFERENCES breach_searches(search_id) ON DELETE CASCADE,
+                            provider_id VARCHAR(64) NOT NULL,
+                            breach_name TEXT NOT NULL,
+                            affected_domain TEXT,
+                            incident_date VARCHAR(100),
+                            verification_status VARCHAR(64) NOT NULL,
+                            confidence VARCHAR(32) NOT NULL,
+                            visibility VARCHAR(32) NOT NULL DEFAULT 'public',
+                            ip_observation_kind VARCHAR(64),
+                            is_identity_confirmed BOOLEAN NOT NULL DEFAULT FALSE
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_breach_findings_search ON breach_findings(search_id);
+
+                        CREATE TABLE IF NOT EXISTS breach_provider_runs (
+                            id SERIAL PRIMARY KEY,
+                            search_id VARCHAR(128) NOT NULL REFERENCES breach_searches(search_id) ON DELETE CASCADE,
+                            provider_id VARCHAR(64) NOT NULL,
+                            provider_name TEXT NOT NULL,
+                            status VARCHAR(32) NOT NULL,
+                            availability VARCHAR(64) NOT NULL,
+                            reason TEXT NOT NULL DEFAULT '',
+                            findings_count INTEGER NOT NULL DEFAULT 0,
+                            duration_ms DOUBLE PRECISION NOT NULL DEFAULT 0.0
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_breach_runs_search ON breach_provider_runs(search_id);
+
+                        INSERT INTO schema_migrations (version, name, applied_at)
+                        VALUES (3, 'breach_intelligence_schema', %s)
+                        ON CONFLICT (version) DO NOTHING;
+                        """,
+                        (datetime.now(UTC).isoformat(),),
+                    )
             conn.commit()
 
     # -------------------------------------------------------------------------
@@ -904,3 +975,164 @@ class PostgreSQLStorage(StorageBackend):
 
     async def delete_profile(self, profile_id: str) -> bool:
         return await asyncio.to_thread(self._sync_delete_profile, profile_id)
+
+    def _sync_save_breach_search(self, search: Any) -> None:
+        from opentrace.modules.breach.models import BreachSearch
+
+        obj = search if isinstance(search, BreachSearch) else BreachSearch.model_validate(search)
+        payload = obj.model_dump_json()
+        with self._get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO breach_searches
+                    (search_id, user_id, masked_query, query_hmac, search_type, ip_version,
+                     authorization_scope, authorization_purpose, status, providers_queried,
+                     successful_providers, failed_providers, payload_json, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (search_id) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        providers_queried = EXCLUDED.providers_queried,
+                        successful_providers = EXCLUDED.successful_providers,
+                        failed_providers = EXCLUDED.failed_providers,
+                        payload_json = EXCLUDED.payload_json
+                    """,
+                    (
+                        obj.search_id,
+                        obj.user_id,
+                        obj.masked_query,
+                        obj.query_hmac,
+                        obj.search_type.value,
+                        obj.ip_version,
+                        obj.authorization_scope,
+                        obj.authorization_purpose,
+                        obj.status,
+                        obj.providers_queried,
+                        obj.successful_providers,
+                        obj.failed_providers,
+                        payload,
+                        obj.created_at.isoformat(),
+                    ),
+                )
+                cur.execute("DELETE FROM breach_incidents WHERE search_id = %s", (obj.search_id,))
+                cur.execute("DELETE FROM breach_findings WHERE search_id = %s", (obj.search_id,))
+                cur.execute(
+                    "DELETE FROM breach_provider_runs WHERE search_id = %s", (obj.search_id,)
+                )
+                for inc in obj.incidents:
+                    cur.execute(
+                        """
+                        INSERT INTO breach_incidents
+                        (incident_id, search_id, breach_name, affected_domain, incident_date,
+                         verification_status, confidence, reported_record_count, exposed_categories_json)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            inc.incident_id,
+                            obj.search_id,
+                            inc.breach_name,
+                            inc.affected_domain,
+                            inc.incident_date,
+                            inc.verification_status.value,
+                            inc.confidence,
+                            inc.reported_record_count,
+                            json.dumps(inc.exposed_data_categories),
+                        ),
+                    )
+                for f in obj.findings:
+                    cur.execute(
+                        """
+                        INSERT INTO breach_findings
+                        (finding_id, search_id, provider_id, breach_name, affected_domain,
+                         incident_date, verification_status, confidence, visibility,
+                         ip_observation_kind, is_identity_confirmed)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            f.finding_id,
+                            obj.search_id,
+                            f.provider_id,
+                            f.breach_name,
+                            f.affected_domain,
+                            f.incident_date,
+                            f.verification_status.value,
+                            f.confidence,
+                            f.visibility,
+                            f.ip_observation_kind.value if f.ip_observation_kind else None,
+                            bool(f.is_identity_confirmed),
+                        ),
+                    )
+                for run in obj.provider_runs:
+                    cur.execute(
+                        """
+                        INSERT INTO breach_provider_runs
+                        (search_id, provider_id, provider_name, status, availability,
+                         reason, findings_count, duration_ms)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            obj.search_id,
+                            run.provider_id,
+                            run.provider_name,
+                            run.status,
+                            run.availability.value,
+                            run.reason,
+                            run.findings_count,
+                            run.duration_ms,
+                        ),
+                    )
+            conn.commit()
+
+    def _sync_get_breach_search(self, search_id: str) -> Any | None:
+        from opentrace.modules.breach.models import BreachSearch
+
+        with self._get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload_json FROM breach_searches WHERE search_id = %s",
+                    (str(search_id),),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return None
+                return BreachSearch.model_validate_json(row[0])
+
+    def _sync_list_breach_searches(self, user_id: str | None = None, limit: int = 50) -> list[Any]:
+        from opentrace.modules.breach.models import BreachSearch
+
+        with self._get_conn() as conn:
+            with conn.cursor() as cur:
+                if user_id is not None:
+                    cur.execute(
+                        "SELECT payload_json FROM breach_searches WHERE user_id = %s ORDER BY created_at DESC LIMIT %s",
+                        (user_id, limit),
+                    )
+                else:
+                    cur.execute(
+                        "SELECT payload_json FROM breach_searches ORDER BY created_at DESC LIMIT %s",
+                        (limit,),
+                    )
+                return [BreachSearch.model_validate_json(r[0]) for r in cur.fetchall()]
+
+    def _sync_delete_breach_search(self, search_id: str) -> bool:
+        with self._get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM breach_searches WHERE search_id = %s",
+                    (str(search_id),),
+                )
+                deleted = bool(cur.rowcount > 0)
+            conn.commit()
+            return deleted
+
+    async def save_breach_search(self, search: Any) -> None:
+        await asyncio.to_thread(self._sync_save_breach_search, search)
+
+    async def get_breach_search(self, search_id: str) -> Any | None:
+        return await asyncio.to_thread(self._sync_get_breach_search, search_id)
+
+    async def list_breach_searches(self, user_id: str | None = None, limit: int = 50) -> list[Any]:
+        return await asyncio.to_thread(self._sync_list_breach_searches, user_id, limit)
+
+    async def delete_breach_search(self, search_id: str) -> bool:
+        return await asyncio.to_thread(self._sync_delete_breach_search, search_id)

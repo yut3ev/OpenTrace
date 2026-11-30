@@ -6,6 +6,7 @@ import { SourcesCatalog } from "./components/SourcesCatalog";
 import { Dashboard } from "./pages/Dashboard";
 import { FeaturesPage } from "./pages/FeaturesPage";
 import { InvestigationDetail } from "./pages/InvestigationDetail";
+import { BreachIntelligence } from "./pages/BreachIntelligence";
 import { LandingPage } from "./pages/LandingPage";
 import { PrivacyTermsPage } from "./pages/PrivacyTermsPage";
 import { TelegramIntelligence } from "./pages/TelegramIntelligence";
@@ -175,6 +176,9 @@ export default function App() {
 
       {/* Telegram Intelligence Page */}
       {activeTab === "telegram" && <TelegramIntelligence />}
+
+      {/* Breach Intelligence Page */}
+      {activeTab === "breach" && <BreachIntelligence />}
 
       {/* Standalone Sources Catalog Tab */}
       {activeTab === "sources" && (
