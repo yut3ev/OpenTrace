@@ -242,7 +242,25 @@ class ProjectAuditor:
 
         # 3. Router Coverage
         t0 = time.perf_counter()
-        routes = [r.path for r in app.routes if hasattr(r, "path")]
+        routes_set: set[str] = set()
+        try:
+            openapi_schema = app.openapi()
+            for path_key in openapi_schema.get("paths", {}):
+                routes_set.add(path_key)
+        except Exception:
+            pass
+        for r in getattr(app, "routes", []):
+            p = getattr(r, "path", None)
+            if p:
+                routes_set.add(p)
+            orig_router = getattr(r, "original_router", None)
+            if orig_router:
+                for sub_r in getattr(orig_router, "routes", []):
+                    sub_p = getattr(sub_r, "path", None)
+                    if sub_p:
+                        routes_set.add(sub_p)
+
+        routes = sorted(routes_set)
         has_auth = any("/auth" in r for r in routes)
         has_investigations = any("/investigations" in r for r in routes)
         has_breach = any("/breach" in r for r in routes)
