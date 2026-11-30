@@ -117,6 +117,7 @@ class EmailSecurityModule(OSINTModule):
             "observed_at": observed_at,
             "source_url": f"dns://{domain}/TXT",
             "limitations": self.metadata.limitations,
+            "finding_type": "infrastructure_record",
         }
 
         try:

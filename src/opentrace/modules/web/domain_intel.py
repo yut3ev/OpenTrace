@@ -117,6 +117,7 @@ class DomainIntelligenceModule(OSINTModule):
                     "matched_identifier": domain,
                     "observed_at": observed_at,
                     "source_url": f"https://crt.sh/?q={domain}",
+                    "finding_type": "infrastructure_record",
                     "limitations": [
                         "Passive DNS and Certificate Transparency reflect historical publicly logged records."
                     ],

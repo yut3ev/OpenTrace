@@ -55,6 +55,7 @@ class EmailSyntaxModule(OSINTModule):
             "observed_at": observed_at,
             "source_name": self.metadata.source_name,
             "source_url": self.metadata.source_url,
+            "finding_type": "syntax",
         }
 
         match = _EMAIL_PATTERN.match(target)

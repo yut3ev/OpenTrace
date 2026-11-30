@@ -443,12 +443,20 @@ class InvestigationOrchestrator:
                                     (TargetType.email, entity.value.lower(), entity.id)
                                 )
                         elif entity.type == "username":
-                            key = ("username", entity.value.lower())
+                            u_val = entity.value.lower().strip()
+                            # Strict pivot guard: reject infrastructure handles and invalid username formats
+                            if (
+                                any(c in u_val for c in ["@", ".", "/", "\\", " "])
+                                or "_domain_" in u_val
+                                or "-vrsn" in u_val
+                                or len(u_val) < 2
+                                or len(u_val) > 40
+                            ):
+                                continue
+                            key = ("username", u_val)
                             if key not in searched_targets:
                                 searched_targets.add(key)
-                                new_targets.append(
-                                    (TargetType.username, entity.value.lower(), entity.id)
-                                )
+                                new_targets.append((TargetType.username, u_val, entity.id))
                         elif entity.type == "phone":
                             key = ("phone", entity.value)
                             if key not in searched_targets:
@@ -544,7 +552,13 @@ class InvestigationOrchestrator:
             duration = round(time.perf_counter() - start_time, 3)
 
             # Determine overall investigation status
-            if not module_statuses:
+            if warnings and any("runtime limit" in w for w in warnings):
+                final_status = (
+                    InvestigationStatus.partial
+                    if any(s == "completed" for s in module_statuses.values())
+                    else InvestigationStatus.failed
+                )
+            elif not module_statuses:
                 final_status = (
                     InvestigationStatus.completed if not tasks else InvestigationStatus.failed
                 )

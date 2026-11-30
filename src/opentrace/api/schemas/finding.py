@@ -51,6 +51,14 @@ class FindingSchema(BaseModel):
         default=VerificationStatus.candidate,
         description="Verification state (verified, unverified, ambiguous, candidate)",
     )
+    finding_type: str | None = Field(
+        default=None,
+        description="Classification of finding (e.g. verified_account, candidate_account, infrastructure_record, syntax, blocked, generic_reference)",
+    )
+    url_verification_status: str | None = Field(
+        default=None,
+        description="Verification state of extracted URL (e.g. verified, generic_page, captcha_blocked, login_required, not_found)",
+    )
     title: str = Field(..., description="Human-readable title")
     evidence: str = Field(..., description="Evidence explanation for this finding")
     observed_at: datetime = Field(..., description="UTC timestamp of observation")

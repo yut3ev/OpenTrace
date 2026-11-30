@@ -197,6 +197,50 @@ export interface AccountMetadata {
   created_at?: string;
   updated_at?: string;
   first_observed_at: string;
+  verification_state?: string;
+  developer_activity?: {
+    activity_heatmap?: {
+      heatmapData?: Array<{ hour: number; count: number; exactTimes?: number[]; averageMinute?: number }>;
+      totalCommits?: number;
+      peakActivity?: { hour: number; count: number };
+      averagePerHour?: number;
+    };
+    total_commits_processed?: number;
+    emails_found?: number;
+    filtered_emails_count?: number;
+    estimated_timezone?: {
+      estimated_offset_hours?: number;
+      peak_commit_hour_utc?: number;
+      summary?: string;
+    };
+    execution_time_ms?: number;
+    provider?: string;
+  };
+  public_emails?: Array<{
+    email: string;
+    committer?: string;
+    commit_url?: string;
+    classification: string;
+    provider: string;
+    verification_status: string;
+    is_verified_owner: boolean;
+    is_noreply?: boolean;
+    discovered_at?: string;
+  }>;
+  cryptographic_keys?: Array<{
+    id?: number | string;
+    key_type?: string;
+    fingerprint_sha256?: string;
+    key_preview?: string;
+    created_at?: string;
+    last_used?: string;
+  }>;
+  repository_intel?: {
+    total_commits_processed?: number;
+    emails_found?: number;
+    discovered_usernames?: string[];
+    provider?: string;
+  };
 }
 
 // Milestone 2: Unified Profile Schema Types

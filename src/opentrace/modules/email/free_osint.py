@@ -63,6 +63,7 @@ class EmailRDAPDomainModule(OSINTModule):
             "observed_at": observed_at,
             "source_url": url,
             "limitations": self.metadata.limitations,
+            "finding_type": "infrastructure_record",
         }
 
         try:
@@ -200,6 +201,7 @@ class EmailSecurityTxtModule(OSINTModule):
             "observed_at": observed_at,
             "source_url": url,
             "limitations": self.metadata.limitations,
+            "finding_type": "infrastructure_record",
         }
 
         try:
@@ -314,6 +316,7 @@ class EmailCertificateTransparencyModule(OSINTModule):
             "observed_at": observed_at,
             "source_url": f"https://crt.sh/?q=%25.{domain}",
             "limitations": self.metadata.limitations,
+            "finding_type": "infrastructure_record",
         }
 
         try:

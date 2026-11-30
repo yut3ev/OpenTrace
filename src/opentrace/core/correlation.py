@@ -125,66 +125,226 @@ def export_graphml(entities: list[Entity], edges: list[Edge]) -> str:
     return "\n".join(lines)
 
 
-def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
-    """Extract typed entities from findings.
+def is_genuine_account_finding(finding: dict[str, Any]) -> bool:
+    """Determine if a finding represents a confirmed or candidate personal/user account."""
+    if finding.get("status") not in ("found", "info"):
+        return False
 
-    Creates entities for usernames, emails, phones, domains, and platforms
-    observed in the findings.
-    """
+    module_id = str(finding.get("module_id", "")).lower()
+    source_name = str(finding.get("source_name", "")).lower()
+    target_type = str(finding.get("target_type", "")).lower()
+    finding_type = str(finding.get("finding_type", "")).lower()
+    url_verification_status = str(finding.get("url_verification_status", "")).lower()
+
+    # Explicit rejection by finding type
+    if finding_type in (
+        "infrastructure_record",
+        "generic_reference",
+        "blocked",
+        "rate_limited",
+        "not_found",
+        "error",
+        "unavailable",
+    ):
+        return False
+
+    if url_verification_status in (
+        "generic_page",
+        "captcha_blocked",
+        "login_required",
+        "not_found",
+        "verification_error",
+    ):
+        return False
+
+    if finding_type in (
+        "public_commit_email_candidate",
+        "infrastructure_record",
+        "syntax",
+        "blocked",
+        "generic_reference",
+    ):
+        return False
+
+    # Infrastructure and technical standard module exclusions
+    infrastructure_prefixes = (
+        "email.syntax",
+        "email.dns",
+        "email.security",
+        "email.security_txt",
+        "email.disposable",
+        "email.rdap",
+        "web.dns",
+        "web.dnssec",
+        "web.crt_sh",
+        "web.rdap",
+        "web.security",
+        "web.robots",
+        "web.tls",
+        "web.wayback",
+        "web.commoncrawl",
+        "web.hackertarget",
+        "web.alienvault",
+        "web.urlscan",
+        "ip.",
+        "phone.numbering",
+        "phone.nanpa",
+        "phone.special",
+        "phone.itu",
+        "phone.line_type",
+        "phone.validation",
+        "phone.carrier",
+        "phone.timezone",
+    )
+    if any(module_id.startswith(p) for p in infrastructure_prefixes):
+        return False
+
+    # Source name indicators for standards and infrastructure
+    infra_keywords = (
+        "rfc ",
+        "standards",
+        "dns ",
+        "rdap",
+        "whois",
+        "certificate transparency",
+        "crt.sh",
+        "security.txt",
+        "robots.txt",
+        "sitemap",
+        "numbering plan",
+        "nanpa",
+        "itu-t",
+        "reverse dns",
+        "asn lookup",
+        "tor exit",
+        "shodan internetdb",
+        "leakix public",
+        "greynoise community",
+    )
+    if any(kw in source_name for kw in infra_keywords):
+        return False
+
+    # Reject if URL is a generic directory
+    profile_url = (
+        finding.get("profile_url")
+        or (finding.get("data") or {}).get("profile_url")
+        or finding.get("source_url")
+    )
+    if profile_url:
+        p_clean = str(profile_url).lower().split("?")[0].rstrip("/")
+        if p_clean.endswith(
+            ("/users", "/user", "/profiles", "/profile", "/login", "/home", "/signin")
+        ):
+            return False
+
+    # Account must be of target_type username, or explicit finding_type verified/candidate_account
+    if target_type == "username" or finding_type in ("verified_account", "candidate_account"):
+        return True
+
+    # If target_type is email, it's only an account if finding explicitly discovered a user profile (e.g. gravatar)
+    if target_type == "email" and module_id.startswith("email.gravatar"):
+        return True
+
+    return False
+
+
+def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
+    """Extract typed entities from findings with strict false-positive and infrastructure guards."""
     entities: list[Entity] = []
     seen_values: set[str] = set()
 
     for finding in findings:
         target_type = finding.get("target_type", "")
         data = finding.get("data", {})
-        module_id = finding.get("module_id", "")
+        module_id = str(finding.get("module_id", ""))
+        is_account = is_genuine_account_finding(finding)
 
         # Extract matched target identifier as entity
-        matched_id = (
-            finding.get("matched_identifier") or data.get(target_type) or data.get("username")
-        )
-        if matched_id and target_type in ("username", "email", "phone", "name"):
-            id_key = f"{target_type}:{matched_id.lower() if target_type != 'phone' else matched_id}"
-            if id_key not in seen_values:
-                seen_values.add(id_key)
-                entities.append(
-                    Entity(
-                        type=target_type,
-                        value=matched_id,
-                        display_label=matched_id,
-                    )
-                )
+        if finding.get("finding_type") != "public_commit_email_candidate":
+            matched_id = (
+                finding.get("matched_identifier") or data.get(target_type) or data.get("username")
+            )
+            if matched_id and target_type in ("username", "email", "phone", "name"):
+                if target_type == "email" and "@" not in str(matched_id):
+                    pass
+                else:
+                    id_key = f"{target_type}:{matched_id.lower() if target_type != 'phone' else matched_id}"
+                    if id_key not in seen_values:
+                        seen_values.add(id_key)
+                        entities.append(
+                            Entity(
+                                type=target_type,
+                                value=matched_id,
+                                display_label=matched_id,
+                            )
+                        )
 
         # Extract discovered email references from data payload
         discovered_email = data.get("email") or data.get("author_email")
         if discovered_email and isinstance(discovered_email, str) and "@" in discovered_email:
-            email_key = f"email:{discovered_email.lower()}"
+            is_commit_candidate = (
+                finding.get("finding_type") == "public_commit_email_candidate"
+                or data.get("email_classification") == "public_commit_email_candidate"
+            )
+            ent_type = "commit_email" if is_commit_candidate else "email"
+            disp_label = (
+                f"{discovered_email.lower()} (commit author candidate)"
+                if is_commit_candidate
+                else discovered_email.lower()
+            )
+            email_key = f"{ent_type}:{discovered_email.lower()}"
             if email_key not in seen_values:
                 seen_values.add(email_key)
                 entities.append(
                     Entity(
-                        type="email",
+                        type=ent_type,
                         value=discovered_email.lower(),
-                        display_label=discovered_email.lower(),
+                        display_label=disp_label,
                     )
                 )
 
-        # Extract discovered username references from data payload
-        discovered_user = data.get("username") or data.get("login") or data.get("handle")
-        if discovered_user and isinstance(discovered_user, str) and target_type != "username":
-            user_key = f"username:{discovered_user.lower()}"
-            if user_key not in seen_values:
-                seen_values.add(user_key)
-                entities.append(
-                    Entity(
-                        type="username",
-                        value=discovered_user.lower(),
-                        display_label=discovered_user.lower(),
-                    )
-                )
+        # Extract public SSH keys as public_key entities (never private keys)
+        if module_id == "username.gitleak" or finding.get("source_name") == "GitLeak":
+            for sk in data.get("ssh_keys", []):
+                fp = sk.get("fingerprint_sha256")
+                if fp:
+                    k_key = f"public_key:{fp}"
+                    if k_key not in seen_values:
+                        seen_values.add(k_key)
+                        entities.append(
+                            Entity(
+                                type="public_key",
+                                value=fp,
+                                display_label=f"SSH Key ({sk.get('key_type', 'ssh')}: {fp[:8]}...)",
+                            )
+                        )
 
-        # Extract platform entity from module (e.g. username.github -> github)
-        if "." in module_id:
+        # Extract discovered username references ONLY from genuine user profile payloads
+        # Never treat RDAP/WHOIS registrar entity handles or technical identifiers as usernames
+        if is_account:
+            discovered_user = data.get("username") or data.get("login")
+            if discovered_user and isinstance(discovered_user, str) and target_type != "username":
+                u_clean = discovered_user.strip().lower()
+                if (
+                    not any(c in u_clean for c in ["@", ".", "/", "\\", " "])
+                    and not u_clean.startswith("_")
+                    and "_domain_" not in u_clean
+                    and "-vrsn" not in u_clean
+                    and 3 <= len(u_clean) <= 35
+                ):
+                    user_key = f"username:{u_clean}"
+                    if user_key not in seen_values:
+                        seen_values.add(user_key)
+                        entities.append(
+                            Entity(
+                                type="username",
+                                value=u_clean,
+                                display_label=u_clean,
+                            )
+                        )
+
+        # Extract platform entity from module only for genuine account findings
+        if is_account and "." in module_id:
             platform = module_id.split(".", 1)[1]
             platform_key = f"platform:{platform}"
             if platform_key not in seen_values:
@@ -197,9 +357,9 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                     )
                 )
 
-        # Extract source URL as profile entity if found
-        source_url = finding.get("source_url", "")
-        if source_url and finding.get("status") == "found":
+        # Extract source URL as profile entity ONLY if verified genuine profile
+        source_url = finding.get("profile_url") or finding.get("source_url", "")
+        if source_url and is_account:
             url_key = f"profile_url:{source_url}"
             if url_key not in seen_values:
                 seen_values.add(url_key)
@@ -211,19 +371,22 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                     )
                 )
 
-        # Extract domain from email findings
-        if target_type == "email" and data.get("domain"):
-            domain = data["domain"]
-            domain_key = f"domain:{domain}"
-            if domain_key not in seen_values:
-                seen_values.add(domain_key)
-                entities.append(
-                    Entity(
-                        type="domain",
-                        value=domain,
-                        display_label=domain,
+        # Extract domain from email/web findings
+        if data.get("domain") or (target_type == "web" and finding.get("matched_identifier")):
+            domain = (
+                str(data.get("domain") or finding.get("matched_identifier", "")).lower().strip()
+            )
+            if domain and "." in domain and "@" not in domain:
+                domain_key = f"domain:{domain}"
+                if domain_key not in seen_values:
+                    seen_values.add(domain_key)
+                    entities.append(
+                        Entity(
+                            type="domain",
+                            value=domain,
+                            display_label=domain,
+                        )
                     )
-                )
 
     return entities
 
@@ -240,6 +403,9 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
     profile_entities = [e for e in entities if e.type == "profile_url"]
     platform_entities = {e.value: e for e in entities if e.type == "platform"}
     email_entities = {e.value: e for e in entities if e.type == "email"}
+    commit_email_entities = {e.value: e for e in entities if e.type == "commit_email"}
+    public_key_entities = {e.value: e for e in entities if e.type == "public_key"}
+    username_entities = {e.value: e for e in entities if e.type == "username"}
     domain_entities = {e.value: e for e in entities if e.type == "domain"}
 
     for profile in profile_entities:
@@ -274,7 +440,7 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                     source_entity_id=profile.id,
                     dest_entity_id=email_entities[data["email"]].id,
                     relation="declared_email",
-                    basis="Discovered email address in public profile payload",
+                    basis="Discovered email address in verified public profile payload",
                     confidence="high",
                     evidence_ids=[finding.get("id", "")],
                     label="verified",
@@ -283,20 +449,73 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                 )
             )
 
-        if data.get("domain") and data["domain"] in domain_entities:
-            edges.append(
-                Edge(
-                    source_entity_id=profile.id,
-                    dest_entity_id=domain_entities[data["domain"]].id,
-                    relation="associated_domain",
-                    basis="DNS MX / domain record association",
-                    confidence="high",
-                    evidence_ids=[finding.get("id", "")],
-                    label="verified",
-                    provenance_source=f"{source_name} DNS",
-                    timestamp=ts,
+        # Only link domain if the profile explicitly declares a personal website/domain
+        # Never link a user profile to an email provider's MX or RDAP domain
+        declared_site = data.get("website") or data.get("blog")
+        if declared_site and isinstance(declared_site, str):
+            for dom_val, dom_entity in domain_entities.items():
+                if dom_val in declared_site.lower():
+                    edges.append(
+                        Edge(
+                            source_entity_id=profile.id,
+                            dest_entity_id=dom_entity.id,
+                            relation="declared_website",
+                            basis=f"Public profile explicitly declares website link: {declared_site}",
+                            confidence="high",
+                            evidence_ids=[finding.get("id", "")],
+                            label="verified",
+                            provenance_source=f"{source_name} Payload",
+                            timestamp=ts,
+                        )
+                    )
+
+    # 3. Connect commit emails and public cryptographic keys to GitHub user entity
+    for finding in findings:
+        f_type = finding.get("finding_type")
+        f_data = finding.get("data", {})
+        if (
+            f_type == "public_commit_email_candidate"
+            or f_data.get("email_classification") == "public_commit_email_candidate"
+        ):
+            c_email = f_data.get("email", "").lower()
+            gh_user = f_data.get("github_username", "").lower()
+            if c_email in commit_email_entities and gh_user in username_entities:
+                edges.append(
+                    Edge(
+                        source_entity_id=username_entities[gh_user].id,
+                        dest_entity_id=commit_email_entities[c_email].id,
+                        relation="authored_commits_with",
+                        basis="GitLeak Public Git Commit History (Commit candidate, ownership unverified)",
+                        confidence="medium",
+                        evidence_ids=[finding.get("id", "")],
+                        label="candidate",
+                        provenance_source="GitLeak",
+                        timestamp=str(finding.get("observed_at") or ""),
+                    )
                 )
-            )
+
+        if (
+            finding.get("source_name") == "GitLeak"
+            or finding.get("module_id") == "username.gitleak"
+        ):
+            gh_user = (finding.get("username") or f_data.get("username") or "").lower()
+            if gh_user in username_entities:
+                for sk in f_data.get("ssh_keys", []):
+                    fp = sk.get("fingerprint_sha256")
+                    if fp and fp in public_key_entities:
+                        edges.append(
+                            Edge(
+                                source_entity_id=username_entities[gh_user].id,
+                                dest_entity_id=public_key_entities[fp].id,
+                                relation="has_public_key",
+                                basis=f"GitLeak Public {sk.get('key_type', 'SSH')} Key",
+                                confidence="high",
+                                evidence_ids=[finding.get("id", "")],
+                                label="verified",
+                                provenance_source="GitLeak",
+                                timestamp=str(finding.get("observed_at") or ""),
+                            )
+                        )
 
     return edges
 

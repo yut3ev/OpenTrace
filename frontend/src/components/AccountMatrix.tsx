@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { 
   ExternalLink, 
   Users, 
@@ -6,7 +6,14 @@ import {
   MapPin, 
   Globe, 
   Calendar,
-  CheckCircle2
+  CheckCircle2,
+  Mail,
+  Key,
+  Activity,
+  GitCommit,
+  Clock,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import type { AccountMetadata } from "../types";
 
@@ -15,6 +22,8 @@ interface AccountMatrixProps {
 }
 
 export const AccountMatrix: React.FC<AccountMatrixProps> = ({ accounts }) => {
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+
   if (!accounts || accounts.length === 0) {
     return (
       <div className="empty-state-card">
@@ -23,10 +32,20 @@ export const AccountMatrix: React.FC<AccountMatrixProps> = ({ accounts }) => {
     );
   }
 
+  const toggleExpand = (idx: number) => {
+    setExpandedIndex(expandedIndex === idx ? null : idx);
+  };
+
   return (
     <div className="account-matrix-grid">
       {accounts.map((acc, idx) => {
         const createdDate = acc.created_at ? new Date(acc.created_at).toLocaleDateString() : null;
+        const hasEnrichment = !!(
+          (acc.public_emails && acc.public_emails.length > 0) ||
+          acc.developer_activity ||
+          (acc.cryptographic_keys && acc.cryptographic_keys.length > 0)
+        );
+        const isExpanded = expandedIndex === idx;
 
         return (
           <div key={idx} className="platform-account-card">
@@ -96,6 +115,108 @@ export const AccountMatrix: React.FC<AccountMatrixProps> = ({ accounts }) => {
                 </span>
               )}
             </div>
+
+            {/* Developer Intelligence Summary Pill & Toggle */}
+            {hasEnrichment && (
+              <div style={{ marginTop: "10px", borderTop: "1px solid #21262d", paddingTop: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => toggleExpand(idx)}
+                  style={{
+                    background: "#0d1117",
+                    border: "1px solid #30363d",
+                    color: "#58a6ff",
+                    borderRadius: "4px",
+                    padding: "4px 8px",
+                    fontSize: "11px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    width: "100%",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <Activity size={12} />
+                    <span>
+                      Git Intelligence: {acc.developer_activity?.total_commits_processed || 0} commits, {acc.public_emails?.length || 0} emails
+                    </span>
+                  </span>
+                  {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+
+                {isExpanded && (
+                  <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px", fontSize: "11px" }}>
+                    {/* Developer Activity & Heatmap / Timezone */}
+                    {acc.developer_activity && (
+                      <div style={{ background: "#161b22", padding: "8px", borderRadius: "4px", border: "1px solid #30363d" }}>
+                        <div style={{ fontWeight: 600, color: "#8b949e", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <Clock size={12} /> Developer Activity (via {acc.developer_activity.provider || "GitLeak"})
+                        </div>
+                        <div style={{ color: "#c9d1d9", display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                          <span>Commits Analyzed: <strong>{acc.developer_activity.total_commits_processed || 0}</strong></span>
+                          {acc.developer_activity.estimated_timezone && (
+                            <span style={{ color: "#79c0ff" }}>
+                              {acc.developer_activity.estimated_timezone.summary}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Discovered Public Commit Emails */}
+                    {acc.public_emails && acc.public_emails.length > 0 && (
+                      <div style={{ background: "#161b22", padding: "8px", borderRadius: "4px", border: "1px solid #30363d" }}>
+                        <div style={{ fontWeight: 600, color: "#8b949e", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <Mail size={12} /> Public Commit Emails ({acc.public_emails.length})
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          {acc.public_emails.map((pe, pIdx) => (
+                            <div key={pIdx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "4px", borderBottom: "1px dashed #21262d", paddingBottom: "2px" }}>
+                              <span style={{ color: "#f0883e", fontFamily: "monospace" }}>{pe.email}</span>
+                              <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                <span style={{
+                                  background: pe.is_noreply ? "#21262d" : "#382400",
+                                  color: pe.is_noreply ? "#8b949e" : "#f1b343",
+                                  border: `1px solid ${pe.is_noreply ? "#30363d" : "#795400"}`,
+                                  padding: "1px 6px",
+                                  borderRadius: "10px",
+                                  fontSize: "9px",
+                                }}>
+                                  {pe.is_noreply ? "GitHub Noreply" : "Candidate (Ownership Unverified)"}
+                                </span>
+                                {pe.commit_url && (
+                                  <a href={pe.commit_url} target="_blank" rel="noopener noreferrer" style={{ color: "#58a6ff" }} title={`Commit by ${pe.committer || 'unknown'}`}>
+                                    <GitCommit size={12} />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Public Cryptographic Keys */}
+                    {acc.cryptographic_keys && acc.cryptographic_keys.length > 0 && (
+                      <div style={{ background: "#161b22", padding: "8px", borderRadius: "4px", border: "1px solid #30363d" }}>
+                        <div style={{ fontWeight: 600, color: "#8b949e", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <Key size={12} /> Public Cryptographic Keys ({acc.cryptographic_keys.length})
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          {acc.cryptographic_keys.map((ck, cIdx) => (
+                            <div key={cIdx} style={{ color: "#8b949e", fontFamily: "monospace", fontSize: "10px" }}>
+                              <span style={{ color: "#7ee787" }}>{ck.key_type || "SSH"}:</span> SHA256:{ck.fingerprint_sha256 || "..."}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {createdDate && (
               <div className="account-footer-row">

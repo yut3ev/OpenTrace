@@ -133,6 +133,7 @@ class DisposableEmailModule(OSINTModule):
             "observed_at": observed_at,
             "source_url": f"domain://{domain}",
             "limitations": self.metadata.limitations,
+            "finding_type": "infrastructure_record",
         }
 
         if is_disposable:

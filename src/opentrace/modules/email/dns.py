@@ -76,6 +76,7 @@ class EmailDNSModule(OSINTModule):
             "observed_at": observed_at,
             "source_name": self.metadata.source_name,
             "source_url": source_url,
+            "finding_type": "infrastructure_record",
         }
 
         try:

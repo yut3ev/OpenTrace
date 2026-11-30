@@ -32,6 +32,8 @@ def _infer_provider_and_engine(source_id: str) -> tuple[str, str]:
     sid = source_id.lower()
     if "wmn" in sid or "whatsmyname" in sid:
         return "WhatsMyName", "wmn"
+    if "gitleak" in sid:
+        return "GitLeak", "gitleak"
     if "sherlock" in sid:
         return "Sherlock", "sherlock"
     if "maigret" in sid:

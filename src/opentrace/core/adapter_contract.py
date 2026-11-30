@@ -30,11 +30,12 @@ class AdapterOutputContract:
     def from_legacy_finding(finding: dict[str, Any]) -> UnifiedProfile | None:
         """Convert a legacy finding to a minimal UnifiedProfile.
 
-        Only creates a profile for 'found' or 'info' status findings.
-        Returns None for not_found/unknown/error findings.
+        Only creates a profile for verified/candidate personal or social account findings.
+        Returns None for infrastructure, syntax, domain, and not_found/error findings.
         """
-        status = finding.get("status", "")
-        if status not in ("found", "info"):
+        from opentrace.core.correlation import is_genuine_account_finding
+
+        if not is_genuine_account_finding(finding):
             return None
 
         data = finding.get("data", {})

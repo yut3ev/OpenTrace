@@ -15,6 +15,20 @@ sources:
   limitations:
   - Rate-limited to 60 requests/hr unauthenticated.
   - Profile existence does not confirm real identity or ownership.
+- id: username.gitleak
+  name: GitLeak
+  category: GitHub Intelligence
+  target_type: username
+  access_type: public_api
+  source_url: https://gitleak.io/api/v1/users/{username}
+  status: implemented
+  capabilities:
+  - public_api
+  - tested
+  description: Public commit-email discovery and GitHub activity enrichment via GitLeak API.
+  limitations:
+  - Commit author emails do not prove profile ownership.
+  - Rate limited for unauthenticated queries.
 - id: username.gitlab
   name: GitLab
   category: general

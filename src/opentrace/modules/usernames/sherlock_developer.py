@@ -79,7 +79,15 @@ class GeeksforGeeksUsernameModule(BaseUsernameAdapter):
         license="MIT",
     )
     url_pattern = "https://www.geeksforgeeks.org/user/{username}/"
-    soft_404_indicators = ["User not found", "Page Not Found", "404 - Not Found"]
+    soft_404_indicators = [
+        "User not found",
+        "User does not exist",
+        "Page Not Found",
+        "404 - Not Found",
+        "The requested user does not exist",
+        "No such user",
+        "User Profile Not Found",
+    ]
 
 
 class TopcoderUsernameModule(BaseUsernameAdapter):

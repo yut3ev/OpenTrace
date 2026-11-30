@@ -143,6 +143,7 @@ from opentrace.modules.usernames.gaming_community import (
 )
 from opentrace.modules.usernames.github import GitHubUsernameModule
 from opentrace.modules.usernames.gitlab import GitLabUsernameModule
+from opentrace.modules.usernames.gitleak import GitLeakUsernameModule
 from opentrace.modules.usernames.gosearch_provider import (
     GoSearchProvider,
     load_gosearch_site_adapters,
@@ -364,6 +365,7 @@ def get_default_registry() -> ModuleRegistry:
         # ------------------------------------------------------------------
         # Core Developer
         reg.register(GitHubUsernameModule())
+        reg.register(GitLeakUsernameModule())
         reg.register(GitLabUsernameModule())
         reg.register(BitbucketUsernameModule())
         reg.register(DockerHubUsernameModule())
