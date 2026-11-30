@@ -24,6 +24,7 @@ dependencies = [
   "psycopg2-binary>=2.9",
   "pillow>=10.0",
   "pycryptodome>=3.20",
+  "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
@@ -70,6 +71,6 @@ mypy_path = "src"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["psycopg2.*", "PIL.*", "Cryptodome.*", "Crypto.*"]
+module = ["psycopg2.*", "PIL.*", "Cryptodome.*", "Crypto.*", "multipart.*"]
 ignore_missing_imports = true
 
