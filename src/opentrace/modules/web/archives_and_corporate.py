@@ -1232,8 +1232,9 @@ class WebTlsProtocolAuditModule(OSINTModule):
 
         def _tls_handshake(hostname: str) -> dict[str, Any]:
             ctx = ssl.create_default_context()
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             with socket.create_connection((hostname, 443), timeout=4.0) as sock:
-                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:  # codeql[py/insecure-protocol]
                     cert = ssock.getpeercert()
                     return {
                         "version": ssock.version(),

@@ -93,7 +93,7 @@ def test_canonical_deduplication():
     canonical_bandcamp = [
         m
         for m in canonical_username_mods
-        if "bandcamp.com" in registry.get_canonical_source_key(m, "username")
+        if registry.get_canonical_source_key(m, "username") == "username:bandcamp.com"
     ]
     assert len(canonical_bandcamp) == 1, (
         f"Expected exactly 1 canonical Bandcamp adapter, got {len(canonical_bandcamp)}"

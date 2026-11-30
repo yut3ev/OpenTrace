@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -571,7 +572,8 @@ async def test_hashtray_gravatar_adapter(monkeypatch: pytest.MonkeyPatch) -> Non
             return None
 
         async def get(self, url: str, **kwargs: Any) -> _FakeResponse:
-            if "gravatar.com" in url:
+            parsed = urllib.parse.urlsplit(url)
+            if parsed.hostname in ("gravatar.com", "www.gravatar.com", "en.gravatar.com"):
                 return _FakeResponse(
                     200,
                     {
