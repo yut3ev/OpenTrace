@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -23,7 +25,8 @@ class BoundedScheduler:
         per_host_concurrency: int = 2,
         event_bus: EventBus | None = None,
     ) -> None:
-        self.global_semaphore = asyncio.Semaphore(max(1, global_concurrency))
+        self.global_limit = max(1, global_concurrency)
+        self.global_semaphore = asyncio.Semaphore(self.global_limit)
         self.per_host_limit = max(1, per_host_concurrency)
         self.host_semaphores: dict[str, asyncio.Semaphore] = {}
         self._host_lock = asyncio.Lock()
@@ -70,6 +73,8 @@ class BoundedScheduler:
             )
 
         timeout = module.metadata.timeout or 10.0
+        started_at = datetime.now(UTC).isoformat()
+        t0 = time.perf_counter()
 
         try:
             async with self.global_semaphore:
@@ -78,6 +83,18 @@ class BoundedScheduler:
                         module.run(target, context=ctx),
                         timeout=timeout,
                     )
+            duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            for f in findings:
+                if isinstance(f, dict):
+                    f.setdefault("_execution_meta", {})
+                    if isinstance(f["_execution_meta"], dict):
+                        f["_execution_meta"].update(
+                            {
+                                "started_at": started_at,
+                                "completed_at": datetime.now(UTC).isoformat(),
+                                "duration_ms": duration_ms,
+                            }
+                        )
 
             if self.event_bus:
                 for f in findings:
@@ -166,24 +183,47 @@ class BoundedScheduler:
         tasks: list[tuple[OSINTModule, str, dict[str, Any]]],
         on_result: Any = None,
     ) -> list[tuple[str, list[dict[str, Any]], str]]:
-        """Run multiple module tasks concurrently within bounds.
+        """Run module tasks through a bounded worker pool without flooding the event loop.
 
-        If `on_result` is provided, it is invoked immediately as each module finishes
-        with (mod_id, findings, status_str), allowing real-time partial result accumulation.
+        Using a fixed worker pool ensures ``module_started`` and HTTP timeouts only begin
+        when a worker actually picks up a module, preventing 1,000+ queued coroutines from
+        starving fast APIs or saturating OS socket/DNS buffers.
         """
+        if not tasks:
+            return []
 
-        async def _run_with_callback(
-            module: OSINTModule, target: str, ctx: dict[str, Any]
-        ) -> tuple[str, list[dict[str, Any]], str]:
-            res = await self.run_single_module(module, target, ctx)
-            if on_result is not None:
+        queue: asyncio.Queue[tuple[int, OSINTModule, str, dict[str, Any]]] = asyncio.Queue()
+        for idx, (module, target, ctx) in enumerate(tasks):
+            queue.put_nowait((idx, module, target, ctx))
+
+        results: list[tuple[str, list[dict[str, Any]], str] | None] = [None] * len(tasks)
+        worker_count = min(len(tasks), max(1, self.global_limit))
+
+        async def _worker() -> None:
+            while True:
                 try:
-                    on_result(res[0], res[1], res[2])
-                except Exception:
-                    logger.exception(
-                        "Error in scheduler on_result callback for module '%s'", res[0]
-                    )
-            return res
+                    idx, module, target, ctx = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    return
+                try:
+                    res = await self.run_single_module(module, target, ctx)
+                    results[idx] = res
+                    if on_result is not None:
+                        try:
+                            on_result(res[0], res[1], res[2])
+                        except Exception:
+                            logger.exception(
+                                "Error in scheduler on_result callback for module '%s'", res[0]
+                            )
+                finally:
+                    queue.task_done()
 
-        futures = [_run_with_callback(module, target, ctx) for module, target, ctx in tasks]
-        return await asyncio.gather(*futures)
+        workers = [asyncio.create_task(_worker()) for _ in range(worker_count)]
+        try:
+            await asyncio.gather(*workers)
+        except asyncio.CancelledError:
+            for w in workers:
+                w.cancel()
+            raise
+
+        return [r for r in results if r is not None]

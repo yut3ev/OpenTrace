@@ -101,6 +101,8 @@ class GitHubUsernameModule(OSINTModule):
                     {
                         **base_finding,
                         "status": FindingStatus.found.value,
+                        "source_status": "succeeded",
+                        "verification_status": "verified",
                         "title": f"GitHub user '{target}' found",
                         "evidence": f"Public profile returned HTTP 200 at {url}.",
                         "confidence": Confidence.high.value,

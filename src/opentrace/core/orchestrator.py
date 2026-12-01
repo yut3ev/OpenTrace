@@ -21,6 +21,7 @@ from opentrace.api.schemas.investigation import (
     EntitySchema,
     InvestigationRequest,
     InvestigationResponse,
+    SourceExecutionRecord,
     SourceMetrics,
     SummarySchema,
 )
@@ -177,7 +178,151 @@ class InvestigationOrchestrator:
                         continue
                     selected.append((mod, target_type))
 
+        # Prioritize high-signal native API / deep-profile modules ahead of bulk datasets
+        # so fast, rich profile extractors always execute first.
+        _priority_prefixes = (
+            "username.github",
+            "username.gitlab",
+            "username.gitleak",
+            "username.devto",
+            "username.pypi",
+            "username.npm",
+            "username.dockerhub",
+            "username.huggingface",
+            "username.kaggle",
+            "username.keybase",
+            "username.reddit",
+            "username.mastodon",
+            "username.hackernews",
+            "username.telegram",
+            "username.gravatar",
+            "username.bitbucket",
+            "username.codeberg",
+            "username.hashnode",
+            "username.replit",
+            "username.medium",
+            "username.substack",
+            "username.steam",
+            "username.twitch",
+            "username.chess_com",
+            "username.lichess",
+        )
+
+        def _mod_priority(pair: tuple[OSINTModule, TargetType]) -> tuple[int, str]:
+            mid = pair[0].metadata.id
+            if mid in _priority_prefixes:
+                return (0, mid)
+            if not mid.startswith(("username.wmn_", "username.maigret_", "username.sherlock_")):
+                return (1, mid)
+            return (2, mid)
+
+        selected.sort(key=_mod_priority)
         return selected, warnings
+
+    def _build_source_executions(
+        self,
+        module_pairs: list[tuple[OSINTModule, TargetType]],
+        normalized_targets: dict[TargetType, str],
+        module_statuses: dict[str, str],
+        all_findings: list[dict[str, Any]],
+    ) -> list[SourceExecutionRecord]:
+        """Build authoritative per-source execution records for every eligible module."""
+        by_mod: dict[str, list[dict[str, Any]]] = {}
+        for f in all_findings:
+            mid = str(f.get("module_id") or f.get("source_id") or "")
+            if mid:
+                by_mod.setdefault(mid, []).append(f)
+
+        records: list[SourceExecutionRecord] = []
+        seen_ids: set[str] = set()
+
+        for mod, target_type in module_pairs:
+            mid = mod.metadata.id
+            if mid in seen_ids:
+                continue
+            seen_ids.add(mid)
+            target_val = normalized_targets.get(target_type, "")
+            mod_findings = by_mod.get(mid, [])
+            status_str = module_statuses.get(mid)
+
+            started_at = None
+            completed_at = None
+            duration_ms = None
+            http_status = None
+            error_cat = None
+            error_msg = None
+            ev_refs: list[str] = []
+
+            for f in mod_findings:
+                meta = f.get("_execution_meta")
+                if isinstance(meta, dict):
+                    started_at = started_at or meta.get("started_at")
+                    completed_at = completed_at or meta.get("completed_at")
+                    if duration_ms is None:
+                        duration_ms = meta.get("duration_ms")
+                raw_data = f.get("data")
+                if (
+                    isinstance(raw_data, dict)
+                    and http_status is None
+                    and isinstance(raw_data.get("status_code"), int)
+                ):
+                    http_status = raw_data["status_code"]
+                if f.get("evidence_hash"):
+                    ev_refs.append(str(f["evidence_hash"]))
+                if f.get("status") in ("error", "unknown") and not error_msg:
+                    error_msg = str(f.get("title") or f.get("evidence") or "")[:200]
+
+            if status_str is None:
+                lifecycle = "skipped"
+                error_cat = "runtime_budget_exhausted"
+            elif status_str == "timeout":
+                lifecycle = "timeout"
+                error_cat = "timeout"
+            elif status_str in ("error", "failed"):
+                lifecycle = "error"
+                error_cat = "execution_error"
+            elif any(f.get("source_status") == "rate_limited" for f in mod_findings):
+                lifecycle = "rate_limited"
+                error_cat = "rate_limit"
+            elif any(f.get("source_status") == "blocked" for f in mod_findings):
+                lifecycle = "blocked"
+                error_cat = "access_blocked"
+            elif any(f.get("source_status") == "unavailable" for f in mod_findings):
+                lifecycle = "unavailable"
+                error_cat = "unavailable"
+            elif any(f.get("status") in ("found", "info") for f in mod_findings):
+                lifecycle = "succeeded_with_data"
+            elif any(f.get("status") == "error" for f in mod_findings):
+                lifecycle = "error"
+                error_cat = "upstream_error"
+            elif any(f.get("status") == "unknown" for f in mod_findings):
+                lifecycle = "partial"
+            else:
+                lifecycle = "succeeded_no_match"
+
+            useful_count = sum(1 for f in mod_findings if f.get("status") in ("found", "info"))
+
+            records.append(
+                SourceExecutionRecord(
+                    source_id=mid,
+                    source_name=mod.metadata.source_name,
+                    target=target_val,
+                    execution_id=str(uuid.uuid4())[:12],
+                    lifecycle_status=lifecycle,
+                    started_at=started_at,
+                    completed_at=completed_at,
+                    duration_ms=duration_ms,
+                    http_status=http_status,
+                    retry_count=0,
+                    result_count=useful_count,
+                    error_category=error_cat,
+                    error_message=error_msg,
+                    response_metadata={"raw_status": status_str or "skipped"},
+                    evidence_references=ev_refs,
+                )
+            )
+
+        return records
 
     def _calculate_metrics(
         self,
@@ -481,14 +626,15 @@ class InvestigationOrchestrator:
         if current_task:
             self._active_tasks[inv_id] = current_task
 
-        scheduler = (
-            BoundedScheduler(
-                global_concurrency=req.concurrency,
-                per_host_concurrency=self.settings.per_host_concurrency,
-                event_bus=self.event_bus,
-            )
-            if req.concurrency
-            else self.scheduler
+        effective_concurrency = req.concurrency or (
+            max(self.settings.max_concurrency, 10)
+            if len(module_pairs) > 50
+            else self.settings.max_concurrency
+        )
+        scheduler = BoundedScheduler(
+            global_concurrency=effective_concurrency,
+            per_host_concurrency=self.settings.per_host_concurrency,
+            event_bus=self.event_bus,
         )
 
         all_findings: list[dict[str, Any]] = []
@@ -511,11 +657,9 @@ class InvestigationOrchestrator:
                 }
                 tasks.append((mod, target_val, ctx))
 
-            # Determine runtime limit
-            max_runtime = min(
-                req.max_runtime_seconds or self.settings.max_runtime,
-                self.settings.max_runtime,
-            )
+            # Determine runtime limit (respect user-requested budget up to 300s ceiling)
+            default_runtime = max(self.settings.max_runtime, 150.0 if len(tasks) > 100 else 60.0)
+            max_runtime = min(req.max_runtime_seconds or default_runtime, 300.0)
 
             def _sanitize_finding(m_id: str, f: dict[str, Any], parent_id: str) -> dict[str, Any]:
                 res = dict(f)
@@ -762,6 +906,16 @@ class InvestigationOrchestrator:
                 },
             )
 
+            # Build per-source execution truth records
+            source_executions = self._build_source_executions(
+                module_pairs=module_pairs,
+                normalized_targets=normalized_targets,
+                module_statuses=module_statuses,
+                all_findings=all_findings,
+            )
+            for f in deduped:
+                f.pop("_execution_meta", None)
+
             response = InvestigationResponse(
                 id=inv_id,
                 user_id=user_id,
@@ -775,6 +929,7 @@ class InvestigationOrchestrator:
                 profiles=serialized_profiles,
                 profile_relationships=serialized_rels,
                 summary=summary,
+                source_executions=source_executions,
                 warnings=warnings,
                 unified_profile=unified_profile,
             )

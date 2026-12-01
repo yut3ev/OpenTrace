@@ -71,7 +71,7 @@ export function ConsolePage({
     () => new Set(REFERENCE_CATEGORIES.map((c) => c.id))
   );
   const [pivotDepth, setPivotDepth] = useState<number>(1);
-  const [concurrency, setConcurrency] = useState<number>(16);
+  const [concurrency, setConcurrency] = useState<number>(10);
   const [timeoutSec, setTimeoutSec] = useState<number>(12);
   const [tagsText, setTagsText] = useState("");
   const [enablePivot, setEnablePivot] = useState(false);
@@ -103,13 +103,13 @@ export function ConsolePage({
     setPreset(defaultPreset);
     if (defaultPreset === "quick") {
       setTimeoutSec(8);
-      setConcurrency(16);
+      setConcurrency(10);
     } else if (defaultPreset === "deep") {
       setTimeoutSec(20);
-      setConcurrency(32);
+      setConcurrency(12);
     } else {
       setTimeoutSec(12);
-      setConcurrency(16);
+      setConcurrency(10);
     }
   }, [defaultPreset]);
 
@@ -207,13 +207,13 @@ export function ConsolePage({
     setPreset(p);
     if (p === "quick") {
       setTimeoutSec(8);
-      setConcurrency(16);
+      setConcurrency(10);
     } else if (p === "deep") {
       setTimeoutSec(20);
-      setConcurrency(32);
+      setConcurrency(12);
     } else {
       setTimeoutSec(12);
-      setConcurrency(16);
+      setConcurrency(10);
     }
   };
 
@@ -834,8 +834,8 @@ export function ConsolePage({
                   onChange={(e) => setConcurrency(Number(e.target.value))}
                 >
                   <option value={8}>8 workers</option>
+                  <option value={10}>10 workers</option>
                   <option value={16}>16 workers</option>
-                  <option value={32}>32 workers</option>
                 </select>
               </div>
               <div className="field">
@@ -1096,7 +1096,10 @@ export function ConsolePage({
                 </div>
                 <div>
                   <span className="lbl">Sources checked</span>
-                  <b>{counts.total}</b>
+                  <b>
+                    {activeInvestigation.summary?.metrics?.attempted ??
+                      counts.total}
+                  </b>
                 </div>
                 <div>
                   <span className="lbl">Avg confidence</span>

@@ -156,8 +156,30 @@ def is_generic_landing_or_login(
             "sign up",
             "home",
             "welcome",
+            "client challenge",
+            "security verification",
+            "just a moment...",
+            "just a moment",
+            "attention required!",
+            "access denied",
+            "user not found",
+            "profile not found",
+            "not found",
         ]:
-            return True, f"Generic page title: '{page_title}'"
+            return True, f"Generic or challenge page title: '{page_title}'"
+        if any(
+            k in page_title
+            for k in [
+                "client challenge",
+                "security verification",
+                "just a moment",
+                "attention required",
+                "user not found",
+                "profile not found",
+                "закрылся навсегда",
+            ]
+        ):
+            return True, f"Bot challenge or unavailable page title: '{page_title}'"
         if (
             username
             and username.lower() not in page_title

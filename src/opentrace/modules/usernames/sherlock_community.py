@@ -407,6 +407,12 @@ class TrelloUsernameModule(BaseUsernameAdapter):
         license="MIT",
     )
     url_pattern = "https://trello.com/{username}"
+    soft_404_indicators = [
+        "Organize anything, together",
+        "Trello is a collaboration tool",
+        "Page not found",
+        "Make the impossible, possible with Trello",
+    ]
 
 
 class SpigotMCUsernameModule(BaseUsernameAdapter):

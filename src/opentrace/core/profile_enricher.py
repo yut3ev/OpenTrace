@@ -297,6 +297,19 @@ class ProfileEnricher:
                         first_observed_at=observed_at,
                     )
                     accounts.append(account)
+                    if created_at_dt is not None:
+                        timeline.append(
+                            PublicActivityEvent(
+                                event_id=str(uuid.uuid4())[:8],
+                                platform=platform,
+                                event_type="account_created",
+                                timestamp=created_at_dt,
+                                timestamp_kind=TimestampKind.source_timestamp,
+                                description=f"{platform} account created ({username or target_query})",
+                                source_url=profile_url,
+                                evidence_hash=f.get("evidence_hash"),
+                            )
+                        )
 
                 # Set primary display name & avatar if not yet chosen
                 if not primary_display_name and display_name and display_name != target_query:

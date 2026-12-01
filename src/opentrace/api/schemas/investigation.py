@@ -134,6 +134,26 @@ class SourceMetrics(BaseModel):
     skipped: int = 0
 
 
+class SourceExecutionRecord(BaseModel):
+    """Per-source execution record capturing honest lifecycle and timing."""
+
+    source_id: str
+    source_name: str
+    target: str
+    execution_id: str
+    lifecycle_status: str
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    duration_ms: float | None = None
+    http_status: int | None = None
+    retry_count: int = 0
+    result_count: int = 0
+    error_category: str | None = None
+    error_message: str | None = None
+    response_metadata: dict[str, Any] = Field(default_factory=dict)
+    evidence_references: list[str] = Field(default_factory=list)
+
+
 class SummarySchema(BaseModel):
     """Summary statistics for an investigation."""
 
@@ -159,6 +179,7 @@ class InvestigationResponse(BaseModel):
     profiles: list[dict[str, Any]] = Field(default_factory=list)
     profile_relationships: list[dict[str, Any]] = Field(default_factory=list)
     summary: SummarySchema = Field(default_factory=SummarySchema)
+    source_executions: list[SourceExecutionRecord] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     cancellation_reason: str | None = None
     unified_profile: UnifiedIntelligenceProfile | None = None

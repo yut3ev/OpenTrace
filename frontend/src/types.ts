@@ -92,6 +92,24 @@ export interface EntityEdge {
   is_verified?: boolean;
 }
 
+export interface SourceExecutionRecord {
+  source_id: string;
+  source_name: string;
+  target: string;
+  execution_id: string;
+  lifecycle_status: string;
+  started_at?: string | null;
+  completed_at?: string | null;
+  duration_ms?: number | null;
+  http_status?: number | null;
+  retry_count: number;
+  result_count: number;
+  error_category?: string | null;
+  error_message?: string | null;
+  response_metadata?: Record<string, unknown>;
+  evidence_references?: string[];
+}
+
 export interface Investigation {
   id: string;
   status: "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
@@ -108,6 +126,7 @@ export interface Investigation {
     module_statuses?: Record<string, string>;
     metrics?: SourceMetrics;
   };
+  source_executions?: SourceExecutionRecord[];
   warnings: string[];
   cancellation_reason?: string;
   unified_profile?: UnifiedIntelligenceProfile | null;

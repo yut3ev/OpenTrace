@@ -138,6 +138,17 @@ export function DossierPage({
     (f) => f.confidence === "high"
   ).length;
 
+  const metrics = investigation.summary?.metrics;
+  const sourcesChecked = metrics?.attempted ?? findings.length;
+  const eligibleSources = metrics?.eligible ?? findings.length;
+
+  const verifiedFindings = foundFindings.filter(
+    (f) => f.verification_status === "verified"
+  );
+  const candidateFindings = foundFindings.filter(
+    (f) => f.verification_status !== "verified"
+  );
+
   const timelineEvents = (() => {
     const events: Array<{
       ts: string;
@@ -145,6 +156,7 @@ export function DossierPage({
       title: string;
       desc: string;
       source: string;
+      kind: string;
     }> = [];
 
     (investigation.unified_profile?.timeline || []).forEach((ev) => {
@@ -155,11 +167,26 @@ export function DossierPage({
         title: ev.event_type || ev.description,
         desc: ev.description,
         source: ev.platform || "OpenTrace",
+        kind:
+          ev.timestamp_kind === "source_timestamp"
+            ? "source_event_at"
+            : "collected_at",
       });
     });
 
     if (events.length === 0) {
       foundFindings.forEach((f) => {
+        const rawCreated = f.data?.created_at;
+        if (typeof rawCreated === "string" && rawCreated) {
+          events.push({
+            ts: rawCreated,
+            year: rawCreated.slice(0, 4),
+            title: `${f.source_name} account created`,
+            desc: `Publicly exposed registration date on ${f.source_name}`,
+            source: f.source_name,
+            kind: "source_event_at",
+          });
+        }
         const ts = f.observed_at || investigation.created_at;
         events.push({
           ts,
@@ -167,6 +194,7 @@ export function DossierPage({
           title: `${f.source_name} account observed`,
           desc: f.title || f.evidence,
           source: f.source_name,
+          kind: "collected_at",
         });
       });
     }
@@ -175,8 +203,9 @@ export function DossierPage({
       ts: investigation.created_at,
       year: investigation.created_at.slice(0, 4),
       title: "Investigation executed",
-      desc: `Bounded asynchronous scan of ${findings.length} sources`,
+      desc: `Bounded scan: ${sourcesChecked} sources checked (${eligibleSources} eligible)`,
       source: "OpenTrace",
+      kind: "collected_at",
     });
 
     return events.sort((a, b) => b.ts.localeCompare(a.ts));
@@ -184,23 +213,26 @@ export function DossierPage({
 
   const avatars = (() => {
     const items: Array<{ label: string; url: string; source: string }> = [];
+    const seenUrls = new Set<string>();
+    const addMedia = (label: string, url: string, source: string) => {
+      const canon = url.trim().replace(/\/+$/, "").toLowerCase();
+      if (!canon || seenUrls.has(canon)) return;
+      seenUrls.add(canon);
+      items.push({ label, url, source });
+    };
     (investigation.unified_profile?.media || []).forEach((m, idx) => {
       if (m.url) {
-        items.push({
-          label: `${m.platform || "Profile"} ${m.media_type || "media"} ${idx + 1}`,
-          url: m.url,
-          source: m.platform || "Unified Profile",
-        });
+        addMedia(
+          `${m.platform || "Profile"} ${m.media_type || "media"} ${idx + 1}`,
+          m.url,
+          m.platform || "Unified Profile"
+        );
       }
     });
     foundFindings.forEach((f) => {
       const avatar = f.data?.avatar_url;
       if (typeof avatar === "string" && avatar.startsWith("http")) {
-        items.push({
-          label: `${f.source_name} avatar`,
-          url: avatar,
-          source: f.source_name,
-        });
+        addMedia(`${f.source_name} avatar`, avatar, f.source_name);
       }
     });
     return items;
@@ -256,7 +288,8 @@ export function DossierPage({
           </span>
           <h1 style={{ marginTop: 8 }}>{targetDisplay}</h1>
           <p className="m" style={{ fontSize: 12.5 }}>
-            ID {investigation.id} · {findings.length} sources ·{" "}
+            ID {investigation.id} · {sourcesChecked} sources checked (
+            {eligibleSources} eligible) · {findings.length} findings ·{" "}
             {investigation.status}
           </p>
         </div>
@@ -316,7 +349,7 @@ export function DossierPage({
               </div>
               <div>
                 <span className="lbl">Sources checked</span>
-                <b>{findings.length}</b>
+                <b>{sourcesChecked}</b>
               </div>
               <div>
                 <span className="lbl">Needs review</span>
@@ -331,9 +364,9 @@ export function DossierPage({
 
           <div className="pan">
             <div className="ph">
-              <h3>Profile &amp; Accounts</h3>
+              <h3>Verified Profiles</h3>
               <span className="tag ok">
-                {foundFindings.length} verified profiles
+                {verifiedFindings.length} verified
               </span>
             </div>
             <div className="tw">
@@ -341,7 +374,7 @@ export function DossierPage({
                 <thead>
                   <tr>
                     <th>Platform</th>
-                    <th>Handle</th>
+                    <th>Handle &amp; Details</th>
                     <th>Category</th>
                     <th>Profile URL</th>
                     <th>Confidence</th>
@@ -349,18 +382,120 @@ export function DossierPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {foundFindings.length === 0 ? (
+                  {verifiedFindings.length === 0 ? (
                     <tr>
                       <td
                         colSpan={6}
                         className="mut"
-                        style={{ textAlign: "center", padding: 28 }}
+                        style={{ textAlign: "center", padding: 24 }}
                       >
                         No verified profile hits in this investigation.
                       </td>
                     </tr>
                   ) : (
-                    foundFindings.map((f) => {
+                    verifiedFindings.map((f) => {
+                      const cat =
+                        moduleCategoryMap.get(f.module_id) ||
+                        mapToReferenceCategory(
+                          typeof f.data?.category === "string"
+                            ? f.data.category
+                            : undefined,
+                          f.target_type
+                        );
+                      const url =
+                        f.profile_url ||
+                        f.public_evidence_url ||
+                        f.source_url ||
+                        "—";
+                      const disp =
+                        typeof f.data?.display_name === "string"
+                          ? f.data.display_name
+                          : "";
+                      return (
+                        <tr
+                          key={f.id}
+                          className="click"
+                          onClick={() => onSelectFinding(f)}
+                        >
+                          <td>
+                            <b>{f.source_name}</b>
+                          </td>
+                          <td>
+                            <code>
+                              {f.matched_identifier || targetDisplay}
+                            </code>
+                            {disp && <small>{disp}</small>}
+                          </td>
+                          <td>
+                            <span
+                              className="cdot"
+                              style={{
+                                background:
+                                  CATEGORY_COLOR_MAP[cat] || "#60a5fa",
+                              }}
+                            />
+                            {cat}
+                          </td>
+                          <td
+                            className="m mut"
+                            style={{
+                              fontSize: 12,
+                              maxWidth: 280,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {url.startsWith("http") ? (
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {url.replace(/^https?:\/\//, "")}
+                              </a>
+                            ) : (
+                              url
+                            )}
+                          </td>
+                          <td>
+                            <span className="st st-found">{f.confidence}</span>
+                          </td>
+                          <td>
+                            <Icon name="chev" className="ic dim" />
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {candidateFindings.length > 0 && (
+            <div className="pan" style={{ marginTop: 22 }}>
+              <div className="ph">
+                <h3>Candidate &amp; Unverified Profiles</h3>
+                <span className="tag warn">
+                  {candidateFindings.length} candidates
+                </span>
+              </div>
+              <div className="tw">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Platform</th>
+                      <th>Handle</th>
+                      <th>Category</th>
+                      <th>Profile URL</th>
+                      <th>Confidence</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {candidateFindings.map((f) => {
                       const cat =
                         moduleCategoryMap.get(f.module_id) ||
                         mapToReferenceCategory(
@@ -411,19 +546,21 @@ export function DossierPage({
                             {url.replace(/^https?:\/\//, "")}
                           </td>
                           <td>
-                            <span className="st st-found">{f.confidence}</span>
+                            <span className="st st-unknown">
+                              {f.confidence}
+                            </span>
                           </td>
                           <td>
                             <Icon name="chev" className="ic dim" />
                           </td>
                         </tr>
                       );
-                    })
-                  )}
-                </tbody>
-              </table>
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -449,7 +586,9 @@ export function DossierPage({
                           {ev.desc}
                         </div>
                       </div>
-                      <span className="tag">{ev.source}</span>
+                      <span className="tag">
+                        {ev.source} · {ev.kind}
+                      </span>
                     </div>
                   </React.Fragment>
                 );
@@ -648,6 +787,47 @@ export function DossierPage({
               </div>
             )}
           </div>
+
+          {metrics && (
+            <div className="pan">
+              <div className="ph">
+                <h3>Source Execution Accounting</h3>
+                <span className="tag">
+                  {metrics.attempted} / {metrics.eligible} attempted
+                </span>
+              </div>
+              <div className="sum" style={{ border: 0 }}>
+                <div>
+                  <span className="lbl">Registered</span>
+                  <b>{metrics.registered}</b>
+                </div>
+                <div>
+                  <span className="lbl">Eligible</span>
+                  <b>{metrics.eligible}</b>
+                </div>
+                <div>
+                  <span className="lbl">Succeeded</span>
+                  <b style={{ color: "var(--ok)" }}>{metrics.succeeded}</b>
+                </div>
+                <div>
+                  <span className="lbl">No match</span>
+                  <b className="mut">{metrics.no_match}</b>
+                </div>
+                <div>
+                  <span className="lbl">Blocked / Limit</span>
+                  <b style={{ color: "var(--warn)" }}>
+                    {metrics.blocked + metrics.rate_limited}
+                  </b>
+                </div>
+                <div>
+                  <span className="lbl">Errors / Skipped</span>
+                  <b style={{ color: "var(--bad)" }}>
+                    {metrics.error + metrics.unavailable + metrics.skipped}
+                  </b>
+                </div>
+              </div>
+            </div>
+          )}
 
           {directLinks.length > 0 && (
             <div className="pan">
