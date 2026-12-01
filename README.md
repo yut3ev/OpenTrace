@@ -17,7 +17,7 @@
 
 ## 1. Overview
 
-**OpenTrace OSINT** is a modular, high-performance, evidence-first digital footprint investigation platform. Inspired by the speed, multi-source breadth, and clarity of modern intelligence tools like Fingerprint.to, OpenTrace performs structured investigations across usernames, email addresses, phone-number metadata, public names, and web sources.
+**OpenTrace OSINT** is a modular, high-performance, evidence-first digital footprint investigation platform. OpenTrace performs structured, bounded investigations across **usernames, email addresses, phone-number metadata, public names, web domains, IP addresses, public Telegram channels, and breach exposure metadata**.
 
 The platform relies **strictly on lawful, public, and open sources** with zero paid API requirements ($0/month operating cost). Every finding includes cryptographic evidence provenance (`SHA-256`), conservative status classifications, and transparent confidence ratings.
 
@@ -89,44 +89,65 @@ flowchart TD
 
 ## 5. Source Integrations Catalog
 
-OpenTrace includes **149 active, tested source adapters** operating 100% free with zero paid API dependencies:
+OpenTrace includes **1,185+ active execution adapters** and **156 manifest sources** operating 100% free with zero paid API dependencies (plus **100 curated direct-search references**):
 
-- **Username Discovery (118 Platforms):**
-  - *Developer & Code Registries (37):* GitHub, GitLab, Bitbucket, Docker Hub, PyPI, npm, Hugging Face, Codeberg, Hashnode, Kaggle, Replit, SourceForge, Packagist, RubyGems, Crates.io, Stack Exchange, Devpost, HackerRank, Codewars, Codecademy, GeeksforGeeks, Topcoder, WakaTime, Hack The Box, Bugcrowd, Launchpad, asciinema, AnkiWeb, freeCodeCamp, Coderwall, Lobsters, MIT Scratch, Exercism, Weblate, Gitea, SourceHut, Pastebin.
-  - *Social, Publishing & Communities (45):* Mastodon, Bluesky, Reddit, Keybase, Hacker News, Wikipedia, DEV.to, Medium, Substack, Tumblr, Disqus, Product Hunt, About.me, Linktree, Buy Me a Coffee, Patreon, Pinterest, Flickr, Vimeo, Quora, Discourse Meta, F-Droid Community, Bitwarden Forum, Wikiquote, Wiktionary, Wikivoyage, WordPress.com, Blogger, LiveJournal, Telegra.ph, Vero, Gravatar Profiles, OpenSea, Trello, Scratch Community, Goodreads, Letterboxd, Last.fm, Strava, Duolingo, TryHackMe, LeetCode, Codeforces, Telegram.
-  - *Creative, Media & Gaming (36):* Behance, Dribbble, DeviantArt, ArtStation, 500px, SmugMug, Pixiv, Wattpad, Internet Archive, Instructables, SoundCloud, Bandcamp, Mixcloud, Audiomack, ReverbNation, Freesound, Audioboom, Trakt.tv, MyAnimeList, AniList, Chess.com, Lichess, Steam Community, Twitch, itch.io, Speedrun.com, Roblox, osu!, NameMC, Kongregate, Newgrounds, BoardGameGeek, Chessgames, SpigotMC, Nexus Mods.
-- **Email Metadata & Security (13 Modules):** RFC syntax validation, DNS MX resolution, disposable domain detection (500+ domains), public Gravatar profiles, SPF/DMARC/DKIM records, GitHub commit attribution, PGP HKP keyservers, CrossRef author DOIs, ICANN RDAP gateway, RFC 9116 `security.txt`, crt.sh Certificate Transparency, and optional authorized verifiers (HaveIBeenPwned, Hunter).
-- **Phone Number Analysis (7 Modules):** ITU-T E.164 normalization, international format representations, national carrier prefix allocation, geographic timezone resolution, number validation, and optional authorized verifiers (Numverify, Twilio HLR).
-- **Name & Scholarly Records (9 Modules):** Wikidata Q-identities, Wikipedia notable biographies, Wikipedia full-text, Semantic Scholar academic graph, DBLP bibliography, OpenAlex scientific index, CrossRef metadata, arXiv preprints, and search query builder.
-- **Public Web Search (2 Modules):** DuckDuckGo Instant Answer API and Open Web Search Gateway.
+- **Username Discovery (855+ Platforms):**
+  - Powered by unified **WhatsMyName**, **Sherlock**, **Maigret**, **GoSearch**, and native platform adapters across Developer & Code Registries, Social & Communities, Gaming & Creative, Knowledge & Learning, Forums & Blogging, and Registries & Identity.
+- **Email Metadata, Breach & Security (18+ Modules):** RFC syntax validation, DNS MX/SPF/DMARC/DKIM audits, disposable domain detection (500+ domains), public Gravatar profiles, GitHub commit attribution, PGP HKP keyservers, breach metadata aggregation, and k-Anonymity password checks (SHA-1 5-char prefix only).
+- **Phone Number Analysis (14+ Modules):** ITU-T E.164 normalization, international format representations, national carrier prefix allocation, geographic timezone resolution, number validation, and optional authorized verifiers.
+- **Name & Scholarly Records (24+ Modules):** Wikidata Q-identities, Wikipedia biographies, Semantic Scholar academic graph, DBLP bibliography, OpenAlex scientific index, CrossRef metadata, and arXiv preprints.
+- **Web, DNS, TLS & IP Intelligence (29+ Modules):** WHOIS/RDAP, DNS records, `crt.sh` Certificate Transparency logs, RFC 9116 `security.txt`, ASN & geolocation lookups, and DuckDuckGo / Open Web passive discovery.
+- **Telegram Public Intelligence (7 Evaluated Engines):** Native public profile & `t.me/s/` channel/post extraction (`silvertgosint`, `Telerecon`, `TeleGraphite`, `tme-s`, `Telephasma`, `tgspyder`, plus optional `TELEGRAM_BOT_TOKEN` authorized scope via `tosint`).
 
 ---
 
-## 6. Screenshots Gallery
+## 6. Screenshots Gallery & Analyst Usage Guide
 
 <p align="center">
-  <b>Landing Page & Ethical Intelligence Overview</b><br />
+  <b>Landing Page &amp; Live Reconnaissance Overview</b><br />
   <img src="docs/assets/screenshot-landing.png" alt="OpenTrace Landing Page" width="90%" />
 </p>
 
 <p align="center">
-  <b>Investigation Dashboard & Search Console</b><br />
-  <img src="docs/assets/screenshot-dashboard.png" alt="OpenTrace Search Dashboard" width="90%" />
+  <b>Operational Reconnaissance Console (Live SSE Streaming)</b><br />
+  <img src="docs/assets/screenshot-dashboard.png" alt="OpenTrace Investigation Console" width="90%" />
 </p>
 
 <p align="center">
-  <b>149-Source Catalog & Status Explorer</b><br />
+  <b>1,185+ Source Catalog &amp; Adapter Registry</b><br />
   <img src="docs/assets/screenshot-sources.png" alt="OpenTrace Sources Catalog" width="90%" />
 </p>
+
+### How to Use OpenTrace (Step-by-Step Analyst Workflow)
+
+```mermaid
+flowchart LR
+    A["1. Sign In / Register<br/>(#/register or #/login)"] --> B["2. Launch Scan<br/>(Console · Presets &amp; Filters)"]
+    B --> C["3. Stream Findings<br/>(Live SSE · Evidence Drawer)"]
+    C --> D["4. Inspect Dossier<br/>(6 Tabs · Force Graph · GEOINT)"]
+    D --> E["5. Export &amp; Audit<br/>(JSON · CSV · GraphML · HTML · WARC)"]
+```
+
+1. **Create an Analyst Account (`#/register`)**: Sign up locally — all investigations are tenant-isolated to your workspace. Press **`Ctrl+K`** (or **`Cmd+K`**) anywhere inside the app to open the **Command Palette** and jump between views or recent dossiers instantly.
+2. **Run an Investigation (`#/app/console`)**:
+   - Choose a preset (**Quick** / **Standard** / **Deep**) and switch between **Unified** (single target: `username`, `email`, `phone`, `name`, `web`, `ip`) or **Multi-Field** mode.
+   - Filter by the **6 Source Categories**, optionally run a **Dry run** to preview eligible modules and estimated runtime, then click **Launch Investigation** to watch findings stream live via SSE.
+   - Click any row in **Current findings** to open the **Evidence Drawer** with raw payloads, HTTP status, and SHA-256 provenance.
+3. **Explore the 6-Tab Dossier (`#/app/dossier`)**:
+   - **Profile & Accounts** · **Activity Timeline** (UTC chronological) · **Public Media** · **Link Analysis Graph** (interactive Canvas force-directed spiderweb with drag, zoom, pin, physics sliders, correlation arcs, and PNG/JSON/GraphML export) · **Geospatial GEOINT** (map + local EXIF GPS extractor) · **Raw Evidence & Sources** (with curated Direct Search Links).
+4. **Specialized Modules**:
+   - **Telegram Lookup (`#/app/telegram`)**: Query public `@username` profiles or `t.me/s/<channel>` public channels/posts, run adapter self-tests, and export HTML/JSON reports.
+   - **Leaks & Exposure (`#/app/leaks`)**: Check metadata exposure across emails, usernames, names, phones, domains, and IPs, plus run local **k-Anonymity** password prefix checks (secrets are never displayed).
+   - **System Health & Verification (`#/app/health`)**: Run live self-healing audits across all 8 architectural pillars directly from the UI.
 
 ---
 
 ## 7. Technology Stack
 
 - **Backend:** Python 3.11+ / FastAPI / Pydantic v2 / HTTPX / Typer / Rich / bcrypt / PyJWT
-- **Frontend:** React 18 / TypeScript / Vite / Tailwind CSS / Lucide React / Axios
-- **Storage:** SQLite (WAL mode, foreign keys, versioned migrations) & Thread-safe Async Memory Storage
-- **Security & Quality:** Ruff (linter/formatter) / Mypy (strict type checking) / Pytest (136 unit & integration tests) / Playwright (E2E browser tests)
+- **Frontend:** React 18 / TypeScript / Vite / Self-Hosted WOFF2 Typography / Canvas Force-Directed Graph
+- **Storage:** SQLite (WAL mode, foreign keys, versioned migrations), PostgreSQL, & Thread-safe Async Memory Storage
+- **Security & Quality:** Ruff (linter/formatter) / Mypy (strict type checking) / Pytest (332 unit & integration tests) / Built-in Self-Healing Audit (`opentrace.audit`)
 - **Deployment:** Docker / Docker Compose / Multi-stage container builds
 
 ---
@@ -284,18 +305,23 @@ All protected endpoints accept `Authorization: Bearer <JWT>` or `X-API-Key: <KEY
 | `POST` | `/api/v1/auth/register` | Register a new user account |
 | `POST` | `/api/v1/auth/login` | Authenticate and obtain JWT access token |
 | `GET` | `/api/v1/auth/me` | Retrieve profile of currently authenticated user |
-| `POST` | `/api/v1/investigations` | Start a new synchronous or background investigation |
+| `POST` | `/api/v1/investigations` | Start a new synchronous investigation |
+| `POST` | `/api/v1/investigations/stream` | Start an investigation asynchronously for live SSE streaming |
+| `POST` | `/api/v1/investigations/dry-run` | Preview eligible modules and estimated runtime without executing |
 | `GET` | `/api/v1/investigations/{id}` | Retrieve investigation status, findings, and metrics |
 | `GET` | `/api/v1/investigations/{id}/events` | Real-time Server-Sent Events (SSE) stream |
 | `POST` | `/api/v1/investigations/{id}/cancel` | Cancel an ongoing investigation (retains partial findings) |
 | `POST` | `/api/v1/investigations/{id}/retry` | Retry failed, rate-limited, or unavailable adapters |
 | `DELETE` | `/api/v1/investigations/{id}` | Delete investigation and associated findings |
-| `GET` | `/api/v1/sources` | Filter and search the 149 source manifest registry |
-| `GET` | `/api/v1/sources/{id}` | Inspect metadata, limits, and capabilities of a source |
-| `GET` | `/api/v1/stats` | Platform coverage metrics and status distribution |
-| `GET` | `/api/v1/investigations/{id}/export?format=json` | Export sanitized JSON investigation report |
-| `GET` | `/api/v1/investigations/{id}/export?format=csv` | Export CSV report with anti-formula injection safeguards |
-| `GET` | `/api/v1/investigations/{id}/export?format=html` | Export self-contained HTML report with CSP protection |
+| `GET` | `/api/v1/sources` | Filter and search the source manifest registry |
+| `PATCH` | `/api/v1/sources/{id}` | Enable or disable a source module at runtime |
+| `GET` | `/api/v1/stats` | Platform coverage metrics, adapter counts, and 90-day series |
+| `POST` | `/api/v1/telegram/investigate` | Run public Telegram profile/channel intelligence lookup |
+| `POST` | `/api/v1/breach/search` | Check breach/paste exposure metadata (no secrets exposed) |
+| `GET` | `/api/v1/audit` / `POST /api/v1/audit/verify` | Query and verify tamper-evident hash-chained audit log |
+| `GET` / `POST` / `DELETE` | `/api/v1/tokens` | Manage SHA-256-hashed personal access tokens |
+| `GET` | `/api/v1/health/system-verification` | Retrieve or run live 8-pillar system verification audit |
+| `GET` | `/api/v1/investigations/{id}/export` | Export `json`, `csv`, `html`, `graphml`, `graph_json`, `warc`, `custody`, `stix`, or `misp` |
 
 Interactive Swagger documentation is available at [`/docs`](http://localhost:8000/docs).
 
@@ -331,7 +357,7 @@ To provide true persistent storage with zero cost:
 OpenTrace maintains 100% mocked offline tests to guarantee deterministic CI/CD verification:
 
 ```bash
-# Run complete test suite (136 tests)
+# Run complete test suite (332 tests)
 pytest -v
 
 # Run with test coverage analysis
@@ -384,9 +410,9 @@ For full security policy and vulnerability disclosure instructions, see [SECURIT
 - **Soft-404 Detection:** Some web platforms return HTTP 200 responses with custom HTML error pages. OpenTrace uses content pattern heuristics to catch these, but platforms frequently alter their markup.
 - **Public IP Throttling:** Cloud providers sharing IP addresses (e.g., shared egress IPs) may experience upstream rate limiting faster than residential IPs.
 - **Roadmap:**
+  - [x] Interactive force-directed graph visualization of discovered entity clusters.
+  - [x] Scheduled recurring investigations with diff alerting.
   - [ ] Webhook notifications upon investigation completion.
-  - [ ] Interactive graph visualization of discovered entity clusters.
-  - [ ] Scheduled recurring investigations with diff alerting.
   - [ ] Additional scholarly and code registry adapters.
 
 ---
