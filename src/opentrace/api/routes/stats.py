@@ -34,6 +34,7 @@ class PlatformStatsResponse(BaseModel):
     sources_by_target: dict[str, int]
     adapters_by_target: dict[str, int]
     adapters_by_status: dict[str, int]
+    adapters_by_category: dict[str, int] = Field(default_factory=dict)
     requires_api_key_count: int
     category_coverage: dict[str, dict[str, int]] = {}
     # Extended live telemetry for Overview & Analytics (non-breaking defaults)
@@ -83,6 +84,7 @@ async def get_platform_stats(
 
     adapters_by_target: dict[str, int] = {}
     adapters_by_status: dict[str, int] = {}
+    adapters_by_category: dict[str, int] = {}
     category_coverage: dict[str, dict[str, int]] = {}
     requires_key_count = 0
     active_count = 0
@@ -94,6 +96,8 @@ async def get_platform_stats(
         is_cfg = mod.is_configured()
         eff_status = mod.effective_status() if is_en else "disabled"
         adapters_by_status[eff_status] = adapters_by_status.get(eff_status, 0) + 1
+        cat_name = mod.metadata.category or "general"
+        adapters_by_category[cat_name] = adapters_by_category.get(cat_name, 0) + 1
         if mod.metadata.requires_api_key:
             requires_key_count += 1
         if not is_en:
@@ -205,6 +209,7 @@ async def get_platform_stats(
         sources_by_target=sources_by_target,
         adapters_by_target=adapters_by_target,
         adapters_by_status=adapters_by_status,
+        adapters_by_category=adapters_by_category,
         requires_api_key_count=requires_key_count,
         category_coverage=category_coverage,
         investigations_by_status=inv_by_status,

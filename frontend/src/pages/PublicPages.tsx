@@ -40,8 +40,13 @@ export function HomePage({
     const counts: Record<string, number> = {};
     for (const c of REFERENCE_CATEGORIES) counts[c.id] = 0;
 
-    if (stats?.sources_by_category && Object.keys(stats.sources_by_category).length > 0) {
-      for (const [rawCat, cnt] of Object.entries(stats.sources_by_category)) {
+    const catSource =
+      stats?.adapters_by_category && Object.keys(stats.adapters_by_category).length > 0
+        ? stats.adapters_by_category
+        : stats?.sources_by_category;
+
+    if (catSource && Object.keys(catSource).length > 0) {
+      for (const [rawCat, cnt] of Object.entries(catSource)) {
         const mapped = mapToReferenceCategory(rawCat);
         counts[mapped] = (counts[mapped] || 0) + cnt;
       }

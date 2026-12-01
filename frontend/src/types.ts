@@ -160,6 +160,7 @@ export interface PlatformStats {
   sources_by_target: Record<string, number>;
   adapters_by_target?: Record<string, number>;
   adapters_by_status?: Record<string, number>;
+  adapters_by_category?: Record<string, number>;
   requires_api_key_count?: number;
   category_coverage?: Record<string, Record<string, number>>;
   investigations_by_status?: Record<string, number>;
