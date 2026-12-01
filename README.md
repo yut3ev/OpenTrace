@@ -13,6 +13,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
 </p>
 
+<p align="center">
+  <img src="docs/assets/opentrace-animated-hero.svg" alt="OpenTrace OSINT Live Telemetry" width="100%" />
+</p>
+
 ---
 
 ## 1. Overview
@@ -120,13 +124,12 @@ OpenTrace includes **1,185+ active execution adapters** and **156 manifest sourc
 
 ### How to Use OpenTrace (Step-by-Step Analyst Workflow)
 
-```mermaid
-flowchart LR
-    A["1. Sign In / Register<br/>(#/register or #/login)"] --> B["2. Launch Scan<br/>(Console · Presets &amp; Filters)"]
-    B --> C["3. Stream Findings<br/>(Live SSE · Evidence Drawer)"]
-    C --> D["4. Inspect Dossier<br/>(6 Tabs · Force Graph · GEOINT)"]
-    D --> E["5. Export &amp; Audit<br/>(JSON · CSV · GraphML · HTML · WARC)"]
-```
+<p align="center">
+  <img src="docs/assets/opentrace-pipeline-animated.svg" alt="OpenTrace OSINT Animated Investigation Pipeline" width="100%" />
+</p>
+
+> [!TIP]
+> Press **`Ctrl+K`** (or **`Cmd+K`** on macOS) anywhere inside the workspace to open the **Command Palette** and jump between Console, Dossier, Telegram, Leaks, Sources, and System Health.
 
 1. **Create an Analyst Account (`#/register`)**: Sign up locally — all investigations are tenant-isolated to your workspace. Press **`Ctrl+K`** (or **`Cmd+K`**) anywhere inside the app to open the **Command Palette** and jump between views or recent dossiers instantly.
 2. **Run an Investigation (`#/app/console`)**:

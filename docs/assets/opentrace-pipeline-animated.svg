@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 176" width="100%" role="img" aria-label="OpenTrace OSINT Animated Investigation Pipeline">
+  <defs>
+    <linearGradient id="pbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090b10"/>
+      <stop offset="100%" stop-color="#0d121c"/>
+    </linearGradient>
+    <path id="flowPath" d="M 150 88 L 450 88 L 750 88 L 1050 88"/>
+  </defs>
+
+  <rect width="1200" height="176" rx="12" fill="url(#pbg)" stroke="#1b2434" stroke-width="1.5"/>
+
+  <!-- Connecting trace line -->
+  <line x1="150" y1="88" x2="1050" y2="88" stroke="#1e2a3a" stroke-width="2.5" stroke-dasharray="6 6"/>
+
+  <!-- Animated signal packets flowing along pipeline -->
+  <circle r="5" fill="#2dd4bf">
+    <animateMotion dur="3.6s" repeatCount="indefinite">
+      <mpath href="#flowPath"/>
+    </animateMotion>
+  </circle>
+  <circle r="4" fill="#a78bfa">
+    <animateMotion dur="3.6s" begin="1.2s" repeatCount="indefinite">
+      <mpath href="#flowPath"/>
+    </animateMotion>
+  </circle>
+  <circle r="4" fill="#4ade80">
+    <animateMotion dur="3.6s" begin="2.4s" repeatCount="indefinite">
+      <mpath href="#flowPath"/>
+    </animateMotion>
+  </circle>
+
+  <!-- Stage 1 -->
+  <g transform="translate(30, 24)">
+    <rect width="246" height="128" rx="10" fill="#0d1119" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="1.4"/>
+    <text x="20" y="32" fill="#2dd4bf" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">01 · QUERY</text>
+    <text x="20" y="60" fill="#eef2f6" font-family="Inter, sans-serif" font-size="16" font-weight="700">Target Normalization</text>
+    <text x="20" y="84" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">Username, Email, Phone, Name,</text>
+    <text x="20" y="102" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">Web, IP, Telegram &amp; Leaks</text>
+  </g>
+
+  <!-- Stage 2 -->
+  <g transform="translate(328, 24)">
+    <rect width="246" height="128" rx="10" fill="#0d1119" stroke="#f5a524" stroke-opacity="0.55" stroke-width="1.4"/>
+    <text x="20" y="32" fill="#f5a524" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">02 · INTERROGATE</text>
+    <text x="20" y="60" fill="#eef2f6" font-family="Inter, sans-serif" font-size="16" font-weight="700">1,185+ Live Adapters</text>
+    <text x="20" y="84" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">Bounded async scheduler with</text>
+    <text x="20" y="102" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">SSE live streaming &amp; Anti-SSRF</text>
+  </g>
+
+  <!-- Stage 3 -->
+  <g transform="translate(626, 24)">
+    <rect width="246" height="128" rx="10" fill="#0d1119" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="1.4"/>
+    <text x="20" y="32" fill="#a78bfa" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">03 · CORRELATE</text>
+    <text x="20" y="60" fill="#eef2f6" font-family="Inter, sans-serif" font-size="16" font-weight="700">Entity &amp; Link Graph</text>
+    <text x="20" y="84" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">Force-directed spiderweb graph,</text>
+    <text x="20" y="102" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">GEOINT &amp; timeline synthesis</text>
+  </g>
+
+  <!-- Stage 4 -->
+  <g transform="translate(924, 24)">
+    <rect width="246" height="128" rx="10" fill="#0d1119" stroke="#4ade80" stroke-opacity="0.55" stroke-width="1.4"/>
+    <text x="20" y="32" fill="#4ade80" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">04 · PRESERVE</text>
+    <text x="20" y="60" fill="#eef2f6" font-family="Inter, sans-serif" font-size="16" font-weight="700">Forensic Export</text>
+    <text x="20" y="84" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">SHA-256 WARC, STIX 2.1, MISP,</text>
+    <text x="20" y="102" fill="#8d98a8" font-family="Inter, sans-serif" font-size="12">GraphML, CSV, JSON &amp; HTML</text>
+  </g>
+</svg>
