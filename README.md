@@ -327,11 +327,11 @@ Interactive Swagger documentation is available at [`/docs`](http://localhost:800
 
 ---
 
-## 15. Production Deployment (Render + Vercel + PostgreSQL)
+## 15. Production Deployment (Docker / Render + PostgreSQL)
 
-OpenTrace is architected for seamless zero-cost deployment on public cloud free tiers:
+OpenTrace is architected for seamless self-hosted Docker or cloud deployment:
 
-### Backend Deployment on Render (FastAPI + Docker + PostgreSQL)
+### Backend & Database Deployment on Render (FastAPI + Docker + PostgreSQL)
 Render's Free Web Service plan runs containers with an ephemeral filesystem, and **Render Disks (`disk:`) are not supported on the free plan**.
 To provide true persistent storage with zero cost:
 1. Connect your repository to [Render](https://render.com) and click **New > Blueprint Instance**.
@@ -339,16 +339,8 @@ To provide true persistent storage with zero cost:
    - **`opentrace-api`**: FastAPI Docker Web Service built using the repository `Dockerfile`. Listens dynamically on Render's `$PORT`, with health checks at `/health` (HTTP 200).
    - **`opentrace-db`**: Free Managed PostgreSQL database instance, with `DATABASE_URL` automatically connected to the API.
 3. OpenTrace automatically applies database migrations on startup.
-4. Once deployed, copy your backend URL (e.g. `https://opentrace-api.onrender.com`).
 
-*(Alternative: You can also use serverless PostgreSQL providers like [Neon.tech](https://neon.tech) or [Supabase](https://supabase.com) by setting `DATABASE_URL` in your Render environment variables).*
-
-### Frontend Deployment on Vercel (React + TypeScript + Vite)
-1. Import your `OpenTrace-OSINT` repository into [Vercel](https://vercel.com).
-2. Under **Project Settings > Environment Variables**, add:
-   - `VITE_API_BASE_URL`: `https://opentrace-api.onrender.com` (your Render backend URL without trailing slash).
-3. Click **Deploy**. Vercel compiles the React SPA with automatic HTTPS and SPA routing via `vercel.json`.
-4. In your Render Dashboard, add your Vercel frontend URL to `OPENTRACE_CORS_ORIGINS` (e.g. `https://opentrace-osint.vercel.app,http://localhost:5173`).
+*(Alternative: You can also use serverless PostgreSQL providers like [Neon.tech](https://neon.tech) or [Supabase](https://supabase.com) by setting `DATABASE_URL` in your environment variables, or deploy both backend and frontend together via `docker compose up --build -d`.)*
 
 ---
 

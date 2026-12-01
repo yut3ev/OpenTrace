@@ -37,7 +37,7 @@ services:
       - key: OPENTRACE_AUTH_RATE_LIMIT_PER_MINUTE
         value: "10"
       - key: OPENTRACE_CORS_ORIGINS
-        value: "https://opentrace.vercel.app,http://localhost:5173,http://localhost:3000"
+        value: "http://localhost:5173,http://localhost:3000"
 
 databases:
   # Free Managed PostgreSQL Database on Render for persistent production storage
