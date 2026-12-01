@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/tests-309%20passed-brightgreen.svg" alt="309 Tests Passed" />
-  <img src="https://img.shields.io/badge/sources-100%20curated%20%7C%20149+%20modules-blue.svg" alt="Curated & Active Sources" />
+  <img src="https://img.shields.io/badge/tests-332%20passed-brightgreen.svg" alt="332 Tests Passed" />
+  <img src="https://img.shields.io/badge/sources-100%20curated%20%7C%201%2C185+%20adapters-blue.svg" alt="Curated & Active Sources" />
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React-18.3+-61DAFB.svg?logo=react" alt="React 18" />
@@ -25,7 +25,7 @@ The platform relies **strictly on lawful, public, and open sources** with zero p
 
 ## 2. Key Features
 
-- **Broad Multi-Source Coverage:** 155+ fully registered and tested public source adapters spanning social networks, code repositories, multilingual name intelligence, gaming platforms, DNS records, Certificate Transparency logs, public registries, and scholarly indexes.
+- **Broad Multi-Source Coverage:** 1,185+ active execution adapters and 156 manifest sources spanning social networks, code repositories, multilingual name intelligence, gaming platforms, DNS records, Certificate Transparency logs, IP/ASN infrastructure, Telegram intelligence, breach metadata, and scholarly indexes.
 - **Deep Profile Extraction & Unified SOCMINT:** Extract rich public profile metadata (display names, public bios, high-res avatar URLs, follower metrics, public activity events, and media galleries) unified into structured intelligence dossiers.
 - **Interactive Link Graph Investigation:** Interactive canvas visualizer featuring force-directed layouts, entity-type filtering, degree centrality analysis, shortest path calculations, and graph exports.
 - **GEOINT Mapping & Spatial Contradiction Engine:** Built-in offline gazetteer with distance calculation (Haversine) detecting geospatial anomalies across disparate public profiles.
@@ -53,12 +53,12 @@ flowchart TD
     Orch["Investigation Orchestrator<br/>(Input Validation, Normalization, Event Bus)"]
     Scheduler["Bounded Concurrency Scheduler<br/>(Global & Per-Host Semaphores, Timeouts)"]
     
-    subgraph Adapters ["149 Active Source Adapters"]
-        UserAdapters["Username Modules (118)<br/>GitHub, GitLab, Mastodon, Reddit, Steam, etc."]
-        EmailAdapters["Email Modules (13)<br/>DNS MX, SPF/DMARC, Gravatar, PGP, GitHub Commits"]
-        PhoneAdapters["Phone Modules (7)<br/>E.164, Numbering Plans, Carrier Allocation"]
-        NameAdapters["Name & Scholar Modules (9)<br/>Wikidata, Wikipedia, CrossRef, Semantic Scholar"]
-        WebAdapters["Web Discovery Modules (2)<br/>DuckDuckGo, Open Web Gateway"]
+    subgraph Adapters ["1,185+ Active Source Adapters"]
+        UserAdapters["Username Modules (855+)<br/>WhatsMyName, Sherlock, Maigret, GoSearch, GitHub, etc."]
+        EmailAdapters["Email & Breach Modules (18+)<br/>DNS MX, SPF/DMARC, Gravatar, PGP, Breach Metadata"]
+        PhoneAdapters["Phone Modules (14+)<br/>E.164, Numbering Plans, Carrier Allocation"]
+        NameAdapters["Name & Scholar Modules (24+)<br/>Wikidata, Wikipedia, CrossRef, Semantic Scholar"]
+        WebAdapters["Web & IP Modules (29+)<br/>RDAP, DNS, TLS, ASN, Geolocation, Open Web"]
     end
     
     Storage["Data Storage Layer<br/>(SQLite with WAL Mode / Async Thread-Safe In-Memory)"]
@@ -78,11 +78,12 @@ flowchart TD
 
 | Search Type | Canonical Key | Description | Example Target |
 |:---|:---|:---|:---|
-| **Username** | `username` | Searches across 118 public platforms (dev, social, gaming, blogging) with custom response validation to eliminate soft-404 false positives. | `octocat`, `torvalds` |
+| **Username** | `username` | Searches across 855+ public platforms (WhatsMyName, Sherlock, Maigret, GoSearch, dev, social, gaming) with soft-404 false-positive filtering. | `octocat`, `torvalds` |
 | **Email** | `email` | Performs RFC 5321 syntax verification, DNS MX/SPF/DMARC infrastructure audits, throwaway domain checks, public Gravatar profiles, and GitHub commit handle discovery. | `user@example.com` |
 | **Phone** | `phone` | ITU-T E.164 normalization, international dial formats, carrier prefix allocation, geographic timezone derivation, and number type validation. | `+14155552671` |
 | **Name** | `name` | Encyclopedic identity resolution via Wikidata entities, Wikipedia biographical entries, and scholarly indexing across Semantic Scholar, CrossRef, and arXiv. | `Alan Turing`, `Ada Lovelace` |
-| **Web** | `web` | Multi-engine passive discovery via DuckDuckGo Instant Answers and targeted boolean search query formulations. | `example domain`, `security research` |
+| **Web** | `web` | Domain WHOIS/RDAP, DNS, TLS certificate transparency, and passive web discovery. | `example.org` |
+| **IP** | `ip` | ASN, RDAP, geolocation, and passive CTI/threat-intel lookups. | `8.8.8.8` |
 
 ---
 
