@@ -27,6 +27,13 @@ export interface InvestigationRequest {
   max_pivot_depth?: number;
   max_pivot_budget?: number;
   profile?: "quick" | "standard" | "deep" | "selected" | "custom";
+  country?: string;
+  city?: string;
+  organization?: string;
+  profession?: string;
+  case_name?: string;
+  tags?: string[];
+  concurrency?: number;
 }
 
 export interface Finding {
@@ -115,6 +122,10 @@ export interface ModuleInfo {
   implementation_status: "implemented" | "planned" | "disabled" | string;
   source: string;
   limitations: string[];
+  category?: string;
+  access_type?: string;
+  requires_api_key?: boolean;
+  is_configured?: boolean;
 }
 
 export interface ManifestSource {
@@ -130,6 +141,10 @@ export interface ManifestSource {
   limitations: string[];
   api_url?: string;
   is_active: boolean;
+  enabled?: boolean;
+  requires_api_key?: boolean;
+  is_configured?: boolean;
+  health_state?: "active" | "degraded" | "disabled" | "missing_credentials" | "planned" | "unavailable" | string;
   canonical_domain?: string;
   provider?: string;
   execution_engine?: string;
@@ -147,6 +162,49 @@ export interface PlatformStats {
   adapters_by_status?: Record<string, number>;
   requires_api_key_count?: number;
   category_coverage?: Record<string, Record<string, number>>;
+  investigations_by_status?: Record<string, number>;
+  findings_by_status?: Record<string, number>;
+  findings_by_category?: Record<string, number>;
+  avg_confidence_pct?: number;
+  active_sources_count?: number;
+  degraded_sources_count?: number;
+  disabled_sources_count?: number;
+  missing_credentials_count?: number;
+  daily_investigations_90d?: Array<{ date: string; count: number }>;
+  top_sources_hit_rate?: Array<{ source_name: string; attempts: number; hits: number; hit_rate_pct: number }>;
+  recent_activity?: Array<{ id: string; action: string; actor: string; object: string; created_at: string }>;
+  supported_target_types?: string[];
+  storage_mode?: string;
+  environment?: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  created_at: string;
+  actor: string;
+  action: string;
+  object: string;
+  ip_address?: string | null;
+  hash: string;
+  prev_hash: string;
+}
+
+export interface PersonalToken {
+  id: string;
+  name: string;
+  preview: string;
+  token?: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at?: string | null;
+  expires_at?: string | null;
+}
+
+export interface DryRunResponse {
+  eligible_sources: number;
+  module_ids: string[];
+  estimated_seconds: number;
+  warnings: string[];
 }
 
 export interface User {

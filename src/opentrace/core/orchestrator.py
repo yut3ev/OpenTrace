@@ -255,6 +255,115 @@ class InvestigationOrchestrator:
 
         return metrics
 
+    def dry_run(self, request: InvestigationRequest | dict[str, Any]) -> dict[str, Any]:
+        """Compute eligible modules and estimated runtime without executing network probes."""
+        req = InvestigationRequest(**request) if isinstance(request, dict) else request
+        normalized_targets, target_warnings = self._normalize_targets(req)
+        warnings: list[str] = list(target_warnings)
+        if not normalized_targets:
+            return {
+                "eligible_sources": 0,
+                "module_ids": [],
+                "estimated_seconds": 0.0,
+                "warnings": warnings or ["No valid targets provided."],
+            }
+        module_pairs, sel_warnings = self._select_modules(
+            req.modules, list(normalized_targets.keys()), profile=req.profile
+        )
+        warnings.extend(sel_warnings)
+        concurrency = req.concurrency or self.settings.max_concurrency or 5
+        max_timeout = max((m.metadata.timeout or 10.0 for m, _ in module_pairs), default=0.0)
+        est = round(
+            min(
+                req.max_runtime_seconds or self.settings.max_runtime,
+                max(2.0, (len(module_pairs) / max(1, concurrency)) * 1.4 + (max_timeout * 0.25)),
+            ),
+            1,
+        )
+        return {
+            "eligible_sources": len(module_pairs),
+            "module_ids": [m.metadata.id for m, _ in module_pairs],
+            "estimated_seconds": est if module_pairs else 0.0,
+            "warnings": warnings,
+        }
+
+    async def start_investigation_async(
+        self,
+        request: InvestigationRequest | dict[str, Any],
+        user_id: str | None = None,
+    ) -> InvestigationResponse:
+        """Initialize an investigation and launch execution asynchronously for SSE streaming."""
+        req = InvestigationRequest(**request) if isinstance(request, dict) else request
+        inv_id = str(uuid.uuid4())
+        created_at = datetime.now(UTC)
+        start_time = time.perf_counter()
+
+        normalized_targets, target_warnings = self._normalize_targets(req)
+        warnings: list[str] = list(target_warnings)
+
+        if not normalized_targets:
+            failed_resp = InvestigationResponse(
+                id=inv_id,
+                user_id=user_id,
+                status=InvestigationStatus.failed,
+                created_at=created_at,
+                completed_at=datetime.now(UTC),
+                request=req.model_dump(exclude_none=True),
+                findings=[],
+                entities=[],
+                edges=[],
+                summary=SummarySchema(total=0, by_status={}, duration_seconds=0.0),
+                warnings=warnings or ["No valid targets provided."],
+            )
+            await self.storage.save_investigation(failed_resp.model_dump(), user_id=user_id)
+            return failed_resp
+
+        module_pairs, selection_warnings = self._select_modules(
+            req.modules, list(normalized_targets.keys()), profile=req.profile
+        )
+        warnings.extend(selection_warnings)
+
+        initial_summary = SummarySchema(
+            total=0,
+            by_status={},
+            metrics=SourceMetrics(
+                registered=len(self.registry.list_all()),
+                eligible=len(module_pairs),
+                attempted=0,
+            ),
+        )
+        initial_resp = InvestigationResponse(
+            id=inv_id,
+            user_id=user_id,
+            status=InvestigationStatus.running,
+            created_at=created_at,
+            request=req.model_dump(exclude_none=True),
+            findings=[],
+            entities=[],
+            edges=[],
+            summary=initial_summary,
+            warnings=warnings,
+        )
+        await self.storage.save_investigation(initial_resp.model_dump(), user_id=user_id)
+
+        async def _runner() -> None:
+            # Yield one tick so SSE subscriber can attach to event_bus
+            await asyncio.sleep(0.05)
+            await self._execute_investigation_body(
+                inv_id=inv_id,
+                req=req,
+                created_at=created_at,
+                start_time=start_time,
+                normalized_targets=normalized_targets,
+                module_pairs=module_pairs,
+                warnings=warnings,
+                user_id=user_id,
+            )
+
+        task = asyncio.create_task(_runner())
+        self._active_tasks[inv_id] = task
+        return initial_resp
+
     async def run_investigation(
         self,
         request: InvestigationRequest | dict[str, Any],
@@ -312,6 +421,30 @@ class InvestigationOrchestrator:
         }
         await self.storage.save_investigation(initial_record, user_id=user_id)
 
+        return await self._execute_investigation_body(
+            inv_id=inv_id,
+            req=req,
+            created_at=created_at,
+            start_time=start_time,
+            normalized_targets=normalized_targets,
+            module_pairs=module_pairs,
+            warnings=warnings,
+            user_id=user_id,
+        )
+
+    async def _execute_investigation_body(
+        self,
+        *,
+        inv_id: str,
+        req: InvestigationRequest,
+        created_at: datetime,
+        start_time: float,
+        normalized_targets: dict[TargetType, str],
+        module_pairs: list[tuple[OSINTModule, TargetType]],
+        warnings: list[str],
+        user_id: str | None = None,
+    ) -> InvestigationResponse:
+        """Execute prepared investigation tasks, pivoting, correlation, and persistence."""
         await self.event_bus.publish(
             Event(
                 type=EventType.investigation_started,
@@ -347,6 +480,16 @@ class InvestigationOrchestrator:
         current_task = asyncio.current_task()
         if current_task:
             self._active_tasks[inv_id] = current_task
+
+        scheduler = (
+            BoundedScheduler(
+                global_concurrency=req.concurrency,
+                per_host_concurrency=self.settings.per_host_concurrency,
+                event_bus=self.event_bus,
+            )
+            if req.concurrency
+            else self.scheduler
+        )
 
         all_findings: list[dict[str, Any]] = []
         module_statuses: dict[str, str] = {}
@@ -414,7 +557,7 @@ class InvestigationOrchestrator:
 
             try:
                 await asyncio.wait_for(
-                    self.scheduler.execute_tasks(tasks, on_result=_on_module_result),
+                    scheduler.execute_tasks(tasks, on_result=_on_module_result),
                     timeout=max_runtime,
                 )
             except TimeoutError:
@@ -445,86 +588,86 @@ class InvestigationOrchestrator:
                     )
                 else:
                     current_depth = 0
-                while current_depth < req.max_pivot_depth:
-                    current_depth += 1
-                    # Extract entities from confirmed findings
-                    confirmed_findings = [
-                        f for f in all_findings if f.get("status") in ("found", "info")
-                    ]
-                    discovered_entities = extract_entities(confirmed_findings)
+                    while current_depth < req.max_pivot_depth:
+                        current_depth += 1
+                        # Extract entities from confirmed findings
+                        confirmed_findings = [
+                            f for f in all_findings if f.get("status") in ("found", "info")
+                        ]
+                        discovered_entities = extract_entities(confirmed_findings)
 
-                    # Find new candidate targets not yet searched
-                    new_targets: list[tuple[TargetType, str, str]] = []
-                    for entity in discovered_entities:
-                        if entity.type == "email":
-                            key = ("email", entity.value.lower())
-                            if key not in searched_targets:
-                                searched_targets.add(key)
-                                new_targets.append(
-                                    (TargetType.email, entity.value.lower(), entity.id)
-                                )
-                        elif entity.type == "username":
-                            u_val = entity.value.lower().strip()
-                            # Strict pivot guard: reject infrastructure handles and invalid username formats
-                            if (
-                                any(c in u_val for c in ["@", ".", "/", "\\", " "])
-                                or "_domain_" in u_val
-                                or "-vrsn" in u_val
-                                or len(u_val) < 2
-                                or len(u_val) > 40
-                            ):
-                                continue
-                            key = ("username", u_val)
-                            if key not in searched_targets:
-                                searched_targets.add(key)
-                                new_targets.append((TargetType.username, u_val, entity.id))
-                        elif entity.type == "phone":
-                            key = ("phone", entity.value)
-                            if key not in searched_targets:
-                                searched_targets.add(key)
-                                new_targets.append((TargetType.phone, entity.value, entity.id))
+                        # Find new candidate targets not yet searched
+                        new_targets: list[tuple[TargetType, str, str]] = []
+                        for entity in discovered_entities:
+                            if entity.type == "email":
+                                key = ("email", entity.value.lower())
+                                if key not in searched_targets:
+                                    searched_targets.add(key)
+                                    new_targets.append(
+                                        (TargetType.email, entity.value.lower(), entity.id)
+                                    )
+                            elif entity.type == "username":
+                                u_val = entity.value.lower().strip()
+                                # Strict pivot guard: reject infrastructure handles and invalid username formats
+                                if (
+                                    any(c in u_val for c in ["@", ".", "/", "\\", " "])
+                                    or "_domain_" in u_val
+                                    or "-vrsn" in u_val
+                                    or len(u_val) < 2
+                                    or len(u_val) > 40
+                                ):
+                                    continue
+                                key = ("username", u_val)
+                                if key not in searched_targets:
+                                    searched_targets.add(key)
+                                    new_targets.append((TargetType.username, u_val, entity.id))
+                            elif entity.type == "phone":
+                                key = ("phone", entity.value)
+                                if key not in searched_targets:
+                                    searched_targets.add(key)
+                                    new_targets.append((TargetType.phone, entity.value, entity.id))
 
-                    if not new_targets:
-                        break
+                        if not new_targets:
+                            break
 
-                    # Constrain to pivot budget limit
-                    budgeted_targets = new_targets[: req.max_pivot_budget]
+                        # Constrain to pivot budget limit
+                        budgeted_targets = new_targets[: req.max_pivot_budget]
 
-                    # Select modules for new targets
-                    pivot_tasks = []
-                    for t_type, t_val, origin_id in budgeted_targets:
-                        mods_for_type = self.registry.list_for_target(t_type)
-                        if req.modules:
-                            mods_for_type = [
-                                m for m in mods_for_type if m.metadata.id in req.modules
-                            ]
+                        # Select modules for new targets
+                        pivot_tasks = []
+                        for t_type, t_val, origin_id in budgeted_targets:
+                            mods_for_type = self.registry.list_for_target(t_type)
+                            if req.modules:
+                                mods_for_type = [
+                                    m for m in mods_for_type if m.metadata.id in req.modules
+                                ]
 
-                        for mod in mods_for_type:
-                            pivot_ctx: dict[str, Any] = {
-                                "investigation_id": inv_id,
-                                "target_type": t_type.value,
-                                "observed_at": datetime.now(UTC).isoformat(),
-                                "pivot_depth": current_depth,
-                                "pivoted_from_entity": origin_id,
-                            }
-                            pivot_tasks.append((mod, t_val, pivot_ctx))
-                            module_pairs.append((mod, t_type))
+                            for mod in mods_for_type:
+                                pivot_ctx: dict[str, Any] = {
+                                    "investigation_id": inv_id,
+                                    "target_type": t_type.value,
+                                    "observed_at": datetime.now(UTC).isoformat(),
+                                    "pivot_depth": current_depth,
+                                    "pivoted_from_entity": origin_id,
+                                }
+                                pivot_tasks.append((mod, t_val, pivot_ctx))
+                                module_pairs.append((mod, t_type))
 
-                    if not pivot_tasks:
-                        break
+                        if not pivot_tasks:
+                            break
 
-                    try:
-                        elapsed = time.perf_counter() - start_time
-                        remaining_runtime = max(5.0, max_runtime - elapsed)
-                        await asyncio.wait_for(
-                            self.scheduler.execute_tasks(pivot_tasks, on_result=_on_module_result),
-                            timeout=remaining_runtime,
-                        )
-                    except TimeoutError:
-                        warnings.append(
-                            f"Investigation hit global runtime limit during pivot layer {current_depth}."
-                        )
-                        break
+                        try:
+                            elapsed = time.perf_counter() - start_time
+                            remaining_runtime = max(5.0, max_runtime - elapsed)
+                            await asyncio.wait_for(
+                                scheduler.execute_tasks(pivot_tasks, on_result=_on_module_result),
+                                timeout=remaining_runtime,
+                            )
+                        except TimeoutError:
+                            warnings.append(
+                                f"Investigation hit global runtime limit during pivot layer {current_depth}."
+                            )
+                            break
 
             # Deduplicate findings
             deduped = deduplicate_findings(all_findings)

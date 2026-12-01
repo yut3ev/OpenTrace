@@ -75,6 +75,10 @@ class SourceResponse(BaseModel):
     limitations: list[str]
     api_url: str | None = None
     is_active: bool = False
+    enabled: bool = True
+    requires_api_key: bool = False
+    is_configured: bool = True
+    health_state: str = "active"
     canonical_domain: str | None = None
     provider: str | None = None
     execution_engine: str | None = None
@@ -138,6 +142,21 @@ async def list_sources(
             elif "user_scanner" in engine_str:
                 prov, eng = "UserScanner", "user_scanner"
 
+        mod_obj = registered_map.get(s.id)
+        is_enabled = registry.is_enabled(s.id) if mod_obj else False
+        req_key = (
+            mod_obj.metadata.requires_api_key if mod_obj else (s.access_type == "requires_api_key")
+        )
+        is_cfg = mod_obj.is_configured() if mod_obj else (not req_key)
+        if mod_obj:
+            h_state = (
+                "disabled"
+                if not is_enabled
+                else ("missing_credentials" if (req_key and not is_cfg) else "active")
+            )
+        else:
+            h_state = "planned" if s.status == "planned" else "unavailable"
+
         results.append(
             SourceResponse(
                 id=s.id,
@@ -151,7 +170,11 @@ async def list_sources(
                 description=s.description,
                 limitations=s.limitations,
                 api_url=s.api_url,
-                is_active=s.id in registered_ids,
+                is_active=(s.id in registered_ids) and is_enabled,
+                enabled=is_enabled if mod_obj else False,
+                requires_api_key=req_key,
+                is_configured=is_cfg,
+                health_state=h_state,
                 canonical_domain=_extract_domain(s.source_url),
                 provider=prov,
                 execution_engine=eng,
@@ -166,15 +189,17 @@ async def list_sources(
         if meta.id.startswith("telegram.") or meta.category.lower() == "telegram":
             target_str = "telegram"
 
+        is_enabled = registry.is_enabled(meta.id)
+        is_cfg = mod.is_configured()
         mod_status = (
             "requires_api_key"
             if meta.requires_api_key
-            else ("implemented" if meta.enabled else "disabled")
+            else ("implemented" if is_enabled else "disabled")
         )
         if status:
             s_low = status.lower()
             if s_low in ("active", "operational"):
-                if not meta.enabled:
+                if not is_enabled:
                     continue
             elif s_low != mod_status:
                 continue
@@ -212,6 +237,11 @@ async def list_sources(
         else:
             prov, eng = _infer_provider_and_engine(meta.id)
 
+        h_state = (
+            "disabled"
+            if not is_enabled
+            else ("missing_credentials" if (meta.requires_api_key and not is_cfg) else "active")
+        )
         domain = getattr(meta, "domain", None) or _extract_domain(meta.source_url)
         results.append(
             SourceResponse(
@@ -226,7 +256,11 @@ async def list_sources(
                 description=meta.description,
                 limitations=meta.limitations,
                 api_url=None,
-                is_active=meta.enabled,
+                is_active=is_enabled,
+                enabled=is_enabled,
+                requires_api_key=meta.requires_api_key,
+                is_configured=is_cfg,
+                health_state=h_state,
                 canonical_domain=domain,
                 provider=prov,
                 execution_engine=eng,
@@ -304,6 +338,26 @@ async def toggle_gosearch_provider(
         raise
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to toggle GoSearch provider.") from None
+
+
+class SourceToggleRequest(BaseModel):
+    enabled: bool
+
+
+@router.patch("/{source_id}")
+async def toggle_source_enabled(
+    source_id: str,
+    payload: SourceToggleRequest,
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+    registry: Annotated[ModuleRegistry, Depends(get_registry)],
+) -> dict[str, Any]:
+    """Enable or disable any registered source adapter at runtime."""
+    if not registry.set_enabled(source_id, payload.enabled):
+        raise HTTPException(status_code=404, detail=f"Active module '{source_id}' not found.")
+    return {
+        "id": source_id,
+        "enabled": registry.is_enabled(source_id),
+    }
 
 
 @router.get("/{source_id}/health")

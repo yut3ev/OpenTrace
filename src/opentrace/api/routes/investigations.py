@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -24,16 +26,84 @@ from opentrace.storage.interface import StorageBackend
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 
 
+async def _log_inv_audit(
+    storage: StorageBackend, user: dict[str, Any] | None, action: str, target_obj: str
+) -> None:
+    try:
+        await storage.create_audit_event(
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": user["id"] if user else None,
+                "action": action,
+                "ip_address": None,
+                "created_at": datetime.now(UTC).isoformat(),
+                "details": {
+                    "actor": (user.get("name") or user.get("email")) if user else "system",
+                    "object": target_obj,
+                },
+            }
+        )
+    except Exception:
+        pass
+
+
+@router.post("/dry-run")
+async def dry_run_investigation(
+    request: InvestigationRequest,
+    orchestrator: Annotated[InvestigationOrchestrator, Depends(get_orchestrator)],
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
+) -> dict[str, Any]:
+    """Preview eligible sources and estimated runtime without sending external requests."""
+    return orchestrator.dry_run(request)
+
+
+@router.post("/stream", response_model=InvestigationResponse, status_code=202)
+async def create_investigation_stream(
+    request: InvestigationRequest,
+    orchestrator: Annotated[InvestigationOrchestrator, Depends(get_orchestrator)],
+    storage: Annotated[StorageBackend, Depends(get_storage)],
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
+) -> InvestigationResponse:
+    """Start an investigation asynchronously and return immediately for SSE streaming."""
+    user_id = user["id"] if user else None
+    resp = await orchestrator.start_investigation_async(request, user_id=user_id)
+    target_lbl = (
+        request.username
+        or request.email
+        or request.phone
+        or request.name
+        or request.web
+        or request.ip
+        or request.query
+        or resp.id
+    )
+    await _log_inv_audit(storage, user, "investigation.run", str(target_lbl))
+    return resp
+
+
 @router.post("", response_model=InvestigationResponse, status_code=200)
 @router.post("/search", response_model=InvestigationResponse, status_code=200)
 async def create_investigation(
     request: InvestigationRequest,
     orchestrator: Annotated[InvestigationOrchestrator, Depends(get_orchestrator)],
+    storage: Annotated[StorageBackend, Depends(get_storage)],
     user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
 ) -> InvestigationResponse:
     """Run an investigation or unified search across selected compatible modules."""
     user_id = user["id"] if user else None
-    return await orchestrator.run_investigation(request, user_id=user_id)
+    resp = await orchestrator.run_investigation(request, user_id=user_id)
+    target_lbl = (
+        request.username
+        or request.email
+        or request.phone
+        or request.name
+        or request.web
+        or request.ip
+        or request.query
+        or resp.id
+    )
+    await _log_inv_audit(storage, user, "investigation.run", str(target_lbl))
+    return resp
 
 
 @router.get("", response_model=list[InvestigationResponse])

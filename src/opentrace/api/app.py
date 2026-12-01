@@ -171,15 +171,19 @@ def create_app() -> FastAPI:
     # API v1 Router
     from fastapi import APIRouter
 
+    from opentrace.api.routes.audit import router as audit_router
     from opentrace.api.routes.auth import router as auth_router
     from opentrace.api.routes.cases import router as cases_router
     from opentrace.api.routes.cti import router as cti_router
     from opentrace.api.routes.geoint import router as geoint_router
     from opentrace.api.routes.monitoring import router as monitoring_router
+    from opentrace.api.routes.tokens import router as tokens_router
 
     v1_router = APIRouter(prefix="/api/v1")
     v1_router.include_router(health_router)
     v1_router.include_router(auth_router)
+    v1_router.include_router(audit_router)
+    v1_router.include_router(tokens_router)
     v1_router.include_router(cases_router)
     v1_router.include_router(cti_router)
     v1_router.include_router(geoint_router)

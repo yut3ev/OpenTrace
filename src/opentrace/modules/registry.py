@@ -255,6 +255,7 @@ class ModuleRegistry:
 
     def __init__(self) -> None:
         self._modules: dict[str, OSINTModule] = {}
+        self._enabled_overrides: dict[str, bool] = {}
 
     def register(self, module: OSINTModule) -> None:
         """Register a module instance. Verifies unique ID."""
@@ -271,6 +272,29 @@ class ModuleRegistry:
         """Retrieve a registered module by its ID."""
         return self._modules.get(module_id)
 
+    def is_enabled(self, module_id: str) -> bool:
+        """Return runtime enabled state honoring dynamic overrides."""
+        mod = self._modules.get(module_id)
+        if not mod:
+            return False
+        if module_id in self._enabled_overrides:
+            return self._enabled_overrides[module_id]
+        return mod.metadata.enabled
+
+    def set_enabled(self, module_id: str, enabled: bool) -> bool:
+        """Enable or disable a registered module at runtime."""
+        mod = self._modules.get(module_id)
+        if not mod:
+            return False
+        self._enabled_overrides[module_id] = enabled
+        if hasattr(mod, "set_enabled") and callable(mod.set_enabled):
+            mod.set_enabled(enabled)
+        try:
+            mod.metadata.enabled = enabled
+        except Exception:
+            pass
+        return True
+
     def list_all(self) -> list[OSINTModule]:
         """Return all registered modules."""
         return list(self._modules.values())
@@ -278,11 +302,16 @@ class ModuleRegistry:
     def list_for_target(self, target_type: TargetType | str) -> list[OSINTModule]:
         """Return all enabled modules supporting the specified target type."""
         target_val = target_type.value if isinstance(target_type, TargetType) else target_type
-        return [m for m in self._modules.values() if m.metadata.enabled and m.supports(target_val)]
+        return [
+            m
+            for m in self._modules.values()
+            if self.is_enabled(m.metadata.id) and m.supports(target_val)
+        ]
 
     def clear(self) -> None:
         """Clear all registered modules."""
         self._modules.clear()
+        self._enabled_overrides.clear()
 
     @staticmethod
     def get_canonical_source_key(mod: OSINTModule, target_type: str) -> str:
@@ -307,7 +336,7 @@ class ModuleRegistry:
         """Return the count of unique canonical sources/platforms for each target type."""
         canonical_keys: dict[str, set[str]] = {}
         for mod in self._modules.values():
-            if not mod.metadata.enabled:
+            if not self.is_enabled(mod.metadata.id):
                 continue
             for t in mod.metadata.supported_targets:
                 key = self.get_canonical_source_key(mod, t.value)

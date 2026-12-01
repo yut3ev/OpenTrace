@@ -107,12 +107,36 @@ async def get_optional_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     storage: Annotated[StorageBackend, Depends(get_storage)],
 ) -> dict[str, Any] | None:
-    """Extract and validate JWT token from Bearer auth header if provided."""
+    """Extract and validate JWT or Personal Access Token from Bearer auth header if provided."""
     if not credentials or not credentials.credentials:
         return None
 
+    raw_tok = credentials.credentials
+    if raw_tok.startswith("ot_live_") and "." in raw_tok:
+        try:
+            import hashlib
+            import hmac
+            from datetime import UTC, datetime
+
+            uid_part = raw_tok[len("ot_live_") :].split(".", 1)[0]
+            user = await storage.get_user_by_id(uid_part)
+            if not user or not user.get("is_active", True):
+                return None
+            tok_hash = hashlib.sha256(raw_tok.encode("utf-8")).hexdigest()
+            tokens = (user.get("preferences") or {}).get("_api_tokens") or []
+            for t in tokens:
+                stored_hash = str(t.get("token_hash", ""))
+                if stored_hash and hmac.compare_digest(tok_hash, stored_hash):
+                    exp = t.get("expires_at")
+                    if exp and datetime.now(UTC) > datetime.fromisoformat(str(exp)):
+                        return None
+                    return user
+            return None
+        except Exception:
+            return None
+
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(raw_tok)
         user_id = payload.get("sub")
         if not user_id:
             return None

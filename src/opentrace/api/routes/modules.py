@@ -38,14 +38,15 @@ async def list_modules(
     result: list[ModuleInfoResponse] = []
     for mod in registry.list_all():
         meta = mod.metadata
+        enabled = registry.is_enabled(meta.id)
         result.append(
             ModuleInfoResponse(
                 id=meta.id,
                 name=meta.name,
                 version=meta.version,
                 supported_targets=[t.value for t in meta.supported_targets],
-                enabled=meta.enabled,
-                implementation_status=mod.effective_status(),
+                enabled=enabled,
+                implementation_status=mod.effective_status() if enabled else "disabled",
                 source=meta.source_name,
                 limitations=meta.limitations,
                 category=meta.category,

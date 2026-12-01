@@ -20,7 +20,9 @@ router = APIRouter(prefix="/investigations", tags=["exports"])
 async def export_investigation(
     investigation_id: str,
     storage: Annotated[StorageBackend, Depends(get_storage)],
-    format: Annotated[str, Query(pattern="^(json|csv|html|warc|custody|stix|misp)$")] = "json",
+    format: Annotated[
+        str, Query(pattern="^(json|csv|html|warc|custody|stix|misp|graphml|graph_json)$")
+    ] = "json",
     user: Annotated[dict[str, Any] | None, Depends(get_export_user)] = None,
 ) -> Response:
     """Export investigation findings as JSON, CSV, HTML, WARC, Custody, STIX 2.1, or MISP."""

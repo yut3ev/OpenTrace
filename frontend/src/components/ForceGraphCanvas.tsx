@@ -1,0 +1,1635 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { EntityEdge, Finding, Investigation } from "../types";
+import {
+  CATEGORY_COLOR_MAP,
+  REFERENCE_CATEGORIES,
+  mapToReferenceCategory,
+  normalizeFindingStatus,
+} from "../utils/reference";
+import { Icon } from "./Icons";
+
+type StatusBucket = "found" | "unknown" | "error" | "not_found";
+
+interface GraphNode {
+  id: string;
+  type: "t" | "h" | "l" | "a" | "u";
+  label: string;
+  color: string;
+  r: number;
+  m: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  fx?: number;
+  pin?: boolean;
+  count?: number;
+  finding?: Finding;
+  bucket?: StatusBucket;
+  cat?: string;
+}
+
+interface GraphLink {
+  a: GraphNode;
+  b: GraphNode;
+  len: number;
+  str: number;
+  w: number;
+  color: string;
+  al: number;
+}
+
+interface CorrelationGroup {
+  i: number;
+  k: string;
+  v: string;
+  members: GraphNode[];
+}
+
+interface GraphStateConfig {
+  st: Record<StatusBucket, boolean>;
+  ent: { username: boolean; platform: boolean; url: boolean };
+  corr: boolean;
+  labels: boolean;
+  terr: boolean;
+  rep: number;
+  dist: number;
+  grav: number;
+  cor: number;
+}
+
+const STATUS_COLORS: Record<StatusBucket, string> = {
+  found: "#4ade80",
+  unknown: "#f5a524",
+  error: "#f87171",
+  not_found: "#4a5565",
+};
+
+function getAccentColor(): string {
+  if (typeof window === "undefined") return "#2dd4bf";
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue("--ac").trim() ||
+    "#2dd4bf"
+  );
+}
+
+function getTargetDisplay(inv: Investigation): string {
+  const req = inv.request || {};
+  return (
+    req.username ||
+    req.email ||
+    req.phone ||
+    req.name ||
+    req.web ||
+    req.ip ||
+    req.query ||
+    inv.id
+  );
+}
+
+function hostnameFromUrl(raw?: string): string {
+  if (!raw) return "";
+  try {
+    return new URL(raw).hostname.replace(/^www\./, "");
+  } catch {
+    return raw.replace(/^https?:\/\//, "").split("/")[0] || raw;
+  }
+}
+
+class ForceSimulation {
+  cv: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  nodes: GraphNode[];
+  links: GraphLink[];
+  corr: CorrelationGroup[];
+  cfgRef: React.MutableRefObject<GraphStateConfig>;
+  onSelect: (n: GraphNode | null) => void;
+  onToast: (msg: string) => void;
+  onTooltip: (tip: { x: number; y: number; title: string; sub: string } | null) => void;
+
+  k = 1;
+  px = 0;
+  py = 0;
+  alpha = 1;
+  hover: GraphNode | null = null;
+  sel: GraphNode | null = null;
+  paused = false;
+  alive = true;
+  dirty = true;
+  W = 800;
+  H = 560;
+  d = 1;
+  nb = new Map<GraphNode, Set<GraphNode>>();
+  raf = 0;
+  ro: ResizeObserver | null = null;
+  cleanupListeners: () => void = () => {};
+
+  constructor(
+    cv: HTMLCanvasElement,
+    nodes: GraphNode[],
+    links: GraphLink[],
+    corr: CorrelationGroup[],
+    cfgRef: React.MutableRefObject<GraphStateConfig>,
+    onSelect: (n: GraphNode | null) => void,
+    onToast: (msg: string) => void,
+    onTooltip: (tip: { x: number; y: number; title: string; sub: string } | null) => void
+  ) {
+    this.cv = cv;
+    const ctx = cv.getContext("2d");
+    if (!ctx) throw new Error("2D context unavailable");
+    this.ctx = ctx;
+    this.nodes = nodes;
+    this.links = links;
+    this.corr = corr;
+    this.cfgRef = cfgRef;
+    this.onSelect = onSelect;
+    this.onToast = onToast;
+    this.onTooltip = onTooltip;
+
+    this.nodes.forEach((n) => this.nb.set(n, new Set()));
+    this.links.forEach((l) => {
+      this.nb.get(l.a)?.add(l.b);
+      this.nb.get(l.b)?.add(l.a);
+    });
+
+    this.resize();
+    for (let i = 0; i < 160; i++) this.tick();
+    this.fit();
+    this.alpha = 0.35;
+    this.cleanupListeners = this.bind();
+
+    if (typeof ResizeObserver !== "undefined" && cv.parentElement) {
+      this.ro = new ResizeObserver(() => {
+        this.resize();
+        this.dirty = true;
+      });
+      this.ro.observe(cv.parentElement);
+    }
+
+    this.loop();
+  }
+
+  resize() {
+    const p = this.cv.parentElement;
+    if (!p) return;
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    this.W = Math.max(300, p.clientWidth);
+    this.H = Math.max(300, p.clientHeight);
+    this.cv.width = Math.floor(this.W * d);
+    this.cv.height = Math.floor(this.H * d);
+    this.d = d;
+  }
+
+  tick() {
+    const N = this.nodes;
+    const a = this.alpha;
+    const cfg = this.cfgRef.current;
+    const R = 560 * cfg.rep;
+
+    for (let i = 0; i < N.length; i++) {
+      const p = N[i];
+      for (let j = i + 1; j < N.length; j++) {
+        const q = N[j];
+        let dx = p.x - q.x;
+        let dy = p.y - q.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 > 250000) continue;
+        if (d2 < 1) {
+          dx = Math.random() - 0.5;
+          dy = Math.random() - 0.5;
+          d2 = 1;
+        }
+        const d = Math.sqrt(d2);
+        const f = ((R * p.m * q.m) / d2) * a;
+        const fx = (dx / d) * f;
+        const fy = (dy / d) * f;
+        p.vx += fx;
+        p.vy += fy;
+        q.vx -= fx;
+        q.vy -= fy;
+
+        const mn = p.r + q.r + 4;
+        if (d < mn) {
+          const pu = (mn - d) * 0.06;
+          p.vx += (dx / d) * pu;
+          p.vy += (dy / d) * pu;
+          q.vx -= (dx / d) * pu;
+          q.vy -= (dy / d) * pu;
+        }
+      }
+    }
+
+    this.links.forEach((l) => {
+      const dx = l.b.x - l.a.x;
+      const dy = l.b.y - l.a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - l.len * cfg.dist) * l.str * a;
+      const fx = (dx / d) * f;
+      const fy = (dy / d) * f;
+      l.a.vx += fx;
+      l.a.vy += fy;
+      l.b.vx -= fx;
+      l.b.vy -= fy;
+    });
+
+    N.forEach((p) => {
+      p.vx -= p.x * 0.0035 * cfg.grav * a;
+      p.vy -= p.y * 0.0035 * cfg.grav * a;
+      if (p.fx) {
+        p.vx = 0;
+        p.vy = 0;
+        return;
+      }
+      p.vx *= 0.78;
+      p.vy *= 0.78;
+      p.x += p.vx;
+      p.y += p.vy;
+    });
+
+    this.alpha *= 0.992;
+    if (this.alpha < 0.012) this.alpha = 0;
+  }
+
+  fit() {
+    const N = this.nodes;
+    if (N.length === 0) return;
+    let x0 = 1e9;
+    let y0 = 1e9;
+    let x1 = -1e9;
+    let y1 = -1e9;
+    N.forEach((n) => {
+      x0 = Math.min(x0, n.x);
+      y0 = Math.min(y0, n.y);
+      x1 = Math.max(x1, n.x);
+      y1 = Math.max(y1, n.y);
+    });
+    const bw = x1 - x0 + 140;
+    const bh = y1 - y0 + 140;
+    this.k = Math.min(this.W / bw, this.H / bh, 1.8);
+    this.px = this.W / 2 - ((x0 + x1) / 2) * this.k;
+    this.py = this.H / 2 - ((y0 + y1) / 2) * this.k;
+    this.dirty = true;
+  }
+
+  reheat(a = 0.6) {
+    this.alpha = Math.max(this.alpha, a);
+    this.dirty = true;
+  }
+
+  world(e: PointerEvent | WheelEvent | MouseEvent): [number, number] {
+    const r = this.cv.getBoundingClientRect();
+    return [(e.clientX - r.left - this.px) / this.k, (e.clientY - r.top - this.py) / this.k];
+  }
+
+  at(wx: number, wy: number): GraphNode | null {
+    const N = this.nodes;
+    for (let i = N.length - 1; i >= 0; i--) {
+      const n = N[i];
+      const dx = n.x - wx;
+      const dy = n.y - wy;
+      const rr = n.r + (n.type === "u" ? 6 : 4) / this.k;
+      if (dx * dx + dy * dy <= rr * rr) return n;
+    }
+    return null;
+  }
+
+  zoom(f: number, sx: number, sy: number) {
+    const k = Math.min(5, Math.max(0.25, this.k * f));
+    const ratio = k / this.k;
+    this.px = sx - (sx - this.px) * ratio;
+    this.py = sy - (sy - this.py) * ratio;
+    this.k = k;
+    this.dirty = true;
+  }
+
+  select(n: GraphNode | null) {
+    this.sel = n;
+    this.dirty = true;
+    this.onSelect(n);
+  }
+
+  bind(): () => void {
+    const cv = this.cv;
+    let down: {
+      x: number;
+      y: number;
+      n: GraphNode | null;
+      px: number;
+      py: number;
+    } | null = null;
+    let moved = 0;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      this.zoom(e.deltaY < 0 ? 1.14 : 1 / 1.14, e.clientX - r.left, e.clientY - r.top);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      try {
+        cv.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      const [wx, wy] = this.world(e);
+      const n = this.at(wx, wy);
+      moved = 0;
+      down = { x: e.clientX, y: e.clientY, n, px: this.px, py: this.py };
+      if (n) {
+        n.fx = 1;
+      } else {
+        cv.parentElement?.classList.add("drag");
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (down) {
+        moved = Math.max(
+          moved,
+          Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y)
+        );
+        if (down.n && moved > 3) {
+          const [wx, wy] = this.world(e);
+          down.n.x = wx;
+          down.n.y = wy;
+          this.alpha = Math.max(this.alpha, 0.35);
+        } else if (!down.n) {
+          this.px = down.px + e.clientX - down.x;
+          this.py = down.py + e.clientY - down.y;
+        }
+        this.dirty = true;
+        return;
+      }
+      const [wx, wy] = this.world(e);
+      const n = this.at(wx, wy);
+      if (n !== this.hover) {
+        this.hover = n;
+        this.dirty = true;
+        cv.parentElement?.classList.toggle("hov", !!n);
+      }
+      this.emitTooltip(e, n);
+    };
+
+    const onPointerUp = () => {
+      if (!down) return;
+      const n = down.n;
+      if (n && !n.pin) n.fx = 0;
+      if (moved < 4) this.select(n);
+      down = null;
+      cv.parentElement?.classList.remove("drag");
+    };
+
+    const onPointerLeave = () => {
+      this.hover = null;
+      this.dirty = true;
+      this.onTooltip(null);
+    };
+
+    const onDblClick = (e: MouseEvent) => {
+      const [wx, wy] = this.world(e);
+      const n = this.at(wx, wy);
+      if (n) {
+        n.pin = !n.pin;
+        n.fx = n.pin ? 1 : 0;
+        this.dirty = true;
+        this.onToast(n.pin ? `Pinned ${n.label}` : `Unpinned ${n.label}`);
+      } else {
+        this.fit();
+      }
+    };
+
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    cv.addEventListener("pointerdown", onPointerDown);
+    cv.addEventListener("pointermove", onPointerMove);
+    cv.addEventListener("pointerup", onPointerUp);
+    cv.addEventListener("pointercancel", onPointerUp);
+    cv.addEventListener("pointerleave", onPointerLeave);
+    cv.addEventListener("dblclick", onDblClick);
+
+    return () => {
+      cv.removeEventListener("wheel", onWheel);
+      cv.removeEventListener("pointerdown", onPointerDown);
+      cv.removeEventListener("pointermove", onPointerMove);
+      cv.removeEventListener("pointerup", onPointerUp);
+      cv.removeEventListener("pointercancel", onPointerUp);
+      cv.removeEventListener("pointerleave", onPointerLeave);
+      cv.removeEventListener("dblclick", onDblClick);
+    };
+  }
+
+  emitTooltip(e: PointerEvent, n: GraphNode | null) {
+    if (!n || !this.cv.parentElement) {
+      this.onTooltip(null);
+      return;
+    }
+    const r = this.cv.parentElement.getBoundingClientRect();
+    let sub = "target";
+    if (n.type === "l" && n.finding) {
+      const st = normalizeFindingStatus(n.finding);
+      sub = `${st.label} · ${n.cat || "General"}`;
+    } else if (n.type === "h") {
+      sub = `${n.count || 0} sources`;
+    } else if (n.type === "u") {
+      sub = "profile url";
+    } else if (n.type === "a") {
+      sub = "username variant";
+    }
+    this.onTooltip({
+      x: e.clientX - r.left,
+      y: e.clientY - r.top,
+      title: n.label,
+      sub,
+    });
+  }
+
+  loop() {
+    if (!this.alive) return;
+    if (!this.paused && this.alpha > 0) {
+      this.tick();
+      this.dirty = true;
+    }
+    if (this.dirty) {
+      this.draw();
+      this.dirty = false;
+    }
+    this.raf = requestAnimationFrame(() => this.loop());
+  }
+
+  territories(c: CanvasRenderingContext2D) {
+    const g: Record<string, { h: GraphNode; m: GraphNode[] }> = {};
+    this.links.forEach((l) => {
+      if (l.a.type === "h") {
+        if (!g[l.a.id]) g[l.a.id] = { h: l.a, m: [l.a] };
+        g[l.a.id].m.push(l.b);
+      }
+    });
+    this.links.forEach((l) => {
+      if (l.a.type === "l") {
+        const q = Object.values(g).find((x) => x.m.includes(l.a));
+        if (q) q.m.push(l.b);
+      }
+    });
+    Object.values(g).forEach((q) => {
+      if (q.m.length < 3) return;
+      const cx = q.m.reduce((s, n) => s + n.x, 0) / q.m.length;
+      const cy = q.m.reduce((s, n) => s + n.y, 0) / q.m.length;
+      const r =
+        Math.max(...q.m.map((n) => Math.hypot(n.x - cx, n.y - cy))) + 26;
+      c.globalAlpha = 0.06;
+      c.fillStyle = q.h.color;
+      c.beginPath();
+      c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 0.22;
+      c.strokeStyle = q.h.color;
+      c.lineWidth = 1 / this.k;
+      c.setLineDash([3, 6]);
+      c.stroke();
+      c.setLineDash([]);
+    });
+  }
+
+  curve(
+    c: CanvasRenderingContext2D,
+    a: GraphNode,
+    b: GraphNode,
+    bend: number
+  ) {
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    c.beginPath();
+    c.moveTo(a.x, a.y);
+    c.quadraticCurveTo(mx - dy * bend, my + dx * bend, b.x, b.y);
+    c.stroke();
+  }
+
+  draw() {
+    const c = this.ctx;
+    const d = this.d;
+    const cfg = this.cfgRef.current;
+
+    c.setTransform(d, 0, 0, d, 0, 0);
+    c.clearRect(0, 0, this.W, this.H);
+    c.translate(this.px, this.py);
+    c.scale(this.k, this.k);
+
+    const f = this.hover || this.sel;
+    const nbs = f ? this.nb.get(f) : null;
+    const sc = cfg.cor >= 0 ? this.corr.find((q) => q.i === cfg.cor) || null : null;
+    const inC = (n: GraphNode) => Boolean(sc && sc.members.includes(n));
+    const inF = (n: GraphNode) =>
+      sc
+        ? inC(n) || n.type === "t" || n.type === "h"
+        : !f || n === f || Boolean(nbs?.has(n));
+
+    if (cfg.terr) {
+      c.globalAlpha = 1;
+      this.territories(c);
+    }
+
+    this.links.forEach((l) => {
+      const on = sc
+        ? inC(l.b) || inC(l.a)
+        : !f || l.a === f || l.b === f;
+      c.globalAlpha = on ? l.al : 0.05;
+      c.strokeStyle = l.color;
+      c.lineWidth = (l.w + (on && f ? 0.6 : 0)) / Math.max(0.6, this.k * 0.7);
+      c.beginPath();
+      c.moveTo(l.a.x, l.a.y);
+      c.lineTo(l.b.x, l.b.y);
+      c.stroke();
+    });
+
+    this.corr.forEach((q) => {
+      const on = sc === q;
+      c.globalAlpha = on ? 0.95 : sc ? 0.04 : 0.2;
+      c.strokeStyle = "#a78bfa";
+      c.lineWidth = (on ? 2 : 1.1) / Math.max(0.6, this.k * 0.7);
+      c.setLineDash(on ? [] : [4, 5]);
+      for (let i = 1; i < q.members.length; i++) {
+        this.curve(c, q.members[i - 1], q.members[i], 0.18);
+      }
+      if (q.members.length > 2) {
+        this.curve(c, q.members[q.members.length - 1], q.members[0], 0.18);
+      }
+      c.setLineDash([]);
+    });
+
+    const rank: Record<GraphNode["type"], number> = {
+      l: 0,
+      u: 0,
+      a: 1,
+      h: 2,
+      t: 3,
+    };
+    const ord = [...this.nodes].sort((a, b) => rank[a.type] - rank[b.type]);
+
+    ord.forEach((n) => {
+      const on = inF(n);
+      c.globalAlpha = on ? 1 : 0.15;
+
+      if (n.type === "t") {
+        c.shadowColor = n.color;
+        c.shadowBlur = 26;
+        c.fillStyle = "#0c0d12";
+        c.beginPath();
+        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.fill();
+        c.shadowBlur = 0;
+        c.lineWidth = 3;
+        c.strokeStyle = n.color;
+        c.stroke();
+        c.fillStyle = n.color;
+        c.beginPath();
+        c.arc(n.x, n.y, 8, 0, Math.PI * 2);
+        c.fill();
+      } else if (n.type === "h") {
+        c.fillStyle = "#0c0d12";
+        c.beginPath();
+        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.fill();
+        c.lineWidth = 2.5;
+        c.strokeStyle = n.color;
+        c.stroke();
+        c.fillStyle = n.color;
+        c.beginPath();
+        c.arc(n.x, n.y, 4, 0, Math.PI * 2);
+        c.fill();
+      } else if (n.type === "a") {
+        c.fillStyle = "#0c0d12";
+        c.strokeStyle = n.color;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      } else if (n.type === "u") {
+        c.fillStyle = n.color;
+        c.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+      } else {
+        if (n.bucket === "found") {
+          c.globalAlpha *= 0.25;
+          c.fillStyle = n.color;
+          c.beginPath();
+          c.arc(n.x, n.y, n.r + 4, 0, Math.PI * 2);
+          c.fill();
+          c.globalAlpha = on ? 1 : 0.15;
+        }
+        c.fillStyle = n.color;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.fill();
+        c.lineWidth = 1.5;
+        c.strokeStyle = "#090b10";
+        c.stroke();
+      }
+
+      if (inC(n)) {
+        c.strokeStyle = "#a78bfa";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
+        c.stroke();
+      }
+      if (n.pin) {
+        c.strokeStyle = "#fff";
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r + 4, 0, Math.PI * 2);
+        c.stroke();
+      }
+      if (n === this.sel) {
+        c.strokeStyle = "#fff";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
+        c.stroke();
+      }
+    });
+
+    c.globalAlpha = 1;
+    const fs = 1 / Math.max(0.7, this.k);
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    const placed: Array<[number, number, number, number]> = [];
+
+    const pri = (n: GraphNode) =>
+      n.type === "t"
+        ? 0
+        : n === this.sel || n === this.hover
+          ? 1
+          : n.type === "h"
+            ? 2
+            : inC(n)
+              ? 3
+              : n.type === "a"
+                ? 4
+                : f && nbs?.has(n)
+                  ? 5
+                  : n.type === "l" && n.bucket === "found"
+                    ? 6
+                    : n.type === "u"
+                      ? 7
+                      : 9;
+
+    [...this.nodes]
+      .sort((a, b) => pri(a) - pri(b))
+      .forEach((n) => {
+        const p = pri(n);
+        if (p === 9) return;
+        if (n.type === "l" && p === 6 && !(cfg.labels && this.k > 0.5)) return;
+        if (n.type === "u" && p === 7 && !(cfg.labels && this.k > 1.1)) return;
+        if (p === 5 && this.k < 1) return;
+        if (!inF(n) && p > 2) return;
+
+        let txt = n.label;
+        let font = `500 ${11 * fs}px Inter`;
+        let col = "#eef2f6";
+        let dy = -(n.r + 6 * fs);
+
+        if (n.type === "h") {
+          txt = `${n.label.split(" ")[0]} · ${n.count || 0}`.toUpperCase();
+          font = `500 ${10 * fs}px 'JetBrains Mono'`;
+          col = n.color;
+          dy = n.r + 14 * fs;
+        } else if (n.type === "t") {
+          font = `700 ${14 * fs}px Inter`;
+          col = "#eef2f6";
+          dy = n.r + 18 * fs;
+        } else if (n.type === "u") {
+          font = `400 ${9.5 * fs}px 'JetBrains Mono'`;
+          col = "#aab4c3";
+          dy = n.r + 12 * fs;
+        }
+
+        c.font = font;
+        const w = c.measureText(txt).width + 8 * fs;
+        const h = 14 * fs;
+        const y = n.y + dy;
+        const x0 = n.x - w / 2;
+        const y0 = y - h + 3 * fs;
+
+        if (
+          p > 1 &&
+          placed.some(
+            (q) => x0 < q[2] && x0 + w > q[0] && y0 < q[3] && y0 + h > q[1]
+          )
+        ) {
+          return;
+        }
+        placed.push([x0, y0, x0 + w, y0 + h]);
+        c.fillStyle = "rgba(9,11,16,.82)";
+        c.fillRect(x0, y0, w, h);
+        c.fillStyle = col;
+        c.fillText(txt, n.x, y);
+      });
+
+    if (sc && sc.members.length > 0) {
+      const cx =
+        sc.members.reduce((s, n) => s + n.x, 0) / sc.members.length;
+      const cy =
+        sc.members.reduce((s, n) => s + n.y, 0) / sc.members.length;
+      const t = `${sc.k.toUpperCase()} · ${sc.v}`;
+      c.font = `600 ${10.5 * fs}px 'JetBrains Mono'`;
+      const w = c.measureText(t).width + 16 * fs;
+      c.fillStyle = "#a78bfa";
+      c.fillRect(cx - w / 2, cy - 10 * fs, w, 20 * fs);
+      c.fillStyle = "#10101a";
+      c.fillText(t, cx, cy + 4 * fs);
+    }
+  }
+
+  exportPng() {
+    const a = document.createElement("a");
+    a.href = this.cv.toDataURL("image/png");
+    a.download = "opentrace-graph.png";
+    a.click();
+  }
+
+  destroy() {
+    this.alive = false;
+    cancelAnimationFrame(this.raf);
+    this.ro?.disconnect();
+    this.cleanupListeners();
+  }
+}
+
+export interface ForceGraphCanvasProps {
+  investigation: Investigation;
+  onSelectFinding: (f: Finding) => void;
+  onExport: (format: "graph_json" | "graphml") => void;
+  onToast: (msg: string) => void;
+}
+
+export function ForceGraphCanvas({
+  investigation,
+  onSelectFinding,
+  onExport,
+  onToast,
+}: ForceGraphCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const simRef = useRef<ForceSimulation | null>(null);
+
+  const [cfg, setCfg] = useState<GraphStateConfig>({
+    st: { found: true, unknown: true, error: true, not_found: false },
+    ent: { username: true, platform: true, url: false },
+    corr: true,
+    labels: true,
+    terr: true,
+    rep: 1,
+    dist: 1,
+    grav: 1,
+    cor: -1,
+  });
+
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [tooltip, setTooltip] = useState<{
+    x: number;
+    y: number;
+    title: string;
+    sub: string;
+  } | null>(null);
+
+  const targetLabel = getTargetDisplay(investigation);
+
+  const graphBuilt = useMemo(() => {
+    const accent = getAccentColor();
+    const nodes: GraphNode[] = [];
+    const links: GraphLink[] = [];
+    const corr: CorrelationGroup[] = [];
+
+    const root: GraphNode = {
+      id: "t",
+      type: "t",
+      label: targetLabel,
+      color: accent,
+      r: 24,
+      m: 8,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+    };
+    nodes.push(root);
+
+    if (cfg.ent.username) {
+      const variants = new Set<string>();
+      const profileAccounts = investigation.unified_profile?.accounts || [];
+      profileAccounts.forEach((acc) => {
+        const u = acc.username;
+        if (u && u.toLowerCase() !== targetLabel.toLowerCase()) {
+          variants.add(u);
+        }
+      });
+      investigation.findings.forEach((f) => {
+        if (
+          f.matched_identifier &&
+          f.matched_identifier.toLowerCase() !== targetLabel.toLowerCase()
+        ) {
+          variants.add(f.matched_identifier);
+        }
+      });
+      const variantList = Array.from(variants).slice(0, 6);
+      variantList.forEach((val, idx) => {
+        const an = idx * 2.1 + 0.6;
+        const x: GraphNode = {
+          id: `a:${idx}:${val}`,
+          type: "a",
+          label: val,
+          color: accent,
+          r: 7,
+          m: 1.6,
+          x: Math.cos(an) * 60,
+          y: Math.sin(an) * 60,
+          vx: 0,
+          vy: 0,
+        };
+        nodes.push(x);
+        links.push({
+          a: root,
+          b: x,
+          len: 62,
+          str: 0.08,
+          w: 1.2,
+          color: accent,
+          al: 0.5,
+        });
+      });
+    }
+
+    const byCat: Record<string, Array<{ f: Finding; bucket: StatusBucket; cat: string }>> = {};
+    investigation.findings.forEach((f) => {
+      const st = normalizeFindingStatus(f);
+      if (!cfg.st[st.bucket]) return;
+      const rawCat =
+        typeof f.data?.category === "string" ? f.data.category : undefined;
+      const cat = mapToReferenceCategory(rawCat, f.target_type);
+      if (!byCat[cat]) byCat[cat] = [];
+      byCat[cat].push({ f, bucket: st.bucket, cat });
+    });
+
+    const cats = REFERENCE_CATEGORIES.map((c) => c.id).filter((c) => byCat[c]);
+    const bySourceName: Record<string, GraphNode> = {};
+    const byFindingId: Record<string, GraphNode> = {};
+
+    cats.forEach((cat, ci) => {
+      const an = (ci / cats.length) * Math.PI * 2 - Math.PI / 2;
+      const list = byCat[cat];
+      const n = list.length;
+      const catColor = CATEGORY_COLOR_MAP[cat] || "#60a5fa";
+      const hub: GraphNode = {
+        id: `h:${cat}`,
+        type: "h",
+        label: cat,
+        count: n,
+        color: catColor,
+        r: 14,
+        m: 4,
+        x: Math.cos(an) * 210,
+        y: Math.sin(an) * 210,
+        vx: 0,
+        vy: 0,
+        cat,
+      };
+      nodes.push(hub);
+      links.push({
+        a: root,
+        b: hub,
+        len: 120 + Math.sqrt(n) * 14,
+        str: 0.08,
+        w: 2.2,
+        color: catColor,
+        al: 0.7,
+      });
+
+      list.forEach(({ f, bucket }, k) => {
+        const a2 = an + (k / Math.max(1, n) - 0.5) * 2.4;
+        const rr = 80 + Math.sqrt(n) * 12;
+        let parent: GraphNode = hub;
+        const nodeLabel = f.source_name || f.module_id;
+
+        if (cfg.ent.platform) {
+          const leaf: GraphNode = {
+            id: `l:${f.id}`,
+            type: "l",
+            finding: f,
+            bucket,
+            cat,
+            label: nodeLabel,
+            color: STATUS_COLORS[bucket],
+            r: bucket === "found" ? 6.5 : 4.6,
+            m: 1,
+            x: hub.x + Math.cos(a2) * rr,
+            y: hub.y + Math.sin(a2) * rr,
+            vx: 0,
+            vy: 0,
+          };
+          nodes.push(leaf);
+          bySourceName[nodeLabel.toLowerCase()] = leaf;
+          byFindingId[f.id] = leaf;
+          links.push({
+            a: hub,
+            b: leaf,
+            len: 42 + Math.sqrt(n) * 7,
+            str: 0.07,
+            w: 1,
+            color: STATUS_COLORS[bucket],
+            al: bucket === "not_found" ? 0.2 : 0.42,
+          });
+          parent = leaf;
+        }
+
+        const profileUrl = f.profile_url || f.public_evidence_url || f.source_url;
+        if (cfg.ent.url && bucket === "found" && profileUrl) {
+          const host = hostnameFromUrl(profileUrl);
+          const urlNode: GraphNode = {
+            id: `u:${f.id}`,
+            type: "u",
+            finding: f,
+            bucket,
+            cat,
+            label: host || nodeLabel,
+            color: "#8d98a8",
+            r: 4.4,
+            m: 0.6,
+            x: parent.x + Math.cos(a2) * 34,
+            y: parent.y + Math.sin(a2) * 34,
+            vx: 0,
+            vy: 0,
+          };
+          nodes.push(urlNode);
+          if (!cfg.ent.platform) {
+            bySourceName[nodeLabel.toLowerCase()] = urlNode;
+            byFindingId[f.id] = urlNode;
+          }
+          links.push({
+            a: parent,
+            b: urlNode,
+            len: 30,
+            str: 0.09,
+            w: 1,
+            color: "#8d98a8",
+            al: 0.5,
+          });
+        }
+      });
+    });
+
+    if (cfg.corr) {
+      const grouped = new Map<string, { k: string; v: string; members: Set<GraphNode> }>();
+      const entityMap = new Map(
+        (investigation.entities || []).map((e) => [e.id, e])
+      );
+
+      (investigation.edges || []).forEach((edge: EntityEdge) => {
+        const key = `${edge.relation}:${edge.basis || edge.label}`;
+        const members = new Set<GraphNode>();
+        edge.evidence_ids.forEach((eid) => {
+          const nd = byFindingId[eid];
+          if (nd) members.add(nd);
+        });
+        const srcEnt = entityMap.get(edge.source_entity_id);
+        const dstEnt = entityMap.get(edge.dest_entity_id);
+        if (srcEnt && bySourceName[srcEnt.value.toLowerCase()]) {
+          members.add(bySourceName[srcEnt.value.toLowerCase()]);
+        }
+        if (dstEnt && bySourceName[dstEnt.value.toLowerCase()]) {
+          members.add(bySourceName[dstEnt.value.toLowerCase()]);
+        }
+        if (members.size >= 2) {
+          const existing = grouped.get(key) || {
+            k: edge.relation.replace(/_/g, " "),
+            v: edge.label || edge.basis || "Shared evidence",
+            members: new Set<GraphNode>(),
+          };
+          members.forEach((m) => existing.members.add(m));
+          grouped.set(key, existing);
+        }
+      });
+
+      const rels =
+        investigation.unified_profile?.cross_platform_correlations || [];
+      rels.forEach((rel) => {
+        const sourceA = String(rel.source_a || rel.platform_a || "");
+        const sourceB = String(rel.source_b || rel.platform_b || "");
+        const a = bySourceName[sourceA.toLowerCase()];
+        const b = bySourceName[sourceB.toLowerCase()];
+        if (a && b && a !== b) {
+          const rType = String(rel.relationship_type || rel.type || "correlation");
+          const basis = String(rel.basis || "Profile correlation");
+          const key = `${rType}:${basis}`;
+          const existing = grouped.get(key) || {
+            k: rType.replace(/_/g, " "),
+            v: basis,
+            members: new Set<GraphNode>(),
+          };
+          existing.members.add(a);
+          existing.members.add(b);
+          grouped.set(key, existing);
+        }
+      });
+
+      let idx = 0;
+      grouped.forEach((g) => {
+        const list = Array.from(g.members);
+        if (list.length >= 2) {
+          corr.push({ i: idx++, k: g.k, v: g.v, members: list });
+        }
+      });
+    }
+
+    return { nodes, links, corr };
+  }, [investigation, targetLabel, cfg.st, cfg.ent, cfg.corr]);
+
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    if (simRef.current) {
+      simRef.current.destroy();
+      simRef.current = null;
+    }
+    const sim = new ForceSimulation(
+      cv,
+      graphBuilt.nodes,
+      graphBuilt.links,
+      graphBuilt.corr,
+      cfgRef,
+      (n) => setSelectedNodeId(n ? n.id : null),
+      onToast,
+      setTooltip
+    );
+    simRef.current = sim;
+    setSelectedNodeId(null);
+    setPaused(false);
+    return () => {
+      sim.destroy();
+      simRef.current = null;
+    };
+  }, [graphBuilt, onToast]);
+
+  const selectedNode = useMemo(
+    () => graphBuilt.nodes.find((n) => n.id === selectedNodeId) || null,
+    [graphBuilt.nodes, selectedNodeId]
+  );
+
+  const selectedNeighbors = useMemo(() => {
+    if (!selectedNode) return [];
+    const set = new Set<GraphNode>();
+    graphBuilt.links.forEach((l) => {
+      if (l.a === selectedNode) set.add(l.b);
+      if (l.b === selectedNode) set.add(l.a);
+    });
+    return Array.from(set).filter(
+      (x) => x.type !== "h" || selectedNode.type === "t"
+    );
+  }, [selectedNode, graphBuilt.links]);
+
+  const summaryCounts = useMemo(() => {
+    let found = 0;
+    let unknown = 0;
+    let notFound = 0;
+    investigation.findings.forEach((f) => {
+      const b = normalizeFindingStatus(f).bucket;
+      if (b === "found") found++;
+      else if (b === "unknown") unknown++;
+      else if (b === "not_found") notFound++;
+    });
+    return {
+      total: investigation.findings.length,
+      found,
+      unknown,
+      notFound,
+    };
+  }, [investigation.findings]);
+
+  const toggleStatus = (b: StatusBucket) =>
+    setCfg((prev) => ({
+      ...prev,
+      cor: -1,
+      st: { ...prev.st, [b]: !prev.st[b] },
+    }));
+
+  const toggleEntity = (k: "username" | "platform" | "url") =>
+    setCfg((prev) => ({
+      ...prev,
+      cor: -1,
+      ent: { ...prev.ent, [k]: !prev.ent[k] },
+    }));
+
+  const toggleLayer = (k: "corr" | "labels" | "terr") => {
+    setCfg((prev) => {
+      const next = { ...prev, [k]: !prev[k] };
+      if (k === "corr") next.cor = -1;
+      return next;
+    });
+    if (k !== "corr" && simRef.current) {
+      setTimeout(() => {
+        if (simRef.current) simRef.current.dirty = true;
+      }, 0);
+    }
+  };
+
+  const selectCorrelation = (idx: number) => {
+    setCfg((prev) => ({ ...prev, cor: prev.cor === idx ? -1 : idx }));
+    setTimeout(() => {
+      if (simRef.current) simRef.current.dirty = true;
+    }, 0);
+  };
+
+  const updatePhysics = (k: "rep" | "dist" | "grav", raw: number) => {
+    const val = raw / 10;
+    setCfg((prev) => ({ ...prev, [k]: val }));
+    simRef.current?.reheat(0.5);
+  };
+
+  return (
+    <div className="pan">
+      <div className="ph">
+        <div className="row">
+          <h3>Interactive Entity Link Analysis</h3>
+          <span className="tag info">
+            {graphBuilt.nodes.length} NODES · {graphBuilt.links.length} LINKS
+          </span>
+        </div>
+        <div className="row">
+          <button
+            className="btn sm"
+            onClick={() => simRef.current?.exportPng()}
+            type="button"
+          >
+            <Icon name="image" /> PNG
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => onExport("graph_json")}
+            type="button"
+          >
+            <Icon name="download" /> JSON
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => onExport("graphml")}
+            type="button"
+          >
+            <Icon name="download" /> GraphML
+          </button>
+        </div>
+      </div>
+
+      <div className="fb">
+        <span className="lbl">Status</span>
+        <div className="chips">
+          {(["found", "unknown", "error", "not_found"] as StatusBucket[]).map(
+            (s) => (
+              <button
+                key={s}
+                type="button"
+                className={`chip ${cfg.st[s] ? "on" : ""}`}
+                onClick={() => toggleStatus(s)}
+              >
+                {s.replace("_", " ")}
+              </button>
+            )
+          )}
+        </div>
+        <span className="lbl" style={{ marginLeft: 8 }}>
+          Entity types
+        </span>
+        <div className="chips">
+          {(
+            [
+              ["username", "Username"],
+              ["platform", "Platform"],
+              ["url", "Profile URL"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              className={`chip ${cfg.ent[k] ? "on" : ""}`}
+              onClick={() => toggleEntity(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="lbl" style={{ marginLeft: 8 }}>
+          Layers
+        </span>
+        <div className="chips">
+          {(
+            [
+              ["corr", "Correlations"],
+              ["labels", "Labels"],
+              ["terr", "Clusters"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              className={`chip ${cfg[k] ? "on" : ""}`}
+              onClick={() => toggleLayer(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pb">
+        <div className="gwrap">
+          <div>
+            <div className="gcv">
+              <canvas ref={canvasRef} />
+              <div
+                className={`gtip ${tooltip ? "on" : ""}`}
+                style={
+                  tooltip ? { left: tooltip.x, top: tooltip.y } : undefined
+                }
+              >
+                {tooltip && (
+                  <>
+                    <b>{tooltip.title}</b>
+                    <small>{tooltip.sub}</small>
+                  </>
+                )}
+              </div>
+              <div className="gtools">
+                <button
+                  type="button"
+                  title="Zoom in"
+                  onClick={() =>
+                    simRef.current?.zoom(
+                      1.3,
+                      simRef.current.W / 2,
+                      simRef.current.H / 2
+                    )
+                  }
+                >
+                  <Icon name="zin" />
+                </button>
+                <button
+                  type="button"
+                  title="Zoom out"
+                  onClick={() =>
+                    simRef.current?.zoom(
+                      1 / 1.3,
+                      simRef.current.W / 2,
+                      simRef.current.H / 2
+                    )
+                  }
+                >
+                  <Icon name="zout" />
+                </button>
+                <button
+                  type="button"
+                  title="Fit view"
+                  onClick={() => simRef.current?.fit()}
+                >
+                  <Icon name="fit" />
+                </button>
+              </div>
+            </div>
+            <div className="leg">
+              <span>
+                <i style={{ background: "var(--ac)" }} />
+                Target
+              </span>
+              <span>
+                <i style={{ background: "#4ade80" }} />
+                Found
+              </span>
+              <span>
+                <i style={{ background: "#f5a524" }} />
+                Needs review
+              </span>
+              <span>
+                <i style={{ background: "#f87171" }} />
+                Error
+              </span>
+              <span>
+                <i
+                  style={{
+                    background: "#a78bfa",
+                    borderRadius: 0,
+                    transform: "rotate(45deg)",
+                  }}
+                />
+                Correlation
+              </span>
+              <span className="dim">
+                Drag nodes · scroll to zoom · double-click to pin
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gap: 22, alignContent: "start" }}>
+            <div className="pan">
+              {!selectedNode ? (
+                <>
+                  <div className="ph">
+                    <h3>Graph summary</h3>
+                  </div>
+                  <div className="pb">
+                    <dl className="kv">
+                      <dt>Target</dt>
+                      <dd className="m">{targetLabel}</dd>
+                      <dt>Sources</dt>
+                      <dd>{summaryCounts.total}</dd>
+                      <dt>Found</dt>
+                      <dd style={{ color: "var(--ok)" }}>
+                        {summaryCounts.found}
+                      </dd>
+                      <dt>Review</dt>
+                      <dd style={{ color: "var(--warn)" }}>
+                        {summaryCounts.unknown}
+                      </dd>
+                      <dt>Not found</dt>
+                      <dd className="mut">{summaryCounts.notFound}</dd>
+                    </dl>
+                    <p
+                      className="mut"
+                      style={{ fontSize: 12.5, marginTop: 14 }}
+                    >
+                      Select a node to inspect it. Violet links mark
+                      correlations that tie accounts together (shared avatar,
+                      name, domain). Pick one in the Correlations list.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="ph">
+                    {selectedNode.type === "l" && selectedNode.finding ? (
+                      <>
+                        <h3>{selectedNode.finding.source_name}</h3>
+                        <span
+                          className={`st ${
+                            normalizeFindingStatus(selectedNode.finding).cssClass
+                          }`}
+                        >
+                          {normalizeFindingStatus(selectedNode.finding).label}
+                        </span>
+                      </>
+                    ) : selectedNode.type === "h" ? (
+                      <>
+                        <h3>{selectedNode.label}</h3>
+                        <span className="tag">
+                          {selectedNode.count || 0} sources
+                        </span>
+                      </>
+                    ) : selectedNode.type === "u" ? (
+                      <>
+                        <h3>{selectedNode.label}</h3>
+                        <span className="tag">profile url</span>
+                      </>
+                    ) : selectedNode.type === "a" ? (
+                      <>
+                        <h3>{selectedNode.label}</h3>
+                        <span className="tag ac">username variant</span>
+                      </>
+                    ) : (
+                      <>
+                        <h3>{selectedNode.label}</h3>
+                        <span className="tag ac">target</span>
+                      </>
+                    )}
+                  </div>
+                  <div className="pb">
+                    <dl className="kv">
+                      {selectedNode.type === "l" && selectedNode.finding && (
+                        <>
+                          <dt>Category</dt>
+                          <dd>{selectedNode.cat || "General"}</dd>
+                          <dt>Module</dt>
+                          <dd className="m" style={{ fontSize: 12 }}>
+                            {selectedNode.finding.module_id}
+                          </dd>
+                          <dt>Confidence</dt>
+                          <dd>{selectedNode.finding.confidence}</dd>
+                          <dt>Status</dt>
+                          <dd className="m">
+                            {selectedNode.finding.source_status ||
+                              selectedNode.finding.status}
+                          </dd>
+                        </>
+                      )}
+                      {selectedNode.type === "h" && (
+                        <>
+                          <dt>Sources</dt>
+                          <dd>{selectedNode.count || 0}</dd>
+                          <dt>Category</dt>
+                          <dd>{selectedNode.label}</dd>
+                        </>
+                      )}
+                      {selectedNode.type === "u" && selectedNode.finding && (
+                        <>
+                          <dt>Account</dt>
+                          <dd>{selectedNode.finding.source_name}</dd>
+                          <dt>URL</dt>
+                          <dd
+                            className="m"
+                            style={{ fontSize: 12, wordBreak: "break-all" }}
+                          >
+                            {selectedNode.finding.profile_url ||
+                              selectedNode.finding.public_evidence_url ||
+                              selectedNode.finding.source_url ||
+                              "—"}
+                          </dd>
+                        </>
+                      )}
+                      {selectedNode.type === "a" && (
+                        <>
+                          <dt>Basis</dt>
+                          <dd className="mut">
+                            Observed username variant from investigation findings
+                          </dd>
+                        </>
+                      )}
+                      {selectedNode.type === "t" && (
+                        <>
+                          <dt>Sources</dt>
+                          <dd>{summaryCounts.total}</dd>
+                          <dt>Found</dt>
+                          <dd style={{ color: "var(--ok)" }}>
+                            {summaryCounts.found}
+                          </dd>
+                        </>
+                      )}
+                    </dl>
+                    {selectedNeighbors.length > 0 && (
+                      <>
+                        <div className="lbl" style={{ marginTop: 16 }}>
+                          Connected to
+                        </div>
+                        <div className="nbs">
+                          {selectedNeighbors.slice(0, 18).map((nb) => (
+                            <button
+                              key={nb.id}
+                              type="button"
+                              onClick={() => simRef.current?.select(nb)}
+                            >
+                              {nb.label}
+                            </button>
+                          ))}
+                          {selectedNeighbors.length > 18 && (
+                            <span
+                              className="dim m"
+                              style={{ fontSize: 11, alignSelf: "center" }}
+                            >
+                              +{selectedNeighbors.length - 18}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
+                    {selectedNode.type === "l" && selectedNode.finding && (
+                      <button
+                        type="button"
+                        className="btn sm mt"
+                        onClick={() => onSelectFinding(selectedNode.finding!)}
+                      >
+                        Open evidence
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="pan">
+              <div className="ph">
+                <h3>Correlations</h3>
+                <span
+                  className="tag"
+                  style={{
+                    color: "var(--vi)",
+                    borderColor: "rgba(167,139,250,.4)",
+                  }}
+                >
+                  {graphBuilt.corr.length} FOUND
+                </span>
+              </div>
+              <div className="pb" style={{ padding: "6px 0" }}>
+                {graphBuilt.corr.length === 0 ? (
+                  <p
+                    className="mut"
+                    style={{ padding: "14px 22px", fontSize: 13 }}
+                  >
+                    No correlations in the current view.
+                  </p>
+                ) : (
+                  graphBuilt.corr.map((c) => (
+                    <button
+                      key={c.i}
+                      type="button"
+                      className={`cor ${cfg.cor === c.i ? "on" : ""}`}
+                      onClick={() => selectCorrelation(c.i)}
+                    >
+                      <i />
+                      <span>
+                        <b>{c.k}</b>
+                        <small>
+                          {c.v} · {c.members.length} accounts
+                        </small>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="pan">
+              <div className="ph">
+                <h3>Physics</h3>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      if (!simRef.current) return;
+                      simRef.current.paused = !simRef.current.paused;
+                      setPaused(simRef.current.paused);
+                    }}
+                  >
+                    <Icon name="pause" />
+                    <span>{paused ? "Resume" : "Pause"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      if (!simRef.current) return;
+                      simRef.current.paused = false;
+                      setPaused(false);
+                      simRef.current.reheat(1);
+                    }}
+                  >
+                    <Icon name="refresh" />
+                    Reheat
+                  </button>
+                </div>
+              </div>
+              <div className="pb phys">
+                <div>
+                  <span className="lbl">
+                    Repulsion{" "}
+                    <b style={{ color: "var(--ink)" }}>{cfg.rep.toFixed(1)}</b>
+                  </span>
+                  <input
+                    type="range"
+                    min={2}
+                    max={30}
+                    value={Math.round(cfg.rep * 10)}
+                    onChange={(e) =>
+                      updatePhysics("rep", Number(e.target.value))
+                    }
+                    style={{ marginTop: 12 }}
+                  />
+                </div>
+                <div>
+                  <span className="lbl">
+                    Link distance{" "}
+                    <b style={{ color: "var(--ink)" }}>{cfg.dist.toFixed(1)}</b>
+                  </span>
+                  <input
+                    type="range"
+                    min={5}
+                    max={25}
+                    value={Math.round(cfg.dist * 10)}
+                    onChange={(e) =>
+                      updatePhysics("dist", Number(e.target.value))
+                    }
+                    style={{ marginTop: 12 }}
+                  />
+                </div>
+                <div>
+                  <span className="lbl">
+                    Gravity{" "}
+                    <b style={{ color: "var(--ink)" }}>{cfg.grav.toFixed(1)}</b>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={30}
+                    value={Math.round(cfg.grav * 10)}
+                    onChange={(e) =>
+                      updatePhysics("grav", Number(e.target.value))
+                    }
+                    style={{ marginTop: 12 }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

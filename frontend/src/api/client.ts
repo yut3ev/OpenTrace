@@ -1,10 +1,12 @@
 import type {
+  AuditEntry,
   BreachProvider,
   BreachSearch,
   BreachSearchRequest,
   DirectSearchLink,
   DirectSearchSource,
   DirectSearchSummary,
+  DryRunResponse,
   SystemVerificationResponse,
   GoSearchDetails,
   Investigation,
@@ -12,6 +14,7 @@ import type {
   ManifestSource,
   ModuleInfo,
   PasswordKAnonResponse,
+  PersonalToken,
   PlatformStats,
   TelegramIntelligenceReport,
   TelegramSearchRequest,
@@ -26,10 +29,15 @@ export const API_PREFIX = `${API_BASE}/api/v1`;
 const TOKEN_KEY = "opentrace_auth_token";
 
 export const authStorage = {
-  getToken: (): string | null => localStorage.getItem(TOKEN_KEY),
-  setToken: (token: string | null) => {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+  getToken: (): string | null =>
+    sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY),
+  setToken: (token: string | null, persist = true) => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    if (token) {
+      if (persist) localStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.setItem(TOKEN_KEY, token);
+    }
   },
 };
 
@@ -83,6 +91,16 @@ export const api = {
   get: (id: string) => request<Investigation>(`/investigations/${encodeURIComponent(id)}`),
   create: (payload: InvestigationRequest) =>
     request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(payload) }),
+  createStream: (payload: InvestigationRequest) =>
+    request<Investigation>("/investigations/stream", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  dryRun: (payload: InvestigationRequest) =>
+    request<DryRunResponse>("/investigations/dry-run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   retry: (id: string) =>
     request<Investigation>(`/investigations/${encodeURIComponent(id)}/retry`, { method: "POST" }),
   cancel: (id: string) =>
@@ -98,7 +116,7 @@ export const api = {
     }),
   exportInvestigation: async (
     id: string,
-    format: "json" | "csv" | "html"
+    format: "json" | "csv" | "html" | "graphml" | "graph_json" | "warc" | "custody" | "stix" | "misp"
   ): Promise<void> => {
     const token = authStorage.getToken();
     const headers: Record<string, string> = {};
@@ -117,7 +135,8 @@ export const api = {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `opentrace-${id}.${format}`;
+    const ext = format === "graph_json" ? "graph.json" : format;
+    a.download = `opentrace-${id}.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -198,12 +217,43 @@ export const api = {
         body: JSON.stringify({ query_text: candidate, password: candidate }),
       }),
   },
+  toggleSource: (sourceId: string, enabled: boolean) =>
+    request<{ id: string; enabled: boolean }>(`/sources/${encodeURIComponent(sourceId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    }),
   gosearchDetails: () => request<GoSearchDetails>("/sources/gosearch"),
   toggleGosearch: (enabled: boolean) =>
     request<GoSearchDetails>("/sources/gosearch", {
       method: "PATCH",
       body: JSON.stringify({ enabled }),
     }),
+  audit: {
+    list: (params?: { action_prefix?: string; search?: string; limit?: number }) => {
+      const q = new URLSearchParams();
+      if (params?.action_prefix) q.set("action_prefix", params.action_prefix);
+      if (params?.search) q.set("search", params.search);
+      if (params?.limit) q.set("limit", String(params.limit));
+      const qs = q.toString();
+      return request<{ total: number; entries: AuditEntry[] }>(`/audit${qs ? `?${qs}` : ""}`);
+    },
+    verify: () =>
+      request<{ verified: boolean; entries_checked: number; head_hash: string }>("/audit/verify", {
+        method: "POST",
+      }),
+  },
+  tokens: {
+    list: () => request<PersonalToken[]>("/tokens"),
+    create: (payload: { name: string; scopes: string[]; expires_days: number | null }) =>
+      request<PersonalToken>("/tokens", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    revoke: (id: string) =>
+      request<{ revoked: boolean }>(`/tokens/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+  },
   directSearch: {
     sources: (params?: { target_type?: string; category?: string; priority?: string; search?: string }) => {
       const query = new URLSearchParams();

@@ -1,0 +1,679 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { api } from "../api/client";
+import { ForceGraphCanvas } from "../components/ForceGraphCanvas";
+import { GeoMapCanvas, type GeoPointData } from "../components/GeoMapCanvas";
+import { Icon } from "../components/Icons";
+import type {
+  DirectSearchLink,
+  Finding,
+  Investigation,
+  ModuleInfo,
+  TargetType,
+} from "../types";
+import {
+  CATEGORY_COLOR_MAP,
+  formatUtcTimestamp,
+  getPageButtons,
+  mapToReferenceCategory,
+  normalizeFindingStatus,
+} from "../utils/reference";
+
+type DossierTab = "profile" | "timeline" | "media" | "graph" | "geo" | "raw";
+
+export interface DossierPageProps {
+  investigation: Investigation | null;
+  modules: ModuleInfo[];
+  onSelectFinding: (f: Finding) => void;
+  onNavigate: (route: string) => void;
+  onToast: (msg: string) => void;
+}
+
+export function DossierPage({
+  investigation,
+  modules,
+  onSelectFinding,
+  onNavigate,
+  onToast,
+}: DossierPageProps) {
+  const [tab, setTab] = useState<DossierTab>("profile");
+  const [rawFilter, setRawFilter] = useState<
+    "all" | "found" | "unknown" | "not_found" | "error"
+  >("all");
+  const [rawPage, setRawPage] = useState(1);
+  const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
+
+  const targetDisplay = useMemo(() => {
+    if (!investigation) return "";
+    const req = investigation.request || {};
+    return (
+      req.username ||
+      req.email ||
+      req.phone ||
+      req.name ||
+      req.web ||
+      req.ip ||
+      req.query ||
+      investigation.id
+    );
+  }, [investigation]);
+
+  const targetType: TargetType = useMemo(() => {
+    if (!investigation) return "username";
+    return investigation.request.target_type || "username";
+  }, [investigation]);
+
+  useEffect(() => {
+    if (!investigation || !targetDisplay) {
+      setDirectLinks([]);
+      return;
+    }
+    let cancelled = false;
+    api.directSearch
+      .links(targetDisplay, targetType, 16)
+      .then((res) => {
+        if (!cancelled) setDirectLinks(res || []);
+      })
+      .catch(() => {
+        if (!cancelled) setDirectLinks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [investigation, targetDisplay, targetType]);
+
+  const moduleCategoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    modules.forEach((m) => {
+      map.set(m.id, mapToReferenceCategory(m.category, m.supported_targets[0]));
+    });
+    return map;
+  }, [modules]);
+
+  const handleExport = async (
+    format: "json" | "csv" | "html" | "graphml" | "graph_json"
+  ) => {
+    if (!investigation) return;
+    try {
+      await api.exportInvestigation(investigation.id, format);
+      onToast(`Exported ${format.toUpperCase()}`);
+    } catch (err) {
+      onToast((err as Error).message || "Export failed");
+    }
+  };
+
+  if (!investigation) {
+    return (
+      <section className="view on" id="v-dossier">
+        <div className="pan">
+          <div className="empty">
+            <div className="ib">
+              <Icon name="file" />
+            </div>
+            <h3>No investigation selected</h3>
+            <p>
+              Launch a scan in the Investigation Console or choose an existing
+              investigation to inspect its dossier.
+            </p>
+            <button
+              type="button"
+              className="btn pri"
+              onClick={() => onNavigate("app/console")}
+            >
+              Open Investigation Console
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const findings = investigation.findings || [];
+  const foundFindings = findings.filter(
+    (f) => normalizeFindingStatus(f).bucket === "found"
+  );
+  const reviewCount = findings.filter(
+    (f) => normalizeFindingStatus(f).bucket === "unknown"
+  ).length;
+  const highConfCount = foundFindings.filter(
+    (f) => f.confidence === "high"
+  ).length;
+
+  const timelineEvents = (() => {
+    const events: Array<{
+      ts: string;
+      year: string;
+      title: string;
+      desc: string;
+      source: string;
+    }> = [];
+
+    (investigation.unified_profile?.timeline || []).forEach((ev) => {
+      const ts = ev.timestamp || investigation.created_at;
+      events.push({
+        ts,
+        year: ts.slice(0, 4),
+        title: ev.event_type || ev.description,
+        desc: ev.description,
+        source: ev.platform || "OpenTrace",
+      });
+    });
+
+    if (events.length === 0) {
+      foundFindings.forEach((f) => {
+        const ts = f.observed_at || investigation.created_at;
+        events.push({
+          ts,
+          year: ts.slice(0, 4),
+          title: `${f.source_name} account observed`,
+          desc: f.title || f.evidence,
+          source: f.source_name,
+        });
+      });
+    }
+
+    events.push({
+      ts: investigation.created_at,
+      year: investigation.created_at.slice(0, 4),
+      title: "Investigation executed",
+      desc: `Bounded asynchronous scan of ${findings.length} sources`,
+      source: "OpenTrace",
+    });
+
+    return events.sort((a, b) => b.ts.localeCompare(a.ts));
+  })();
+
+  const avatars = (() => {
+    const items: Array<{ label: string; url: string; source: string }> = [];
+    (investigation.unified_profile?.media || []).forEach((m, idx) => {
+      if (m.url) {
+        items.push({
+          label: `${m.platform || "Profile"} ${m.media_type || "media"} ${idx + 1}`,
+          url: m.url,
+          source: m.platform || "Unified Profile",
+        });
+      }
+    });
+    foundFindings.forEach((f) => {
+      const avatar = f.data?.avatar_url;
+      if (typeof avatar === "string" && avatar.startsWith("http")) {
+        items.push({
+          label: `${f.source_name} avatar`,
+          url: avatar,
+          source: f.source_name,
+        });
+      }
+    });
+    return items;
+  })();
+
+  const geoPoints: GeoPointData[] = (() => {
+    const pts: GeoPointData[] = [];
+    findings.forEach((f) => {
+      const lat = f.data?.latitude ?? f.data?.lat;
+      const lon = f.data?.longitude ?? f.data?.lon ?? f.data?.lng;
+      if (typeof lat === "number" && typeof lon === "number") {
+        pts.push({
+          latitude: lat,
+          longitude: lon,
+          label: f.source_name,
+          country: String(f.data?.country || "Unknown"),
+          city: String(f.data?.city || ""),
+          source_platform: f.source_name,
+          kind: "finding",
+          confidence: f.confidence === "high" ? 0.9 : 0.6,
+        });
+      }
+    });
+    return pts;
+  })();
+
+  const rawRows = findings.filter(
+    (f) => rawFilter === "all" || normalizeFindingStatus(f).bucket === rawFilter
+  );
+  const rawPageSize = 12;
+  const rawTotalPages = Math.max(1, Math.ceil(rawRows.length / rawPageSize));
+  const safeRawPage = Math.min(rawPage, rawTotalPages);
+  const visibleRawRows = rawRows.slice(
+    (safeRawPage - 1) * rawPageSize,
+    safeRawPage * rawPageSize
+  );
+
+  const tabs: Array<{ id: DossierTab; label: string; count: number | null }> = [
+    { id: "profile", label: "Profile & Accounts", count: foundFindings.length },
+    { id: "timeline", label: "Activity Timeline", count: timelineEvents.length },
+    { id: "media", label: "Public Media", count: avatars.length },
+    { id: "graph", label: "Link Analysis Graph", count: null },
+    { id: "geo", label: "Geospatial GEOINT", count: geoPoints.length },
+    { id: "raw", label: "Raw Evidence & Sources", count: findings.length },
+  ];
+
+  return (
+    <section className="view on" id="v-dossier">
+      <div className="ph2">
+        <div>
+          <span className="lbl" style={{ color: "var(--ac)" }}>
+            DOSSIER
+          </span>
+          <h1 style={{ marginTop: 8 }}>{targetDisplay}</h1>
+          <p className="m" style={{ fontSize: 12.5 }}>
+            ID {investigation.id} · {findings.length} sources ·{" "}
+            {investigation.status}
+          </p>
+        </div>
+        <div className="row">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void handleExport("json")}
+          >
+            <Icon name="download" /> JSON
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void handleExport("csv")}
+          >
+            <Icon name="download" /> CSV
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void handleExport("graphml")}
+          >
+            <Icon name="download" /> GraphML
+          </button>
+          <button
+            type="button"
+            className="btn sm pri"
+            onClick={() => void handleExport("html")}
+          >
+            <Icon name="file" /> HTML Report
+          </button>
+        </div>
+      </div>
+
+      <div className="tabs">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={tab === t.id ? "on" : ""}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+            {t.count !== null && <span className="n">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === "profile" && (
+        <div>
+          <div className="pan" style={{ marginBottom: 22 }}>
+            <div className="sum sum4" style={{ border: 0 }}>
+              <div>
+                <span className="lbl">Accounts found</span>
+                <b style={{ color: "var(--ok)" }}>{foundFindings.length}</b>
+              </div>
+              <div>
+                <span className="lbl">Sources checked</span>
+                <b>{findings.length}</b>
+              </div>
+              <div>
+                <span className="lbl">Needs review</span>
+                <b style={{ color: "var(--warn)" }}>{reviewCount}</b>
+              </div>
+              <div>
+                <span className="lbl">High confidence</span>
+                <b>{highConfCount}</b>
+              </div>
+            </div>
+          </div>
+
+          <div className="pan">
+            <div className="ph">
+              <h3>Profile &amp; Accounts</h3>
+              <span className="tag ok">
+                {foundFindings.length} verified profiles
+              </span>
+            </div>
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Platform</th>
+                    <th>Handle</th>
+                    <th>Category</th>
+                    <th>Profile URL</th>
+                    <th>Confidence</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {foundFindings.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="mut"
+                        style={{ textAlign: "center", padding: 28 }}
+                      >
+                        No verified profile hits in this investigation.
+                      </td>
+                    </tr>
+                  ) : (
+                    foundFindings.map((f) => {
+                      const cat =
+                        moduleCategoryMap.get(f.module_id) ||
+                        mapToReferenceCategory(
+                          typeof f.data?.category === "string"
+                            ? f.data.category
+                            : undefined,
+                          f.target_type
+                        );
+                      const url =
+                        f.profile_url ||
+                        f.public_evidence_url ||
+                        f.source_url ||
+                        "—";
+                      return (
+                        <tr
+                          key={f.id}
+                          className="click"
+                          onClick={() => onSelectFinding(f)}
+                        >
+                          <td>
+                            <b>{f.source_name}</b>
+                          </td>
+                          <td>
+                            <code>
+                              {f.matched_identifier || targetDisplay}
+                            </code>
+                          </td>
+                          <td>
+                            <span
+                              className="cdot"
+                              style={{
+                                background:
+                                  CATEGORY_COLOR_MAP[cat] || "#60a5fa",
+                              }}
+                            />
+                            {cat}
+                          </td>
+                          <td
+                            className="m mut"
+                            style={{
+                              fontSize: 12,
+                              maxWidth: 280,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {url.replace(/^https?:\/\//, "")}
+                          </td>
+                          <td>
+                            <span className="st st-found">{f.confidence}</span>
+                          </td>
+                          <td>
+                            <Icon name="chev" className="ic dim" />
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "timeline" && (
+        <div className="pan">
+          <div className="ph">
+            <h3>Public Activity &amp; Relationship Timeline</h3>
+            <span className="tag ac">UTC Chronological</span>
+          </div>
+          <div className="pb">
+            <div className="tl2">
+              {timelineEvents.map((ev, idx) => {
+                const showYear =
+                  idx === 0 || timelineEvents[idx - 1].year !== ev.year;
+                return (
+                  <React.Fragment key={`${ev.ts}-${idx}`}>
+                    {showYear && <div className="y">{ev.year}</div>}
+                    <div className="e">
+                      <time>{formatUtcTimestamp(ev.ts)}</time>
+                      <div>
+                        <b>{ev.title}</b>
+                        <div className="mut" style={{ fontSize: 13 }}>
+                          {ev.desc}
+                        </div>
+                      </div>
+                      <span className="tag">{ev.source}</span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "media" && (
+        <div>
+          {avatars.length === 0 ? (
+            <div className="pan">
+              <div className="empty">
+                <div className="ib">
+                  <Icon name="image" />
+                </div>
+                <h3>No public media archived</h3>
+                <p>
+                  No public avatar URLs or media artifacts were returned by the
+                  checked sources for this target.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="media">
+              {avatars.map((m, idx) => (
+                <div key={`${m.url}-${idx}`} className="mi">
+                  <img
+                    src={m.url}
+                    alt={m.label}
+                    style={{
+                      width: "100%",
+                      aspectRatio: "1",
+                      objectFit: "cover",
+                      borderRadius: "var(--r2)",
+                      marginBottom: 12,
+                    }}
+                  />
+                  <b>{m.label}</b>
+                  <small>{m.source}</small>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "graph" && (
+        <ForceGraphCanvas
+          investigation={investigation}
+          onSelectFinding={onSelectFinding}
+          onExport={(fmt) => void handleExport(fmt)}
+          onToast={onToast}
+        />
+      )}
+
+      {tab === "geo" && (
+        <div className="pan">
+          <div className="ph">
+            <h3>Geospatial GEOINT</h3>
+            <span className="tag">
+              {geoPoints.length} coordinates extracted
+            </span>
+          </div>
+          <div className="pb">
+            <GeoMapCanvas points={geoPoints} />
+          </div>
+        </div>
+      )}
+
+      {tab === "raw" && (
+        <div style={{ display: "grid", gap: 22 }}>
+          <div className="pan">
+            <div className="ph">
+              <h3>Raw Evidence &amp; Sources</h3>
+              <span className="tag ac">{findings.length} artifacts</span>
+            </div>
+            <div className="fb">
+              <div className="chips">
+                {(
+                  [
+                    ["all", "All"],
+                    ["found", "Found"],
+                    ["unknown", "Needs review"],
+                    ["not_found", "Not found"],
+                    ["error", "Errors"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`chip ${rawFilter === id ? "on" : ""}`}
+                    onClick={() => {
+                      setRawFilter(id);
+                      setRawPage(1);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Module</th>
+                    <th>Status</th>
+                    <th>Source</th>
+                    <th>Confidence</th>
+                    <th>Captured</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRawRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="mut"
+                        style={{ textAlign: "center", padding: 24 }}
+                      >
+                        No artifacts match the selected filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleRawRows.map((f) => {
+                      const st = normalizeFindingStatus(f);
+                      return (
+                        <tr
+                          key={f.id}
+                          className="click"
+                          onClick={() => onSelectFinding(f)}
+                        >
+                          <td>
+                            <code>{f.module_id}</code>
+                          </td>
+                          <td>
+                            <span className={`st ${st.cssClass}`}>
+                              {st.label}
+                            </span>
+                          </td>
+                          <td>{f.source_name}</td>
+                          <td className="m">{f.confidence}</td>
+                          <td className="m mut" style={{ fontSize: 12 }}>
+                            {formatUtcTimestamp(f.observed_at)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {rawRows.length > rawPageSize && (
+              <div className="pg">
+                <span>
+                  Showing {(safeRawPage - 1) * rawPageSize + 1}–
+                  {Math.min(safeRawPage * rawPageSize, rawRows.length)} of{" "}
+                  {rawRows.length} artifacts
+                </span>
+                <div className="pgb">
+                  <button
+                    type="button"
+                    disabled={safeRawPage <= 1}
+                    onClick={() => setRawPage((p) => Math.max(1, p - 1))}
+                  >
+                    Prev
+                  </button>
+                  {getPageButtons(safeRawPage, rawTotalPages).map((b, i) =>
+                    b === "..." ? (
+                      <span key={`re-${i}`} className="dim">
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={b}
+                        type="button"
+                        className={safeRawPage === b ? "on" : ""}
+                        onClick={() => setRawPage(b)}
+                      >
+                        {b}
+                      </button>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    disabled={safeRawPage >= rawTotalPages}
+                    onClick={() =>
+                      setRawPage((p) => Math.min(rawTotalPages, p + 1))
+                    }
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {directLinks.length > 0 && (
+            <div className="pan">
+              <div className="ph">
+                <h3>Curated Direct Search Links</h3>
+                <span className="tag">{directLinks.length} links</span>
+              </div>
+              <div className="pb">
+                <div className="chips">
+                  {directLinks.map((link) => (
+                    <a
+                      key={link.id}
+                      href={link.direct_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="chip"
+                    >
+                      {link.title}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

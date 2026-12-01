@@ -150,7 +150,7 @@ async def login(
     return TokenResponse(
         access_token=token,
         token_type="Bearer",
-        user=UserResponse.model_validate(user),
+        user=_public_user(user),
     )
 
 
@@ -173,12 +173,21 @@ async def logout(
     return {"logged_out": True}
 
 
+def _public_user(user_dict: dict[str, Any]) -> UserResponse:
+    """Serialize user without internal token storage keys."""
+    clean = dict(user_dict)
+    prefs = dict(clean.get("preferences") or {})
+    prefs.pop("_api_tokens", None)
+    clean["preferences"] = prefs
+    return UserResponse.model_validate(clean)
+
+
 @router.get("/me", response_model=UserResponse)
 async def get_profile(
     current_user: Annotated[dict[str, Any], Depends(get_current_user)],
 ) -> UserResponse:
     """Retrieve current authenticated user profile."""
-    return UserResponse.model_validate(current_user)
+    return _public_user(current_user)
 
 
 @router.patch("/me", response_model=UserResponse)
@@ -192,16 +201,17 @@ async def update_profile(
     if payload.name is not None:
         updates["name"] = payload.name.strip()
     if payload.preferences is not None:
-        current_prefs = current_user.get("preferences", {})
-        current_prefs.update(payload.preferences)
+        current_prefs = dict(current_user.get("preferences", {}))
+        safe_prefs = {k: v for k, v in payload.preferences.items() if k != "_api_tokens"}
+        current_prefs.update(safe_prefs)
         updates["preferences"] = current_prefs
 
     if updates:
         updated = await storage.update_user(current_user["id"], updates)
         if updated:
-            return UserResponse.model_validate(updated)
+            return _public_user(updated)
 
-    return UserResponse.model_validate(current_user)
+    return _public_user(current_user)
 
 
 @router.post("/change-password")

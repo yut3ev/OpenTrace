@@ -63,6 +63,13 @@ class InvestigationRequest(BaseModel):
     profession: str | None = Field(
         default=None, max_length=100, description="Optional profession or role context"
     )
+    case_name: str | None = Field(
+        default=None, max_length=160, description="Optional analyst case label"
+    )
+    tags: list[str] = Field(default_factory=list, description="Optional investigation tags")
+    concurrency: int | None = Field(
+        default=None, ge=1, le=64, description="Optional per-investigation worker concurrency"
+    )
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:
