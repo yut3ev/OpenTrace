@@ -85,6 +85,62 @@ KNOWN_QUERY_TEMPLATES: dict[str, dict[str, Any]] = {
         "template": "https://www.snapchat.com/explore/{username}",
         "targets": ["username"],
     },
+    "memorylol": {
+        "template": "https://api.memory.lol/v1/tw/{username}",
+        "targets": ["username"],
+    },
+    "nitter": {
+        "template": "https://nitter.net/{username}",
+        "targets": ["username"],
+    },
+    "social searcher": {
+        "template": "https://www.social-searcher.com/social-buzz/?q5={query}",
+        "targets": ["username", "query", "name"],
+    },
+    "socialblade": {
+        "template": "https://socialblade.com/youtube/user/{username}",
+        "targets": ["username"],
+    },
+    "reddit metis": {
+        "template": "https://redditmetis.com/user/{username}",
+        "targets": ["username"],
+    },
+    "redective": {
+        "template": "https://www.redective.com/?r=e&a=search&s=user&t=redective&q={username}",
+        "targets": ["username"],
+    },
+    "clearsky": {
+        "template": "https://clearsky.app/{username}.bsky.social",
+        "targets": ["username"],
+    },
+    "tiktok profile": {
+        "template": "https://www.tiktok.com/@{username}",
+        "targets": ["username"],
+    },
+    "dumpoir": {
+        "template": "https://dumpoir.com/v/{username}",
+        "targets": ["username"],
+    },
+    "vk (vkontakte)": {
+        "template": "https://vk.com/{username}",
+        "targets": ["username"],
+    },
+    "odnoklassniki (ok.ru)": {
+        "template": "https://ok.ru/{username}",
+        "targets": ["username"],
+    },
+    "ask.fm": {
+        "template": "https://ask.fm/{username}",
+        "targets": ["username"],
+    },
+    "fb email search": {
+        "template": "https://www.facebook.com/public?query={email}&nomc=0",
+        "targets": ["email"],
+    },
+    "waybien": {
+        "template": "https://waybien.com/en?q={query}",
+        "targets": ["query", "username"],
+    },
     "big mastodon hashtag search": {
         "template": "https://mastogizmos.com/bmhs.html?q={query}",
         "targets": ["query", "username"],

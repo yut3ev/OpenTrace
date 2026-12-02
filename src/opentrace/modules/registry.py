@@ -227,6 +227,7 @@ from opentrace.modules.usernames.social import (
     MastodonUsernameModule,
     RedditUsernameModule,
 )
+from opentrace.modules.usernames.social_osint import MemoryLOLUsernameModule
 from opentrace.modules.usernames.whatsmyname import load_curated_wmn_rules
 from opentrace.modules.web.archives_and_corporate import (
     CommonCrawlIndexModule,
@@ -420,6 +421,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(BlueskyUsernameModule())
         reg.register(RedditUsernameModule())
         reg.register(KeybaseUsernameModule())
+        reg.register(MemoryLOLUsernameModule())
 
         # Extended Social, Creator, & Publishing
         reg.register(MediumUsernameModule())
