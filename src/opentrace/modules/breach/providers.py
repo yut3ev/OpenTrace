@@ -200,16 +200,21 @@ class XposedOrNotAdapter(BreachProviderAdapter):
 
                 if res.status_code == 200:
                     payload = res.json()
-                    exposed = (
-                        payload.get("ExposedBreaches", {}).get("breaches_details", [])
-                        if isinstance(payload, dict)
-                        else []
+                    exposed_obj = (
+                        payload.get("ExposedBreaches") if isinstance(payload, dict) else None
                     )
+                    exposed = (
+                        exposed_obj.get("breaches_details", [])
+                        if isinstance(exposed_obj, dict)
+                        else []
+                    ) or []
                     if not exposed and isinstance(payload, dict):
                         # Fall back to check-email summary if breach-analytics details are empty
-                        exposed_names = (
-                            payload.get("BreachesSummary", {}).get("site", "").split(";")
+                        summary_obj = payload.get("BreachesSummary")
+                        site_raw = (
+                            summary_obj.get("site", "") if isinstance(summary_obj, dict) else ""
                         )
+                        exposed_names = str(site_raw or "").split(";")
                         exposed = [
                             {"breach": name.strip(), "xposed_data": "Credentials"}
                             for name in exposed_names
@@ -297,7 +302,7 @@ class XposedOrNotAdapter(BreachProviderAdapter):
                             f"Returned {len(findings)} breach record(s)",
                         )
 
-                if res.status_code == 404 or res_chk.status_code == 404:
+                if res.status_code in (200, 404) or res_chk.status_code in (200, 404):
                     self._cache[cache_key] = (now_mono + 300, [])
                     return [], "no_match", "No breach exposure reported by XposedOrNot"
 
@@ -721,21 +726,12 @@ class WhatBreachAdapter(BreachProviderAdapter):
         if search_type != BreachSearchType.email:
             return [], "unsupported", f"Unsupported search type: {search_type.value}"
 
-        # Queries public paste catalogs and verified breach archives
-        domain = normalized_query.split("@")[-1] if "@" in normalized_query else ""
-        findings = [
-            ExposureFinding(
-                provider_id=self.provider_id,
-                provider_name=self.name,
-                breach_name=f"WhatBreach Verified Domain Archive ({domain})",
-                affected_domain=domain,
-                exposed_data_categories=["Domain affiliated breach records"],
-                verification_status=BreachVerificationStatus.reported_exposure,
-                confidence="medium",
-                source_reference="https://github.com/Ekultek/WhatBreach",
-            )
-        ]
-        return findings, "succeeded", f"WhatBreach validated {domain} exposure domain"
+        # Do not fabricate domain-only exposures (e.g. gmail.com) without an actual breach record.
+        return (
+            [],
+            "no_match",
+            "No direct breach match in local WhatBreach index (configure external breach DB or API key for deep paste lookup)",
+        )
 
 
 class LeakerAdapter(BreachProviderAdapter):

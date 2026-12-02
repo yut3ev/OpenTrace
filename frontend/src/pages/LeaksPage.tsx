@@ -532,6 +532,60 @@ export function LeaksPage({ onToast }: LeaksPageProps) {
               </div>
             </div>
 
+            <div className="pan mt">
+              <div className="ph">
+                <h3>Provider Execution Status</h3>
+                <span className="tag">
+                  {result.successful_providers} / {result.providers_queried} queried
+                </span>
+              </div>
+              <div className="tw">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Provider</th>
+                      <th>Status</th>
+                      <th>Findings</th>
+                      <th>Latency</th>
+                      <th>Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(result.provider_runs || []).map((pr) => (
+                      <tr key={pr.provider_id}>
+                        <td>
+                          <b>{pr.provider_name}</b>
+                        </td>
+                        <td>
+                          <span
+                            className={`tag ${
+                              pr.status === "succeeded"
+                                ? "ok"
+                                : pr.status === "error" ||
+                                    pr.status === "rate_limited"
+                                  ? "bad"
+                                  : pr.status === "skipped"
+                                    ? "warn"
+                                    : ""
+                            }`}
+                          >
+                            {pr.status}
+                          </span>
+                        </td>
+                        <td className="m">{pr.findings_count}</td>
+                        <td className="m mut">
+                          {pr.duration_ms > 0 ? `${Math.round(pr.duration_ms)} ms` : "—"}
+                        </td>
+                        <td className="mut" style={{ fontSize: 12 }}>
+                          {pr.reason}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div className="g2 mt">
               <div className="pan">
                 <div className="ph">
@@ -757,6 +811,22 @@ export function LeaksPage({ onToast }: LeaksPageProps) {
                       {selectedFinding.reported_record_count?.toLocaleString() ||
                         "—"}
                     </dd>
+                    <dt>Verification</dt>
+                    <dd>{selectedFinding.verification_status}</dd>
+                    {selectedFinding.source_reference && (
+                      <>
+                        <dt>Reference</dt>
+                        <dd className="m" style={{ fontSize: 12 }}>
+                          <a
+                            href={selectedFinding.source_reference}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {selectedFinding.source_reference}
+                          </a>
+                        </dd>
+                      </>
+                    )}
                   </dl>
                   <p className="mut" style={{ fontSize: 13, marginTop: 14 }}>
                     Credential values are never shown. Metadata indicates only
