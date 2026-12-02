@@ -389,5 +389,17 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;backg
 #root{min-height:100vh;position:relative;z-index:1}
 /* System health & GEOINT integration using exact reference tokens */
 .sys-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.scan-wrap{margin:16px 24px 0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r2);background:rgba(13,18,28,.75);display:grid;gap:12px}
+.scan-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font:500 12px/1.3 'JetBrains Mono',monospace}
+.scan-pct{font:700 20px/1 'JetBrains Mono',monospace;color:var(--ac)}
+.scan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12px,1fr));gap:4px}
+.scan-sq{height:12px;border-radius:2px;background:#1a2230;transition:background .2s,transform .2s}
+.scan-sq.ok{background:var(--ok)}
+.scan-sq.nm{background:#323b4a}
+.scan-sq.warn{background:var(--warn)}
+.scan-sq.bad{background:var(--bad)}
+.scan-sq.act{background:var(--ac);box-shadow:0 0 8px rgba(45,212,191,.55);animation:scanpulse 1.1s ease-in-out infinite}
+@keyframes scanpulse{0%,100%{opacity:.45;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
+@media(prefers-reduced-motion:reduce){.scan-sq.act{animation:none;opacity:1}}
 @media(max-width:900px){.sys-grid{grid-template-columns:minmax(0,1fr)}}
 .geoint-svg{display:block;width:100%;height:auto;background:#080b0f;border:1px solid var(--line2)}

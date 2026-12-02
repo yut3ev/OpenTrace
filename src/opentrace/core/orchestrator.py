@@ -657,9 +657,9 @@ class InvestigationOrchestrator:
                 }
                 tasks.append((mod, target_val, ctx))
 
-            # Determine runtime limit (respect user-requested budget up to 300s ceiling)
-            default_runtime = max(self.settings.max_runtime, 150.0 if len(tasks) > 100 else 60.0)
-            max_runtime = min(req.max_runtime_seconds or default_runtime, 300.0)
+            # Determine runtime limit (allow full sweeps up to 1800s so all eligible sources complete)
+            default_runtime = 900.0 if len(tasks) > 100 else max(self.settings.max_runtime, 120.0)
+            max_runtime = min(req.max_runtime_seconds or default_runtime, 1800.0)
 
             def _sanitize_finding(m_id: str, f: dict[str, Any], parent_id: str) -> dict[str, Any]:
                 res = dict(f)

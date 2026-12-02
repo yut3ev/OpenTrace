@@ -29,7 +29,7 @@ class InvestigationRequest(BaseModel):
         default=None, description="Specific module or source IDs to run"
     )
     max_runtime_seconds: float | None = Field(
-        default=None, ge=1, le=180, description="Maximum runtime in seconds"
+        default=None, ge=1, le=1800, description="Maximum runtime in seconds"
     )
     enable_pivot: bool = Field(
         default=False,

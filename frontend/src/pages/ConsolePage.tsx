@@ -164,7 +164,8 @@ export function ConsolePage({
 
     const base: InvestigationRequest = {
       profile: profileMap[preset],
-      max_runtime_seconds: Math.max(15, timeoutSec * 6),
+      max_runtime_seconds:
+        preset === "quick" ? 120 : preset === "deep" ? 1200 : 900,
       enable_pivot: enablePivot && pivotDepth > 0,
       max_pivot_depth: enablePivot ? pivotDepth : 0,
       concurrency,
@@ -260,6 +261,12 @@ export function ConsolePage({
       }
     };
 
+    const totalTarget =
+      initialInv.summary?.metrics?.eligible ||
+      enabledModulesForTarget.length ||
+      1;
+    let completedModules = 0;
+
     try {
       const token = authStorage.getToken();
       const headers: Record<string, string> = {};
@@ -296,43 +303,49 @@ export function ConsolePage({
           }
           if (dataLines.length === 0) continue;
           const rawData = dataLines.join("\n");
-          let payload: Record<string, unknown>;
+          let rawPayload: Record<string, unknown>;
           try {
-            payload = JSON.parse(rawData) as Record<string, unknown>;
+            rawPayload = JSON.parse(rawData) as Record<string, unknown>;
           } catch {
             continue;
           }
+          const dataObj = (
+            rawPayload.data && typeof rawPayload.data === "object"
+              ? rawPayload.data
+              : rawPayload
+          ) as Record<string, unknown>;
 
-          if (eventType === "finding_emitted") {
-            const f = (payload.finding || payload) as Finding;
+          if (
+            eventType === "finding.created" ||
+            eventType === "finding_emitted"
+          ) {
+            const f = (dataObj.finding || dataObj) as Finding;
             if (f && f.id && !seenIds.has(f.id)) {
               seenIds.add(f.id);
               pendingFindings.push(f);
               scheduleFlush();
             }
-            if (
-              typeof payload.completed === "number" &&
-              typeof payload.total === "number"
-            ) {
-              setStreamProgress({
-                completed: payload.completed,
-                total: payload.total,
-              });
-            }
           } else if (
+            eventType === "module.completed" ||
+            eventType === "module.failed" ||
             eventType === "progress" ||
             eventType === "source_completed"
           ) {
-            if (
-              typeof payload.completed === "number" &&
-              typeof payload.total === "number"
-            ) {
-              setStreamProgress({
-                completed: payload.completed,
-                total: payload.total,
-              });
-            }
+            completedModules += 1;
+            const cVal =
+              typeof dataObj.completed === "number"
+                ? dataObj.completed
+                : completedModules;
+            const tVal =
+              typeof dataObj.total === "number" ? dataObj.total : totalTarget;
+            setStreamProgress({
+              completed: Math.min(cVal, tVal),
+              total: tVal,
+            });
           } else if (
+            eventType === "investigation.completed" ||
+            eventType === "investigation.failed" ||
+            eventType === "investigation.cancelled" ||
             eventType === "investigation_completed" ||
             eventType === "investigation_failed" ||
             eventType === "investigation_cancelled"
@@ -369,8 +382,8 @@ export function ConsolePage({
         flush();
       }
       if (!streamFinished && !controller.signal.aborted) {
-        // Poll until terminal state
-        for (let attempt = 0; attempt < 30; attempt++) {
+        // Poll until terminal state (up to 15 min for full 1,100+ source sweeps)
+        for (let attempt = 0; attempt < 600; attempt++) {
           if (controller.signal.aborted) break;
           await new Promise((r) => setTimeout(r, 1500));
           try {
@@ -1062,20 +1075,63 @@ export function ConsolePage({
                 </button>
               </div>
 
-              {isRunning && (
-                <div className="run">
-                  <div className="spin" />
-                  <span>RUNNING</span>
-                  <div className="bar">
-                    <i style={{ width: `${pct}%` }} />
+              {isRunning && (() => {
+                const totalSquares = 80;
+                const doneSquares = Math.round((pct / 100) * totalSquares);
+                const foundSquares =
+                  counts.total > 0
+                    ? Math.min(
+                        doneSquares,
+                        Math.max(
+                          counts.found > 0 ? 1 : 0,
+                          Math.round((counts.found / Math.max(1, counts.total)) * doneSquares)
+                        )
+                      )
+                    : 0;
+                const warnSquares =
+                  counts.total > 0
+                    ? Math.min(
+                        doneSquares - foundSquares,
+                        Math.round((counts.unknown / Math.max(1, counts.total)) * doneSquares)
+                      )
+                    : 0;
+                const errSquares =
+                  counts.total > 0
+                    ? Math.min(
+                        doneSquares - foundSquares - warnSquares,
+                        Math.round((counts.error / Math.max(1, counts.total)) * doneSquares)
+                      )
+                    : 0;
+                const activeCount = Math.min(4, Math.max(1, totalSquares - doneSquares));
+                return (
+                  <div className="scan-wrap">
+                    <div className="scan-head">
+                      <div className="row" style={{ gap: 10 }}>
+                        <div className="spin" />
+                        <span>SCANNING PUBLIC SOURCES</span>
+                        <span className="mut">
+                          {streamProgress
+                            ? `${streamProgress.completed.toLocaleString()} / ${streamProgress.total.toLocaleString()} sources`
+                            : `${counts.total.toLocaleString()} findings streamed`}
+                          {counts.found > 0 ? ` · ${counts.found} found` : ""}
+                        </span>
+                      </div>
+                      <span className="scan-pct">{pct}%</span>
+                    </div>
+                    <div className="scan-grid" aria-label={`Scan progress ${pct}%`}>
+                      {Array.from({ length: totalSquares }, (_, idx) => {
+                        let cls = "scan-sq";
+                        if (idx < foundSquares) cls += " ok";
+                        else if (idx < foundSquares + warnSquares) cls += " warn";
+                        else if (idx < foundSquares + warnSquares + errSquares) cls += " bad";
+                        else if (idx < doneSquares) cls += " nm";
+                        else if (idx < doneSquares + activeCount) cls += " act";
+                        return <i key={idx} className={cls} />;
+                      })}
+                    </div>
                   </div>
-                  <span>
-                    {streamProgress
-                      ? `${streamProgress.completed}/${streamProgress.total}`
-                      : `${counts.total} findings`}
-                  </span>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="sum">
                 <div>
