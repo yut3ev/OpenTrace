@@ -292,15 +292,19 @@ class PhoneInfogaFormatsModule(OSINTModule):
             rfc = phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.RFC3966)
             digits = e164.lstrip("+")
 
-            formats = list(dict.fromkeys([
-                e164,
-                digits,
-                intl,
-                nat,
-                nat.replace(" ", "-").replace("(", "").replace(")", ""),
-                nat.replace(" ", ".").replace("(", "").replace(")", ""),
-                rfc,
-            ]))
+            formats = list(
+                dict.fromkeys(
+                    [
+                        e164,
+                        digits,
+                        intl,
+                        nat,
+                        nat.replace(" ", "-").replace("(", "").replace(")", ""),
+                        nat.replace(" ", ".").replace("(", "").replace(")", ""),
+                        rfc,
+                    ]
+                )
+            )
 
             dork_query = " OR ".join(f'"{fmt}"' for fmt in formats[:5])
             encoded = urllib.parse.quote_plus(dork_query)
@@ -311,35 +315,39 @@ class PhoneInfogaFormatsModule(OSINTModule):
                 "social_dork": f"https://www.google.com/search?q={urllib.parse.quote_plus(f'site:facebook.com OR site:linkedin.com OR site:instagram.com ({dork_query})')}",
             }
 
-            return [{
-                **base,
-                "status": FindingStatus.found.value,
-                "source_status": SourceStatus.succeeded.value,
-                "verification_status": VerificationStatus.verified.value,
-                "title": f"PhoneInfoga permutations & dorks for {e164}",
-                "evidence": f"Generated {len(formats)} number formats and {len(dorks)} OSINT dork queries",
-                "confidence": Confidence.high.value,
-                "confidence_reasons": ["Deterministic ITU-T formatting via phonenumbers"],
-                "data": {
-                    "e164": e164,
-                    "international": intl,
-                    "national": nat,
-                    "formats": formats,
-                    "dork_query": dork_query,
-                    "dork_urls": dorks,
-                },
-                "evidence_hash": compute_evidence_hash(e164, None, dork_query),
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.found.value,
+                    "source_status": SourceStatus.succeeded.value,
+                    "verification_status": VerificationStatus.verified.value,
+                    "title": f"PhoneInfoga permutations & dorks for {e164}",
+                    "evidence": f"Generated {len(formats)} number formats and {len(dorks)} OSINT dork queries",
+                    "confidence": Confidence.high.value,
+                    "confidence_reasons": ["Deterministic ITU-T formatting via phonenumbers"],
+                    "data": {
+                        "e164": e164,
+                        "international": intl,
+                        "national": nat,
+                        "formats": formats,
+                        "dork_query": dork_query,
+                        "dork_urls": dorks,
+                    },
+                    "evidence_hash": compute_evidence_hash(e164, None, dork_query),
+                }
+            ]
         except Exception as exc:
-            return [{
-                **base,
-                "status": FindingStatus.error.value,
-                "source_status": SourceStatus.error.value,
-                "verification_status": VerificationStatus.unverified.value,
-                "title": f"PhoneInfoga format error for '{target}'",
-                "evidence": f"Exception: {type(exc).__name__}: {str(exc)}",
-                "confidence": Confidence.none.value,
-                "confidence_reasons": ["Parsing error"],
-                "data": {"error": str(exc)},
-                "evidence_hash": compute_evidence_hash(target, None, "error"),
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.error.value,
+                    "source_status": SourceStatus.error.value,
+                    "verification_status": VerificationStatus.unverified.value,
+                    "title": f"PhoneInfoga format error for '{target}'",
+                    "evidence": f"Exception: {type(exc).__name__}: {str(exc)}",
+                    "confidence": Confidence.none.value,
+                    "confidence_reasons": ["Parsing error"],
+                    "data": {"error": str(exc)},
+                    "evidence_hash": compute_evidence_hash(target, None, "error"),
+                }
+            ]

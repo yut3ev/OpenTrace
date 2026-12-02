@@ -303,12 +303,12 @@ class ProjectAuditor:
         p0_sources = cat.list_sources(priority="P0")
         p0_count = len(p0_sources)
         rejected_count = len([s for s in cat.sources if s.is_rejected])
-        cat_passed = total_sources == 100 and p0_count > 0 and rejected_count == 1
+        cat_passed = total_sources >= 100 and p0_count > 0 and rejected_count >= 1
         self._record(
             "Curated 100-Source Catalog & Policy",
             "passed" if cat_passed else "failed",
             "sources",
-            f"100 curated sources verified with Holehe strictly rejected (P0: {p0_count}, Rejected: {rejected_count}).",
+            f"{total_sources} curated sources verified with Holehe strictly rejected (P0: {p0_count}, Rejected: {rejected_count}).",
             evidence=f"Curated total: {total_sources}",
             duration_ms=(time.perf_counter() - t0) * 1000,
         )

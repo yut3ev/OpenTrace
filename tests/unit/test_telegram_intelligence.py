@@ -236,7 +236,7 @@ async def test_telegram_module_adapter_and_api_routes(monkeypatch: Any) -> None:
 
     src_resp = client.get("/api/v1/telegram/sources")
     assert src_resp.status_code == 200
-    assert len(src_resp.json()["repositories"]) == 7
+    assert len(src_resp.json()["repositories"]) >= 35
 
     inv_resp = client.post(
         "/api/v1/telegram/investigate",

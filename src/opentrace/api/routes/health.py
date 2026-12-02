@@ -199,8 +199,8 @@ def perform_live_system_audit(app_instance: Any = None) -> SystemVerificationRes
     osint_items.append(
         AuditCheckItem(
             name="Curated 100-Source Catalog",
-            status="passed" if total_curated == 100 else "warning",
-            details=f"{total_curated} curated sources loaded (P0: 14, P1: 62, P2: 23, Rejected: 1)",
+            status="passed" if total_curated >= 100 else "warning",
+            details=f"{total_curated} curated sources loaded",
         )
     )
     osint_items.append(

@@ -78,46 +78,54 @@ class MemoryLOLUsernameModule(OSINTModule):
                 res = await client.get(url)
 
             if res.status_code == 404:
-                return [{
-                    **base,
-                    "status": FindingStatus.no_match,
-                    "source_status": SourceStatus.succeeded,
-                    "confidence": Confidence.high,
-                    "verification_status": VerificationStatus.observed,
-                    "summary": f"No historical Twitter/X handle record found on MemoryLOL for @{clean}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.succeeded,
+                        "confidence": Confidence.high,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"No historical Twitter/X handle record found on MemoryLOL for @{clean}.",
+                    }
+                ]
 
             if res.status_code == 429:
-                return [{
-                    **base,
-                    "status": FindingStatus.rate_limited,
-                    "source_status": SourceStatus.rate_limited,
-                    "confidence": Confidence.low,
-                    "verification_status": VerificationStatus.unverified,
-                    "summary": "MemoryLOL API rate limit reached.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown,
+                        "source_status": SourceStatus.rate_limited,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": "MemoryLOL API rate limit reached.",
+                    }
+                ]
 
             if res.status_code != 200:
-                return [{
-                    **base,
-                    "status": FindingStatus.unavailable,
-                    "source_status": SourceStatus.unavailable,
-                    "confidence": Confidence.low,
-                    "verification_status": VerificationStatus.unverified,
-                    "summary": f"MemoryLOL returned HTTP {res.status_code}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown,
+                        "source_status": SourceStatus.unavailable,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"MemoryLOL returned HTTP {res.status_code}.",
+                    }
+                ]
 
             payload = res.json()
             accounts = payload.get("accounts") if isinstance(payload, dict) else None
             if not accounts:
-                return [{
-                    **base,
-                    "status": FindingStatus.no_match,
-                    "source_status": SourceStatus.succeeded,
-                    "confidence": Confidence.high,
-                    "verification_status": VerificationStatus.observed,
-                    "summary": f"No historical Twitter/X handle record found on MemoryLOL for @{clean}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.succeeded,
+                        "confidence": Confidence.high,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"No historical Twitter/X handle record found on MemoryLOL for @{clean}.",
+                    }
+                ]
 
             first = accounts[0]
             account_id = first.get("id_str") or str(first.get("id") or "")
@@ -128,32 +136,36 @@ class MemoryLOLUsernameModule(OSINTModule):
                 for h, dates in screen_names.items()
             ]
             summary = f"Twitter/X ID {account_id}: " + ", ".join(history_parts[:6])
-            return [{
-                **base,
-                "status": FindingStatus.found,
-                "source_status": SourceStatus.succeeded,
-                "confidence": Confidence.high,
-                "verification_status": VerificationStatus.verified,
-                "summary": summary,
-                "evidence_reference": compute_evidence_hash(url, 200, summary[:200]),
-                "raw_evidence": {
-                    "twitter_id": account_id,
-                    "historical_handles": handles,
-                    "screen_names": screen_names,
-                    "account_count": len(accounts),
-                    "api_url": url,
-                },
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.found,
+                    "source_status": SourceStatus.succeeded,
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.verified,
+                    "summary": summary,
+                    "evidence_reference": compute_evidence_hash(url, 200, summary[:200]),
+                    "raw_evidence": {
+                        "twitter_id": account_id,
+                        "historical_handles": handles,
+                        "screen_names": screen_names,
+                        "account_count": len(accounts),
+                        "api_url": url,
+                    },
+                }
+            ]
         except Exception as exc:
             logger.debug("MemoryLOL error for %s: %s", clean, exc)
-            return [{
-                **base,
-                "status": FindingStatus.unavailable,
-                "source_status": SourceStatus.unavailable,
-                "confidence": Confidence.low,
-                "verification_status": VerificationStatus.unverified,
-                "summary": f"MemoryLOL lookup failed: {type(exc).__name__}",
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.unknown,
+                    "source_status": SourceStatus.unavailable,
+                    "confidence": Confidence.low,
+                    "verification_status": VerificationStatus.unverified,
+                    "summary": f"MemoryLOL lookup failed: {type(exc).__name__}",
+                }
+            ]
 
 
 class BlueskyUsernameModule(OSINTModule):
@@ -212,24 +224,28 @@ class BlueskyUsernameModule(OSINTModule):
                 res = await client.get(api_url)
 
             if res.status_code in (400, 404):
-                return [{
-                    **base,
-                    "status": FindingStatus.no_match,
-                    "source_status": SourceStatus.succeeded,
-                    "confidence": Confidence.high,
-                    "verification_status": VerificationStatus.observed,
-                    "summary": f"No Bluesky profile found for {actor}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.succeeded,
+                        "confidence": Confidence.high,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"No Bluesky profile found for {actor}.",
+                    }
+                ]
 
             if res.status_code != 200:
-                return [{
-                    **base,
-                    "status": FindingStatus.unavailable,
-                    "source_status": SourceStatus.unavailable,
-                    "confidence": Confidence.low,
-                    "verification_status": VerificationStatus.unverified,
-                    "summary": f"Bluesky public API returned HTTP {res.status_code}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown,
+                        "source_status": SourceStatus.unavailable,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"Bluesky public API returned HTTP {res.status_code}.",
+                    }
+                ]
 
             data = res.json()
             handle = data.get("handle") or actor
@@ -243,36 +259,42 @@ class BlueskyUsernameModule(OSINTModule):
             if followers is not None:
                 summary += f" · {followers:,} followers"
 
-            return [{
-                **base,
-                "status": FindingStatus.found,
-                "source_status": SourceStatus.succeeded,
-                "confidence": Confidence.high,
-                "verification_status": VerificationStatus.verified,
-                "summary": summary,
-                "evidence_reference": compute_evidence_hash(api_url, 200, data.get("did", handle)),
-                "raw_evidence": {
-                    "did": data.get("did"),
-                    "handle": handle,
-                    "display_name": display_name,
-                    "bio": bio,
-                    "avatar_url": avatar,
-                    "followers_count": followers,
-                    "follows_count": data.get("followsCount"),
-                    "posts_count": posts_count,
-                    "created_at": created_at,
-                },
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.found,
+                    "source_status": SourceStatus.succeeded,
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.verified,
+                    "summary": summary,
+                    "evidence_reference": compute_evidence_hash(
+                        api_url, 200, data.get("did", handle)
+                    ),
+                    "raw_evidence": {
+                        "did": data.get("did"),
+                        "handle": handle,
+                        "display_name": display_name,
+                        "bio": bio,
+                        "avatar_url": avatar,
+                        "followers_count": followers,
+                        "follows_count": data.get("followsCount"),
+                        "posts_count": posts_count,
+                        "created_at": created_at,
+                    },
+                }
+            ]
         except Exception as exc:
             logger.debug("Bluesky error for %s: %s", actor, exc)
-            return [{
-                **base,
-                "status": FindingStatus.unavailable,
-                "source_status": SourceStatus.unavailable,
-                "confidence": Confidence.low,
-                "verification_status": VerificationStatus.unverified,
-                "summary": f"Bluesky lookup failed: {type(exc).__name__}",
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.unknown,
+                    "source_status": SourceStatus.unavailable,
+                    "confidence": Confidence.low,
+                    "verification_status": VerificationStatus.unverified,
+                    "summary": f"Bluesky lookup failed: {type(exc).__name__}",
+                }
+            ]
 
 
 class ProtonMailUsernameModule(OSINTModule):
@@ -330,24 +352,28 @@ class ProtonMailUsernameModule(OSINTModule):
                 res = await client.get(url)
 
             if res.status_code == 404 or "pub:" not in res.text:
-                return [{
-                    **base,
-                    "status": FindingStatus.no_match,
-                    "source_status": SourceStatus.succeeded,
-                    "confidence": Confidence.high,
-                    "verification_status": VerificationStatus.observed,
-                    "summary": f"No public ProtonMail PGP key found for {email_addr}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.succeeded,
+                        "confidence": Confidence.high,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"No public ProtonMail PGP key found for {email_addr}.",
+                    }
+                ]
 
             if res.status_code != 200:
-                return [{
-                    **base,
-                    "status": FindingStatus.unavailable,
-                    "source_status": SourceStatus.unavailable,
-                    "confidence": Confidence.low,
-                    "verification_status": VerificationStatus.unverified,
-                    "summary": f"ProtonMail PKS returned HTTP {res.status_code}.",
-                }]
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown,
+                        "source_status": SourceStatus.unavailable,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"ProtonMail PKS returned HTTP {res.status_code}.",
+                    }
+                ]
 
             fingerprint = None
             bits = None
@@ -359,7 +385,9 @@ class ProtonMailUsernameModule(OSINTModule):
                         fingerprint = parts[1]
                         bits = parts[3]
                         if parts[4].isdigit():
-                            created_iso = datetime.fromtimestamp(int(parts[4]), tz=UTC).strftime("%Y-%m-%d")
+                            created_iso = datetime.fromtimestamp(int(parts[4]), tz=UTC).strftime(
+                                "%Y-%m-%d"
+                            )
                     break
 
             summary = f"{email_addr} PGP key found"
@@ -368,28 +396,34 @@ class ProtonMailUsernameModule(OSINTModule):
             if created_iso:
                 summary += f" · created {created_iso}"
 
-            return [{
-                **base,
-                "status": FindingStatus.found,
-                "source_status": SourceStatus.succeeded,
-                "confidence": Confidence.high,
-                "verification_status": VerificationStatus.verified,
-                "summary": summary,
-                "evidence_reference": compute_evidence_hash(url, 200, fingerprint or email_addr),
-                "raw_evidence": {
-                    "proton_email": email_addr,
-                    "fingerprint": fingerprint,
-                    "key_bits": bits,
-                    "created_at": created_iso,
-                },
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.found,
+                    "source_status": SourceStatus.succeeded,
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.verified,
+                    "summary": summary,
+                    "evidence_reference": compute_evidence_hash(
+                        url, 200, fingerprint or email_addr
+                    ),
+                    "raw_evidence": {
+                        "proton_email": email_addr,
+                        "fingerprint": fingerprint,
+                        "key_bits": bits,
+                        "created_at": created_iso,
+                    },
+                }
+            ]
         except Exception as exc:
             logger.debug("ProtonMail PKS error for %s: %s", email_addr, exc)
-            return [{
-                **base,
-                "status": FindingStatus.unavailable,
-                "source_status": SourceStatus.unavailable,
-                "confidence": Confidence.low,
-                "verification_status": VerificationStatus.unverified,
-                "summary": f"ProtonMail PKS lookup failed: {type(exc).__name__}",
-            }]
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.unknown,
+                    "source_status": SourceStatus.unavailable,
+                    "confidence": Confidence.low,
+                    "verification_status": VerificationStatus.unverified,
+                    "summary": f"ProtonMail PKS lookup failed: {type(exc).__name__}",
+                }
+            ]

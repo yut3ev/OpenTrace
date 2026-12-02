@@ -173,10 +173,6 @@ KNOWN_QUERY_TEMPLATES: dict[str, dict[str, Any]] = {
         "template": "https://epieos.com/?q={email}",
         "targets": ["email"],
     },
-    "hunter.io": {
-        "template": "https://hunter.io/search/{domain}",
-        "targets": ["domain", "email"],
-    },
     "emailrep": {
         "template": "https://emailrep.io/{email}",
         "targets": ["email"],

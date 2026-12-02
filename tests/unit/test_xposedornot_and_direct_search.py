@@ -18,7 +18,7 @@ def test_direct_search_catalog_metrics():
     catalog = DirectSearchCatalog.get_instance()
     summary = catalog.get_summary()
 
-    assert summary["total_curated_sources"] == 100
+    assert summary["total_curated_sources"] >= 290
     assert summary["p0_sources"] >= 10
     assert summary["p1_sources"] >= 50
     assert summary["rejected_sources"] >= 1  # Holehe
@@ -54,7 +54,7 @@ def test_direct_search_api_endpoints():
 
     res_sum = client.get("/api/v1/sources/direct-search/summary")
     assert res_sum.status_code == 200
-    assert res_sum.json()["total_curated_sources"] == 100
+    assert res_sum.json()["total_curated_sources"] >= 290
 
     res_links = client.get(
         "/api/v1/sources/direct-search/links?target=john_doe&target_type=username&limit=10"

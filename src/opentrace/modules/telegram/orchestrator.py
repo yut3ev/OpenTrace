@@ -61,11 +61,23 @@ def _build_external_pivots(normalized: str) -> list[dict[str, str]]:
         {"name": "Fragment", "kind": "blockchain", "url": f"https://fragment.com/username/{q}"},
         {"name": "Lyzem", "kind": "search", "url": f"https://lyzem.com/search?q={q}"},
         {"name": "TGStat", "kind": "analytics", "url": f"https://tgstat.com/en/channel/@{q}"},
-        {"name": "Telemetr.io", "kind": "analytics", "url": f"https://telemetr.io/en/channels?q={q}"},
+        {
+            "name": "Telemetr.io",
+            "kind": "analytics",
+            "url": f"https://telemetr.io/en/channels?q={q}",
+        },
         {"name": "TelegramDB", "kind": "directory", "url": f"https://telegramdb.org/search?q={q}"},
         {"name": "Buzz.im", "kind": "search", "url": f"https://search.buzz.im/?q={q}"},
-        {"name": "Telegram Directory", "kind": "directory", "url": f"https://tdirectory.me/search?q={q}"},
-        {"name": "Combot", "kind": "analytics", "url": f"https://combot.org/top/telegram/groups?q={q}"},
+        {
+            "name": "Telegram Directory",
+            "kind": "directory",
+            "url": f"https://tdirectory.me/search?q={q}",
+        },
+        {
+            "name": "Combot",
+            "kind": "analytics",
+            "url": f"https://combot.org/top/telegram/groups?q={q}",
+        },
         {"name": "Telegcrack", "kind": "search", "url": "https://telegcrack.com/"},
         {"name": "XTEA", "kind": "search", "url": "https://xtea.io/ts_en.html#gsc.tab=0"},
         {"name": "Telegramtrac", "kind": "tool", "url": "https://telegramtrac.streamlit.app/"},
@@ -402,13 +414,11 @@ class TelegramIntelligenceOrchestrator:
             source_statuses.get("telegram_public_channel", ""),
         ]
         is_partial = any(v in ("rate_limited", "unavailable", "error") for v in core_statuses)
-        all_rate_limited = source_statuses and all(
-            v == "rate_limited" for v in source_statuses.values()
+        all_rate_limited = bool(core_statuses) and all(v == "rate_limited" for v in core_statuses)
+        all_unavailable = bool(core_statuses) and all(
+            v in ("unavailable", "error") for v in core_statuses
         )
-        all_unavailable = source_statuses and all(
-            v in ("unavailable", "error") for v in source_statuses.values()
-        )
-        all_no_match = source_statuses and all(v == "no_match" for v in source_statuses.values())
+        all_no_match = bool(core_statuses) and all(v == "no_match" for v in core_statuses)
 
         if has_findings:
             exec_status = "partial" if is_partial else "found"
