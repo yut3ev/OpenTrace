@@ -1,20 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, LogoMark } from "../components/Icons";
-import { RadarSvg, type RadarNode } from "../components/RadarSvg";
+import HeroMapStage from "../components/HeroMapStage";
+import { Icon } from "../components/Icons";
 import type { PlatformStats, User } from "../types";
 import {
   mapToReferenceCategory,
   prefersReducedMotion,
   REFERENCE_CATEGORIES,
 } from "../utils/reference";
-
-const CLUSTERS: Array<[string, string]> = [
-  ["Social & Dev Footprint", "GitHub, Reddit, GitLab, Mastodon, Medium"],
-  ["Email & DNS Telemetry", "Gravatar, OpenPGP, Mail.ru, MX / SPF / DMARC"],
-  ["Scholarly & Academia", "ORCID, arXiv, CrossRef, Semantic Scholar"],
-  ["Telephony & Carrier", "E.164 parsing, carrier prefixes, national numbering"],
-  ["Passive Keyrings & Certs", "OpenPGP keyservers, certificate transparency logs"],
-];
 
 export function HomePage({
   user,
@@ -26,14 +18,11 @@ export function HomePage({
   onNavigate: (route: string) => void;
 }) {
   const rm = prefersReducedMotion();
-  const [clusterIdx, setClusterIdx] = useState(0);
-  const [typedText, setTypedText] = useState(rm ? CLUSTERS[0][1] : "");
   const [kpiCount, setKpiCount] = useState(0);
   const [pctCount, setPctCount] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const activeModules = stats?.total_active_modules ?? 0;
-  const manifestSources = stats?.total_manifest_sources ?? 0;
 
   // Compute live coverage across reference categories from real backend stats
   const coverage = useMemo(() => {
@@ -58,31 +47,6 @@ export function HomePage({
   }, [stats]);
 
   const totalCoverage = coverage.reduce((sum, c) => sum + c.count, 0) || activeModules;
-
-  // Typing cluster effect
-  useEffect(() => {
-    const text = CLUSTERS[clusterIdx][1];
-    if (rm) {
-      setTypedText(text);
-      return;
-    }
-    let pos = 0;
-    setTypedText("");
-    const timer = window.setInterval(() => {
-      pos += 1;
-      setTypedText(text.slice(0, pos));
-      if (pos >= text.length) window.clearInterval(timer);
-    }, 28);
-    return () => window.clearInterval(timer);
-  }, [clusterIdx, rm]);
-
-  useEffect(() => {
-    if (rm) return;
-    const rot = window.setInterval(() => {
-      setClusterIdx((prev) => (prev + 1) % CLUSTERS.length);
-    }, 4200);
-    return () => window.clearInterval(rot);
-  }, [rm]);
 
   // Scroll reveal + KPI count-up
   useEffect(() => {
@@ -126,96 +90,10 @@ export function HomePage({
     return () => obs.disconnect();
   }, [activeModules, rm]);
 
-  const radarNodes: RadarNode[] = [
-    { x: 110, y: 105, c: "#2dd4bf", t: "Social & Dev Footprint", u: "Social & Code" },
-    { x: 530, y: 105, c: "#60a5fa", t: "Email & DNS Telemetry", u: "Mail & Records" },
-    { x: 100, y: 370, c: "#a78bfa", t: "Scholarly & Academia", u: "Publications" },
-    { x: 540, y: 370, c: "#f5a524", t: "Telephony & Carrier", u: "E.164 Specs" },
-    { x: 320, y: 440, c: "#4ade80", t: "Passive Keyrings & Certs", u: "Public Crypto" },
-  ];
-
-  const userName = user ? user.name || user.email.split("@")[0] : "";
-
   return (
     <section className="page on" id="p-home" ref={rootRef}>
+      <HeroMapStage user={user} activeModules={activeModules} onNavigate={onNavigate} />
       <div className="cw">
-        <div className="h2">
-          <div>
-            <div className="herologo">
-              <LogoMark width={84} height={84} viewBox="0 0 104 104" />
-              <b>
-                OpenTrace <em>OSINT</em>
-              </b>
-            </div>
-            <p>
-              Interrogate {activeModules > 0 ? `${activeModules.toLocaleString()}` : "1,180+"} public
-              intelligence adapters simultaneously. Discover digital footprints across social
-              networks, developer hubs, telephony registries, and scholarly archives—with strictly
-              zero paid API keys or recurring subscriptions.
-            </p>
-            <div className="row" style={{ marginTop: 32 }}>
-              <button
-                type="button"
-                className="btn pri"
-                style={{ padding: "15px 24px", fontSize: 15 }}
-                onClick={() => onNavigate(user ? "app/console" : "login")}
-              >
-                <Icon name="search" /> Launch Search Console
-              </button>
-              <span className={`tag ${user ? "ok" : ""}`} id="sess">
-                {user ? `Active session: ${userName}` : "Not signed in"}
-              </span>
-            </div>
-            <div className="trust">
-              <span>
-                <Icon name="check" /> 100% Free Public Sources
-              </span>
-              <span>
-                <Icon name="shield" /> Strict Anti-SSRF Safe
-              </span>
-              <span>
-                <Icon name="lock" /> Isolated Tenant Storage
-              </span>
-            </div>
-          </div>
-
-          <div className="pn-pan">
-            <div className="hd2">
-              <span>OSINT RECONNAISSANCE GRID</span>
-              <span className="tg">
-                <span className="tag ok">● LIVE</span>
-                <span className="tag">
-                  {manifestSources > 0 ? `${manifestSources} MANIFEST` : "LIVE SOURCES"}
-                </span>
-                <span className="tag ac">0 PAID KEYS</span>
-              </span>
-            </div>
-            <RadarSvg
-              id="hradar"
-              cx={320}
-              cy={250}
-              R={170}
-              nodes={radarNodes}
-              label
-              packets
-              viewBox="0 0 640 525"
-              style={{ display: "block", width: "100%" }}
-              activeNodeIndex={clusterIdx}
-            />
-            <div className="cluster">
-              <span className="dim">&gt; ACTIVE ADAPTER CLUSTER:</span>{" "}
-              <b id="cl-n">{CLUSTERS[clusterIdx][0]}</b>
-              <span className="caret" />
-              <div id="cl-t" className="mut">
-                {typedText}
-              </div>
-              <div className="row">
-                <span className="tag ok">Anti-FP Verified</span>
-                <span className="tag info">&lt; 1.2s Bounded Concurrency</span>
-              </div>
-            </div>
-          </div>
-        </div>
 
         <div className="kp rv">
           <div>
