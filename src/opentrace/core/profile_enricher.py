@@ -69,6 +69,12 @@ class ProfileEnricher:
             profile_url = data.get("profile_url") or f.get("profile_url") or f.get("source_url")
             username = data.get("username") or f.get("username") or f.get("matched_identifier")
             display_name = data.get("display_name") or f.get("display_name")
+            if isinstance(display_name, str) and display_name.strip().lower() in (
+                "undefined",
+                "null",
+                "none",
+            ):
+                display_name = None
             bio = data.get("bio") or data.get("aboutMe")
             if bio and is_platform_boilerplate_bio(str(bio), platform):
                 bio = None

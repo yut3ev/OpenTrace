@@ -176,6 +176,9 @@ def is_generic_landing_or_login(
                 "attention required",
                 "user not found",
                 "profile not found",
+                "making sure you're not a bot",
+                "verify you are human",
+                "checking your browser",
                 "закрылся навсегда",
             ]
         ):

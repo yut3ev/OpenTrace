@@ -364,6 +364,79 @@ export function DossierPage({
             </div>
           </div>
 
+          {investigation.unified_profile &&
+            (investigation.unified_profile.biographies.length > 0 ||
+              investigation.unified_profile.locations.length > 0 ||
+              investigation.unified_profile.websites_and_social.length > 0 ||
+              investigation.unified_profile.accounts.some(
+                (a) => (a.public_emails || []).length > 0
+              )) && (
+              <div className="pan" style={{ marginBottom: 22 }}>
+                <div className="ph">
+                  <h3>Public Profile Metadata &amp; Contact References</h3>
+                  <span className="tag ac">Evidence-Backed</span>
+                </div>
+                <div className="pb">
+                  <dl className="kv">
+                    {investigation.unified_profile.primary_display_name && (
+                      <>
+                        <dt>Primary display name</dt>
+                        <dd>
+                          {investigation.unified_profile.primary_display_name}
+                        </dd>
+                      </>
+                    )}
+                    {investigation.unified_profile.biographies.length > 0 && (
+                      <>
+                        <dt>Biographies</dt>
+                        <dd>
+                          {investigation.unified_profile.biographies
+                            .map((b) => `${b.value} (${b.source_platform})`)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                    {investigation.unified_profile.locations.length > 0 && (
+                      <>
+                        <dt>Declared locations</dt>
+                        <dd>
+                          {investigation.unified_profile.locations
+                            .map((l) => `${l.value} (${l.source_platform})`)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                    {investigation.unified_profile.websites_and_social.length >
+                      0 && (
+                      <>
+                        <dt>Websites &amp; links</dt>
+                        <dd className="m" style={{ fontSize: 12 }}>
+                          {investigation.unified_profile.websites_and_social
+                            .map((w) => w.value)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                    {investigation.unified_profile.accounts.some(
+                      (a) => (a.public_emails || []).length > 0
+                    ) && (
+                      <>
+                        <dt>Public contact refs</dt>
+                        <dd className="m" style={{ fontSize: 12 }}>
+                          {investigation.unified_profile.accounts
+                            .flatMap((a) => a.public_emails || [])
+                            .map((e) => e.email)
+                            .filter(Boolean)
+                            .slice(0, 6)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              </div>
+            )}
+
           <div className="pan">
             <div className="ph">
               <h3>Verified Profiles</h3>
