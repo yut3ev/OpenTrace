@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="250" viewBox="0 0 1600 250" role="img" aria-labelledby="title description">
+  <title id="title">OpenTrace OSINT — Pac-Trace signal chase</title>
+  <desc id="description">An original arcade-inspired, animated OpenTrace mascot travels from START to FINISH, collecting public username, email, domain, location, GitHub, and evidence signals.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#090c13"/><stop offset="1" stop-color="#0b1119"/></linearGradient>
+    <linearGradient id="tealLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2dd4bf" stop-opacity="0"/><stop offset=".18" stop-color="#2dd4bf" stop-opacity=".7"/><stop offset=".82" stop-color="#2dd4bf" stop-opacity=".7"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></linearGradient>
+    <radialGradient id="halo"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".18"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="20"/></filter>
+    <style>
+      .runner { animation: runnerfade 10s linear infinite; }
+      .mouth { transform-box: fill-box; transform-origin: 0 50%; animation: chomp .34s steps(2,end) infinite; }
+      .radar { transform-origin: 104px 124px; animation: spin 5s linear infinite; }
+      .beacon { animation: beacon 1.5s ease-in-out infinite; }
+      .data-pulse { transform-box: fill-box; transform-origin: center; animation: dataPulse 2.1s ease-in-out infinite; }
+      .data-pulse.d2 { animation-delay: .35s; }
+      .data-pulse.d3 { animation-delay: .7s; }
+      .data-pulse.d4 { animation-delay: 1.05s; }
+      .data-pulse.d5 { animation-delay: 1.4s; }
+      .data-pulse.d6 { animation-delay: 1.75s; }
+      .pellet { animation: pellet 10s linear infinite; }
+      .pellet.p2 { animation-delay: -1.5s; }
+      .pellet.p3 { animation-delay: -3s; }
+      .pellet.p4 { animation-delay: -4.5s; }
+      .pellet.p5 { animation-delay: -6s; }
+      .pellet.p6 { animation-delay: -7.5s; }
+      .typecursor { animation: blink .8s steps(2,end) infinite; }
+      @keyframes runnerfade { 0%,2%,90% { opacity: 1; } 96%,99% { opacity: 0; } 100% { opacity: 1; } }
+      @keyframes chomp { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(28deg); } }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes beacon { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
+      @keyframes dataPulse { 0%,100% { transform: scale(.88); opacity: .78; } 50% { transform: scale(1.09); opacity: 1; } }
+      @keyframes pellet { 0%,6% { opacity: 1; } 13%,100% { opacity: .24; } }
+      @keyframes blink { 50% { opacity: .15; } }
+      @media (prefers-reduced-motion: reduce) {
+        .runner,.mouth,.radar,.beacon,.data-pulse,.pellet,.typecursor { animation: none !important; }
+        .runner { display: none; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1600" height="250" rx="20" fill="url(#bg)"/>
+  <ellipse cx="1080" cy="133" rx="650" ry="130" fill="url(#halo)"/>
+  <ellipse cx="1100" cy="140" rx="600" ry="80" fill="#00d2c0" opacity=".035" filter="url(#soft)"/>
+  <rect x="29" y="16" width="1542" height="218" rx="16" fill="none" stroke="#27313c" stroke-width="1.5"/>
+  <path d="M30 61H1570M30 103H1570M30 171H1570" stroke="#202a35" stroke-width="1"/>
+  <rect x="30" y="231" width="1540" height="2" fill="url(#tealLine)"/>
+
+  <!-- Radar-mark + original Pac-Trace mascot -->
+  <g fill="none" stroke="#2dd4bf" stroke-opacity=".34">
+    <circle cx="104" cy="124" r="39" stroke-dasharray="2 5"/>
+    <circle cx="104" cy="124" r="27" stroke-opacity=".45"/>
+    <path d="M62 124H146M104 82V166" stroke-opacity=".18"/>
+  </g>
+  <g class="radar" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round">
+    <path d="M104 124L133 105" opacity=".85"/>
+    <path d="M104 124L127 109" stroke-opacity=".2" stroke-width="10"/>
+  </g>
+  <g transform="translate(104 124)" filter="url(#glow)">
+    <circle r="16" fill="#ffd84d"/>
+    <path d="M0 0L19 -8L19 8Z" fill="#0a1017" class="mouth"/>
+    <circle cx="-4" cy="-7" r="2.2" fill="#111722"/>
+  </g>
+  <circle cx="130" cy="100" r="3.5" fill="#a78bfa" class="beacon"/>
+  <circle cx="81" cy="141" r="3" fill="#2dd4bf" class="beacon"/>
+
+  <!-- Wordmark and animated scanline headline -->
+  <text x="178" y="44" fill="#7ee7d6" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="13" font-weight="700" letter-spacing=".65">FOLLOW THE SIGNAL · COLLECT PUBLIC EVIDENCE</text>
+  <rect x="550" y="32" width="7" height="16" rx="1" fill="#2dd4bf" class="typecursor"/>
+  <text x="177" y="85" fill="#f0f4f6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="27" font-weight="750" letter-spacing="-.5">OpenTrace <tspan fill="#2dd4bf">OSINT</tspan></text>
+  <text x="179" y="101" fill="#7f909e" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11" letter-spacing="1.1">PAC-TRACE // PUBLIC SIGNAL CHASE</text>
+
+  <!-- Live state -->
+  <rect x="1336" y="72" width="190" height="32" rx="16" fill="#0d241f" stroke="#2dd4bf" stroke-opacity=".4"/>
+  <circle cx="1356" cy="88" r="4.5" fill="#2dd4bf" filter="url(#glow)" class="beacon"/>
+  <text x="1370" y="93" fill="#55d8b9" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="13" font-weight="700" letter-spacing=".7">TRACE MODE · ACTIVE</text>
+
+  <!-- The maze lane: data clues become the pellets -->
+  <path id="tracePath" d="M336 132H1462" fill="none" stroke="#31414a" stroke-width="2" stroke-dasharray="3 8"/>
+  <path d="M336 132H1462" fill="none" stroke="#2dd4bf" stroke-width="1" stroke-opacity=".16"/>
+  <path d="M336 112V151M1462 112V151" stroke="#ffd84d" stroke-width="2" stroke-linecap="round"/>
+  <text x="302" y="136" text-anchor="end" fill="#ffd84d" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700" letter-spacing="1">START</text>
+  <text x="1496" y="136" text-anchor="start" fill="#ffd84d" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700" letter-spacing="1">FINISH</text>
+
+  <!-- OSINT clues placed along the route -->
+  <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" text-anchor="middle">
+    <g class="data-pulse"><circle cx="448" cy="132" r="18" fill="#0c1e24" stroke="#2dd4bf" stroke-opacity=".6"/><text x="448" y="138" fill="#69f3dc" font-size="18" font-weight="700">@</text></g>
+    <text x="448" y="160" fill="#94a4ae" font-size="9" letter-spacing=".7">USERNAME</text>
+    <g class="data-pulse d2"><circle cx="642" cy="132" r="18" fill="#101d28" stroke="#60a5fa" stroke-opacity=".65"/><path d="M632 126H652V139H632Z M633 127L642 134L651 127" fill="none" stroke="#89c6ff" stroke-width="1.5" stroke-linejoin="round"/></g>
+    <text x="642" y="160" fill="#94a4ae" font-size="9" letter-spacing=".7">EMAIL / DNS</text>
+    <g class="data-pulse d3"><circle cx="836" cy="132" r="18" fill="#0c1e24" stroke="#2dd4bf" stroke-opacity=".6"/><path d="M828 127L836 122L844 127V137L836 142L828 137Z M828 127L836 132L844 127M836 132V142" fill="none" stroke="#69f3dc" stroke-width="1.25" stroke-linejoin="round"/></g>
+    <text x="836" y="160" fill="#94a4ae" font-size="9" letter-spacing=".7">PUBLIC PROFILE</text>
+    <g class="data-pulse d4"><circle cx="1030" cy="132" r="18" fill="#101d28" stroke="#a78bfa" stroke-opacity=".7"/><path d="M1030 121C1024 121 1020 125.5 1020 131C1020 138 1030 146 1030 146S1040 138 1040 131C1040 125.5 1036 121 1030 121Z" fill="none" stroke="#c4a9ff" stroke-width="1.4"/><circle cx="1030" cy="131" r="3" fill="#c4a9ff"/></g>
+    <text x="1030" y="160" fill="#94a4ae" font-size="9" letter-spacing=".7">GEOINT</text>
+    <g class="data-pulse d5"><circle cx="1224" cy="132" r="18" fill="#0c1e24" stroke="#2dd4bf" stroke-opacity=".6"/><path d="M1218 140V127L1224 123L1230 127V140M1218 132H1230M1221 128V130M1227 128V130" fill="none" stroke="#69f3dc" stroke-width="1.4" stroke-linejoin="round"/></g>
+    <text x="1224" y="160" fill="#94a4ae" font-size="9" letter-spacing=".7">GITHUB</text>
+    <g class="data-pulse d6"><circle cx="1418" cy="132" r="18" fill="#161827" stroke="#f5a524" stroke-opacity=".7"/><text x="1418" y="138" fill="#ffd36d" font-size="18" font-weight="700">#</text></g>
+    <text x="1418" y="160" fill="#94a4ae" font-size="9" letter-spacing=".7">SHA-256</text>
+  </g>
+
+  <!-- Tiny pellets: the mascot follows and clears the public clues -->
+  <g fill="#ffd84d" filter="url(#glow)">
+    <circle class="pellet" cx="365" cy="132" r="2.3"/><circle class="pellet p2" cx="386" cy="132" r="2.3"/>
+    <circle class="pellet p3" cx="407" cy="132" r="2.3"/><circle class="pellet p4" cx="469" cy="132" r="2.3"/>
+    <circle class="pellet p5" cx="490" cy="132" r="2.3"/><circle class="pellet p6" cx="511" cy="132" r="2.3"/>
+    <circle class="pellet" cx="560" cy="132" r="2.3"/><circle class="pellet p2" cx="581" cy="132" r="2.3"/>
+    <circle class="pellet p3" cx="603" cy="132" r="2.3"/><circle class="pellet p4" cx="663" cy="132" r="2.3"/>
+    <circle class="pellet p5" cx="684" cy="132" r="2.3"/><circle class="pellet p6" cx="705" cy="132" r="2.3"/>
+    <circle class="pellet" cx="754" cy="132" r="2.3"/><circle class="pellet p2" cx="775" cy="132" r="2.3"/>
+    <circle class="pellet p3" cx="797" cy="132" r="2.3"/><circle class="pellet p4" cx="857" cy="132" r="2.3"/>
+    <circle class="pellet p5" cx="878" cy="132" r="2.3"/><circle class="pellet p6" cx="899" cy="132" r="2.3"/>
+    <circle class="pellet" cx="948" cy="132" r="2.3"/><circle class="pellet p2" cx="969" cy="132" r="2.3"/>
+    <circle class="pellet p3" cx="991" cy="132" r="2.3"/><circle class="pellet p4" cx="1051" cy="132" r="2.3"/>
+    <circle class="pellet p5" cx="1072" cy="132" r="2.3"/><circle class="pellet p6" cx="1093" cy="132" r="2.3"/>
+    <circle class="pellet" cx="1142" cy="132" r="2.3"/><circle class="pellet p2" cx="1163" cy="132" r="2.3"/>
+    <circle class="pellet p3" cx="1185" cy="132" r="2.3"/><circle class="pellet p4" cx="1245" cy="132" r="2.3"/>
+    <circle class="pellet p5" cx="1266" cy="132" r="2.3"/><circle class="pellet p6" cx="1287" cy="132" r="2.3"/>
+    <circle class="pellet" cx="1336" cy="132" r="2.3"/><circle class="pellet p2" cx="1357" cy="132" r="2.3"/>
+    <circle class="pellet p3" cx="1379" cy="132" r="2.3"/>
+  </g>
+
+  <!-- Animated mascot run: start line to finish line -->
+  <g class="runner" filter="url(#glow)">
+    <circle r="20" fill="#ffd84d"/>
+    <path d="M0 0L24 -11L24 11Z" fill="#0a1017" class="mouth"/>
+    <circle cx="-5" cy="-9" r="2.6" fill="#151a22"/>
+    <animateMotion dur="10s" repeatCount="indefinite" calcMode="linear"><mpath href="#tracePath"/></animateMotion>
+  </g>
+
+  <!-- Verified capability pills -->
+  <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="12" font-weight="700" letter-spacing=".35">
+    <rect x="178" y="188" width="205" height="30" rx="15" fill="#0d1b20" stroke="#2dd4bf" stroke-opacity=".55"/><circle cx="194" cy="203" r="3.5" fill="#2dd4bf" class="beacon"/><text x="207" y="207" fill="#2dd4bf">1,185+ ADAPTERS</text>
+    <rect x="394" y="188" width="216" height="30" rx="15" fill="#0d1b20" stroke="#4ade80" stroke-opacity=".5"/><text x="412" y="207" fill="#4ade80">EVIDENCE VAULT · WARC</text>
+    <rect x="621" y="188" width="207" height="30" rx="15" fill="#151324" stroke="#a78bfa" stroke-opacity=".55"/><text x="639" y="207" fill="#b89cff">SHA-256 PROVENANCE</text>
+    <rect x="839" y="188" width="175" height="30" rx="15" fill="#111927" stroke="#60a5fa" stroke-opacity=".5"/><text x="857" y="207" fill="#82b8ff">ANTI-SSRF GUARD</text>
+    <rect x="1025" y="188" width="184" height="30" rx="15" fill="#1f190f" stroke="#f5a524" stroke-opacity=".55"/><text x="1043" y="207" fill="#ffc14d">$0 PAID API KEYS</text>
+    <text x="1240" y="206" fill="#71808c" font-size="10" letter-spacing=".65">PUBLIC · BOUNDED · EVIDENCE-FIRST</text>
+  </g>
+</svg>

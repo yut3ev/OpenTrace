@@ -14,7 +14,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/opentrace-animated-hero.svg" alt="OpenTrace OSINT Live Telemetry" width="100%" />
+  <img src="docs/assets/opentrace-pacman-banner.svg" alt="OpenTrace OSINT Pac-Trace animated signal chase" width="100%" />
+</p>
+
+<p align="center">
+  <a href="docs/assets/opentrace-arcade-chomp.wav">Listen to the original arcade-style chomp (WAV)</a> · Click to play; GitHub does not autoplay sound.
 </p>
 
 ---
