@@ -476,3 +476,72 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;backg
 @media(prefers-reduced-motion:reduce){
   .hero6-pulse-ring,.hero6-node,.hero6-live i,.hero6-tstep.hero6-now .hero6-ring,.hero6-tstep.hero6-now .hero6-core,.hero6-tbar-dot{animation:none!important}
 }
+
+
+/* Drive-inspired OpenTrace sign-in experience */
+.signin-page{min-height:100vh;background:#09090b;background-image:none;color:#ededee}
+.signin-shell{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(380px,.88fr);min-height:100vh}
+.signin-story{min-width:0;min-height:100vh;display:flex;flex-direction:column;gap:22px;padding:30px clamp(28px,5vw,68px) 34px;background:radial-gradient(700px 420px at 30% 42%,rgba(45,212,191,.055),transparent 70%),#0b0b0d;border-right:1px solid rgba(255,255,255,.09)}
+.signin-brand{display:flex;align-items:center;gap:10px;color:#ededee;font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.signin-brand img{width:30px;height:30px;object-fit:contain;border-radius:6px}
+.signin-brand em{font-style:normal;color:var(--ac)}
+.signin-intro{margin-top:8px}
+.signin-tag{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid rgba(45,212,191,.27);border-radius:999px;background:rgba(45,212,191,.06);color:var(--ac);font-size:12.5px}
+.signin-tag .ic{width:14px;height:14px}
+.signin-headline{margin:18px 0 12px;font-size:clamp(34px,3.2vw,46px);font-weight:600;line-height:1.08;letter-spacing:-.04em;color:#ededee}
+.signin-headline span{color:var(--ac)}
+.signin-lead{max-width:540px;color:#8b8b94;font-size:15.5px;line-height:1.65}
+.signin-radar-card{width:100%;margin-top:2px;border:1px solid rgba(255,255,255,.09);border-radius:8px;background:rgba(8,10,13,.44);overflow:hidden}
+.signin-radar-stage{display:grid;place-items:center;min-height:310px;padding:0 8px}
+.signin-radar-stage svg{max-height:370px;overflow:visible}
+.signin-radar-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:0 14px 12px;color:#8b8b94;font:400 10.5px/1.4 'JetBrains Mono',ui-monospace,monospace}
+.signin-radar-legend span{display:inline-flex;align-items:center;gap:6px}
+.signin-legend-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ac)}
+.signin-legend-cross{font-style:normal;color:#f87171;font-size:14px}
+.signin-adapter-detail{border-top:1px solid rgba(255,255,255,.09);padding:13px 15px 12px}
+.signin-adapter-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;color:#8b8b94;font:500 11px/1.4 'JetBrains Mono',ui-monospace,monospace}
+.signin-adapter-heading strong{font-weight:500;text-align:right}
+.signin-adapter-detail p{margin-top:7px;color:#8b8b94;font-size:12.5px;line-height:1.5}
+.signin-adapter-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.signin-adapter-chips span{padding:3px 8px;border:1px solid rgba(96,165,250,.27);border-radius:4px;color:#9bb6db;background:rgba(96,165,250,.04);font:400 10px/1.35 'JetBrains Mono',ui-monospace,monospace}
+.signin-cluster-switcher{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0 12px 12px}
+.signin-cluster-switcher button{min-width:0;padding:6px 4px;border:1px solid rgba(255,255,255,.1);border-radius:4px;background:transparent;color:#8b8b94;font:500 9.5px/1.25 'JetBrains Mono',ui-monospace,monospace;cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.signin-cluster-switcher button:hover,.signin-cluster-switcher button.active{border-color:rgba(45,212,191,.45);background:rgba(45,212,191,.06);color:var(--ac)}
+.signin-cluster-switcher button:focus-visible,.signin-eye-button:focus-visible,.signin-text-link:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.signin-feature-list{display:grid;gap:11px;margin-top:auto;padding:18px 0 0;border-top:1px solid rgba(255,255,255,.09);list-style:none}
+.signin-feature-list li{display:flex;align-items:flex-start;gap:11px;color:#b4b4bc;font-size:12.5px;line-height:1.5}
+.signin-feature-list .ic{width:16px;height:16px;margin-top:1px;color:var(--ac)}
+.signin-form-side{display:grid;place-items:center;min-width:0;min-height:100vh;padding:44px clamp(24px,5vw,68px)}
+.signin-form{width:min(404px,100%)}
+.signin-form h1{margin:0;color:#ededee;font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.035em}
+.signin-form-subtitle{margin:7px 0 28px;color:#8b8b94;font-size:14px;line-height:1.55}
+.signin-server-error{margin-bottom:18px;padding:10px 12px;border:1px solid rgba(248,113,113,.4);border-radius:8px;background:rgba(248,113,113,.08);color:#fca5a5;font-size:13px;line-height:1.5}
+.signin-field{display:grid;gap:8px;margin-bottom:18px}
+.signin-field>label{color:#b4b4bc;font-size:13px;font-weight:500}
+.signin-input{width:100%;height:48px;padding:0 14px;border:1px solid rgba(255,255,255,.14);border-radius:8px;outline:none;background:#0e0e11;color:#ededee;font:400 14px/1.2 Inter,system-ui,sans-serif;transition:border-color .15s,box-shadow .15s}
+.signin-input::placeholder{color:#74747d;opacity:1}
+.signin-input:focus{border-color:var(--ac);box-shadow:0 0 0 4px rgba(45,212,191,.12)}
+.signin-input.is-invalid{border-color:#f87171;box-shadow:0 0 0 3px rgba(248,113,113,.1)}
+.signin-password-wrap{position:relative}
+.signin-password-input{padding-right:52px}
+.signin-eye-button{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:7px;background:transparent;color:#8b8b94;cursor:pointer}
+.signin-eye-button:hover{background:rgba(255,255,255,.06);color:#ededee}
+.signin-eye-button .ic{width:18px;height:18px}
+.signin-field-error,.signin-caps-warning{font-size:12px;line-height:1.4}
+.signin-field-error{color:#f87171}
+.signin-caps-warning{color:#f5a524}
+.signin-options{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:2px 0 22px;font-size:13px}
+.signin-remember{display:inline-flex;align-items:center;gap:9px;color:#b4b4bc;cursor:pointer}
+.signin-remember input{width:16px;height:16px;margin:0;accent-color:var(--ac)}
+.signin-text-link{padding:0;border:0;background:none;color:#8b8b94;font:inherit;text-decoration:none;cursor:pointer}
+.signin-text-link:hover{color:var(--ac);text-decoration:underline}
+.signin-submit{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:48px;border:0;border-radius:8px;background:var(--ac);color:#04201d;font:600 15px/1 Inter,system-ui,sans-serif;cursor:pointer;transition:filter .15s,opacity .15s}
+.signin-submit:hover{filter:brightness(1.08)}
+.signin-submit:disabled{opacity:.72;cursor:wait}
+.signin-spinner{width:16px;height:16px;border:2px solid rgba(4,32,29,.35);border-top-color:#04201d;border-radius:50%;animation:signin-spin .7s linear infinite}
+@keyframes signin-spin{to{transform:rotate(360deg)}}
+.signin-alt{margin-top:22px;color:#8b8b94;font-size:13.5px;text-align:center}
+.signin-alt .signin-text-link{color:var(--ac);font-weight:600}
+@media(max-width:960px){.signin-shell{grid-template-columns:minmax(0,1fr)}.signin-form-side{grid-row:1;min-height:70vh;padding:54px 24px 42px}.signin-story{grid-row:2;min-height:auto;padding:26px 24px 32px;border-top:1px solid rgba(255,255,255,.09);border-right:0}.signin-radar-card,.signin-feature-list{display:none}.signin-intro{margin-top:0}}
+@media(max-width:640px){.signin-form-side{min-height:78vh;padding:42px 20px 36px}.signin-form h1{font-size:28px}.signin-options{font-size:12.5px}.signin-story{gap:16px;padding:22px 20px 28px}.signin-headline{font-size:34px}.signin-lead{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.signin-spinner{animation:none}}

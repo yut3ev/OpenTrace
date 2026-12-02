@@ -1,15 +1,72 @@
 import React, { useState } from "react";
 import { api, authStorage } from "../api/client";
-import { Icon } from "../components/Icons";
+import { Icon, LogoMark } from "../components/Icons";
 import { RadarSvg } from "../components/RadarSvg";
 import type { User } from "../types";
 
 const AUTH_RADAR_NODES = [
-  { x: 60, y: 50, c: "#2dd4bf" },
-  { x: 340, y: 48, c: "#60a5fa" },
-  { x: 70, y: 150, c: "#a78bfa" },
-  { x: 335, y: 148, c: "#f5a524" },
-  { x: 200, y: 182, c: "#4ade80" },
+  { x: 188, y: 115, c: "#2dd4bf", t: "Social & Dev", u: "118+ NETWORKS" },
+  { x: 332, y: 115, c: "#60a5fa", t: "Email & DNS", u: "MAIL & RECORDS" },
+  { x: 378, y: 254, c: "#f5a524", t: "Telephony", u: "E.164" },
+  { x: 260, y: 340, c: "#a78bfa", t: "Passive Keys", u: "PUBLIC CRYPTO" },
+  { x: 142, y: 254, c: "#4ade80", t: "Research", u: "PUBLICATIONS" },
+];
+
+const AUTH_RADAR_POINTS = [324, 36, 108, 180, 252].flatMap((bearing, cluster) =>
+  Array.from({ length: cluster === 0 ? 48 : 22 }, (_, index) => {
+    const random = (offset: number) => {
+      const value = Math.sin((cluster + 1) * 91.73 + (index + 1) * 17.17 + offset * 13.37) * 43758.5453;
+      return value - Math.floor(value);
+    };
+    const angle = (bearing - 31 + random(1) * 62) * (Math.PI / 180);
+    const radius = 12 + Math.sqrt(random(2)) * 104;
+    return {
+      x: 260 + Math.sin(angle) * radius,
+      y: 215 - Math.cos(angle) * radius,
+      color: AUTH_RADAR_NODES[cluster].c,
+      cluster,
+      discarded: random(3) < 0.13,
+      size: 1 + random(4) * 1.1,
+    };
+  })
+);
+
+const AUTH_CLUSTERS = [
+  {
+    name: "Social & Dev Footprint",
+    summary: "118+ Networks",
+    description: "Profile existence checks, handle normalization and developer platforms.",
+    color: "#2dd4bf",
+    chips: ["github", "gitlab", "npm", "pypi", "reddit", "+ more"],
+  },
+  {
+    name: "Email & DNS Telemetry",
+    summary: "Mail & Records",
+    description: "MX, SPF, DKIM and DMARC records, mail providers and public domain signals.",
+    color: "#60a5fa",
+    chips: ["mx", "spf", "dkim", "dmarc", "whois", "rdap"],
+  },
+  {
+    name: "Telephony & Carrier",
+    summary: "E.164 Specs",
+    description: "Number normalization, carrier prefixes, number type and timezone metadata.",
+    color: "#f5a524",
+    chips: ["e164", "prefix", "region", "type", "timezone"],
+  },
+  {
+    name: "Passive Keyrings & Certs",
+    summary: "Public Crypto",
+    description: "Public key servers, certificate transparency and passive crypto records.",
+    color: "#a78bfa",
+    chips: ["crt.sh", "pgp", "wkd", "keybase", "ocsp"],
+  },
+  {
+    name: "Scholarly & Academia",
+    summary: "Publications",
+    description: "Public author identifiers, publications and citation indexes.",
+    color: "#4ade80",
+    chips: ["orcid", "crossref", "openalex", "arxiv", "dblp"],
+  },
 ];
 
 export function LoginPage({
@@ -27,6 +84,8 @@ export function LoginPage({
   const [errEmail, setErrEmail] = useState("");
   const [errPw, setErrPw] = useState("");
   const [serverErr, setServerErr] = useState("");
+  const [activeCluster, setActiveCluster] = useState(1);
+  const [capsLock, setCapsLock] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,40 +110,126 @@ export function LoginPage({
   }
 
   return (
-    <section className="page on" id="p-login">
-      <div className="auth">
-        <div className="L2">
-          <svg
-            className="trc dim"
-            viewBox="0 0 600 700"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path d="M0 240 L150 240 L150 380 L340 380 L340 160 L520 160 L520 420 L600 420" pathLength={1} />
-          </svg>
-          <div className="tag ac" style={{ alignSelf: "flex-start" }}>
-            SECURE ANALYST ACCESS
+    <section className="page on signin-page" id="p-login">
+      <div className="signin-shell">
+        <div className="signin-story">
+          <div className="signin-brand" aria-label="OpenTrace OSINT">
+            <LogoMark width={30} height={30} />
+            <span>
+              OpenTrace <em>OSINT</em>
+            </span>
           </div>
-          <h2>
-            Investigate signals.
-            <br />
-            <span style={{ color: "var(--ac)" }}>Preserve the evidence.</span>
-          </h2>
-          <p>
-            Sign in to your isolated workspace to run investigations, review evidence and export
-            reports.
-          </p>
-          <RadarSvg
-            id="aradar"
-            cx={200}
-            cy={95}
-            R={82}
-            nodes={AUTH_RADAR_NODES}
-            packets
-            viewBox="0 0 400 190"
-            style={{ width: "100%", maxWidth: 440, marginTop: 26 }}
-          />
-          <ul>
+
+          <div className="signin-intro">
+            <div className="signin-tag">
+              <Icon name="lock" />
+              Secure analyst access
+            </div>
+            <h2 className="signin-headline">
+              Investigate signals.
+              <br />
+              <span>Preserve the evidence.</span>
+            </h2>
+            <p className="signin-lead">
+              Sign in to your isolated workspace to run investigations, review evidence and export
+              reports.
+            </p>
+          </div>
+
+          <div className="signin-radar-card">
+            <div className="signin-radar-stage" style={{ position: "relative" }}>
+              <svg
+                className="signin-radar-point-cloud"
+                viewBox="0 0 520 430"
+                aria-hidden="true"
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 0 }}
+              >
+                <circle cx="260" cy="215" r="134" fill="#0f0f12" />
+                {Array.from({ length: 72 }, (_, index) => {
+                  const angle = (index * 5 * Math.PI) / 180;
+                  const outer = 134;
+                  const inner = outer - (index % 6 === 0 ? 9 : index % 2 === 0 ? 6 : 3);
+                  return (
+                    <line
+                      key={`tick-${index}`}
+                      x1={260 + Math.sin(angle) * inner}
+                      y1={215 - Math.cos(angle) * inner}
+                      x2={260 + Math.sin(angle) * outer}
+                      y2={215 - Math.cos(angle) * outer}
+                      stroke="#ffffff40"
+                      strokeWidth={index % 6 === 0 ? 1 : 0.7}
+                    />
+                  );
+                })}
+                {AUTH_RADAR_POINTS.map((point, index) => (
+                  point.discarded ? (
+                    <path
+                      key={`point-${index}`}
+                      d={`M${point.x - point.size},${point.y - point.size}l${point.size * 2},${point.size * 2}m0,-${point.size * 2}l-${point.size * 2},${point.size * 2}`}
+                      stroke="#f87171"
+                      strokeWidth="1"
+                      opacity={point.cluster === activeCluster ? 0.8 : 0.33}
+                    />
+                  ) : (
+                    <circle
+                      key={`point-${index}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r={point.size}
+                      fill={point.color}
+                      opacity={point.cluster === activeCluster ? 0.78 : 0.32}
+                    />
+                  )
+                ))}
+              </svg>
+              <RadarSvg
+                id="signin-radar"
+                cx={260}
+                cy={215}
+                R={124}
+                nodes={AUTH_RADAR_NODES}
+                packets
+                label
+                viewBox="0 0 520 430"
+                activeNodeIndex={activeCluster}
+                style={{ width: "100%", maxWidth: 580, display: "block", margin: "0 auto", position: "relative", zIndex: 1 }}
+              />
+            </div>
+            <div className="signin-radar-legend" aria-hidden="true">
+              <span><i className="signin-legend-dot" /> Verified</span>
+              <span><i className="signin-legend-cross">×</i> Discarded</span>
+              <span>Rings = confidence</span>
+            </div>
+            <div className="signin-adapter-detail" aria-live="polite">
+              <div className="signin-adapter-heading">
+                <span>Active adapter cluster</span>
+                <strong style={{ color: AUTH_CLUSTERS[activeCluster].color }}>
+                  {AUTH_CLUSTERS[activeCluster].name}
+                </strong>
+              </div>
+              <p>{AUTH_CLUSTERS[activeCluster].description}</p>
+              <div className="signin-adapter-chips">
+                {AUTH_CLUSTERS[activeCluster].chips.map((chip) => (
+                  <span key={chip}>{chip}</span>
+                ))}
+              </div>
+            </div>
+            <div className="signin-cluster-switcher" aria-label="Explore signal clusters">
+              {AUTH_CLUSTERS.map((cluster, index) => (
+                <button
+                  key={cluster.name}
+                  type="button"
+                  aria-pressed={activeCluster === index}
+                  className={activeCluster === index ? "active" : ""}
+                  onClick={() => setActiveCluster(index)}
+                >
+                  {cluster.summary}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <ul className="signin-feature-list">
             <li>
               <Icon name="lock" /> Per-user tenant isolation with anti-enumeration responses
             </li>
@@ -97,65 +242,71 @@ export function LoginPage({
           </ul>
         </div>
 
-        <div className="R2">
-          <form className="fcard" id="lform" onSubmit={handleSubmit} noValidate>
+        <div className="signin-form-side">
+          <form className="signin-form" id="lform" onSubmit={handleSubmit} noValidate>
             <h1>Sign in</h1>
-            <p className="sub">Welcome back. Enter your credentials to continue.</p>
+            <p className="signin-form-subtitle">Welcome back. Enter your credentials to continue.</p>
 
             {serverErr && (
-              <div
-                className="err"
-                style={{
-                  display: "block",
-                  marginBottom: 16,
-                  padding: "10px 12px",
-                  border: "1px solid rgba(248,113,113,.4)",
-                  background: "rgba(248,113,113,.08)",
-                }}
-              >
+              <div className="signin-server-error" role="alert">
                 {serverErr}
               </div>
             )}
 
-            <div className={`field ${errEmail ? "bad" : ""}`} id="lf1">
-              <span className="lbl">Email</span>
+            <div className="signin-field">
+              <label htmlFor="lu">Email</label>
               <input
-                className="in"
+                className={`signin-input ${errEmail ? "is-invalid" : ""}`}
                 id="lu"
                 type="email"
                 autoComplete="email"
+                spellCheck={false}
                 placeholder="analyst@example.org"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={Boolean(errEmail)}
+                aria-describedby={errEmail ? "login-email-error" : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errEmail) setErrEmail("");
+                }}
               />
-              <span className="err">{errEmail}</span>
+              {errEmail && <span className="signin-field-error" id="login-email-error">{errEmail}</span>}
             </div>
 
-            <div className={`field ${errPw ? "bad" : ""}`} id="lf2">
-              <span className="lbl">Password</span>
-              <div className="pw">
+            <div className="signin-field">
+              <label htmlFor="lp">Password</label>
+              <div className="signin-password-wrap">
                 <input
-                  className="in"
+                  className={`signin-input signin-password-input ${errPw ? "is-invalid" : ""}`}
                   id="lp"
                   type={showPw ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="••••••••••"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={Boolean(errPw)}
+                  aria-describedby={errPw ? "login-password-error" : undefined}
+                  onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errPw) setErrPw("");
+                  }}
                 />
                 <button
+                  className="signin-eye-button"
                   type="button"
                   aria-label={showPw ? "Hide password" : "Show password"}
+                  aria-pressed={showPw}
                   onClick={() => setShowPw((v) => !v)}
                 >
                   <Icon name="eye" />
                 </button>
               </div>
-              <span className="err">{errPw}</span>
+              {capsLock && <span className="signin-caps-warning">Caps Lock is on.</span>}
+              {errPw && <span className="signin-field-error" id="login-password-error">{errPw}</span>}
             </div>
 
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 22 }}>
-              <label className="chk">
+            <div className="signin-options">
+              <label className="signin-remember">
                 <input
                   type="checkbox"
                   checked={keepSignedIn}
@@ -163,26 +314,26 @@ export function LoginPage({
                 />
                 Keep me signed in
               </label>
-              <a
-                style={{ fontSize: 13.5, color: "var(--mut)", cursor: "pointer", textDecoration: "underline" }}
-                onClick={() => onNavigate("forgot")}
-              >
+              <button className="signin-text-link" type="button" onClick={() => onNavigate("forgot")}>
                 Forgot password?
-              </a>
+              </button>
             </div>
 
-            <button className="btn pri" style={{ width: "100%", padding: 14 }} id="lbtn" disabled={busy}>
+            <button className="signin-submit" id="lbtn" type="submit" disabled={busy}>
               {busy ? (
                 <>
-                  <span className="spin" /> Signing in…
+                  <span className="signin-spinner" aria-hidden="true" /> Signing in…
                 </>
               ) : (
                 "Sign in"
               )}
             </button>
 
-            <p className="alt">
-              New to OpenTrace? <a onClick={() => onNavigate("register")}>Create an account</a>
+            <p className="signin-alt">
+              New to OpenTrace?{" "}
+              <button className="signin-text-link" type="button" onClick={() => onNavigate("register")}>
+                Create an account
+              </button>
             </p>
           </form>
         </div>
