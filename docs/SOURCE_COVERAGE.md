@@ -1,10 +1,9 @@
 # OpenTrace OSINT — Source Coverage Matrix
 
-> **Audit Date:** 2026-10-16  
-> **Registry Status:** 154 Cataloged Sources (149 Implemented & Tested, 5 Planned Roadmap)  
-> **Free Integrations:** 149 Modules run 100% free with zero paid API keys required.  
-> **Test Coverage:** 100% pass rate across 129 automated unit, integration, and adapter tests (0 failures).  
-> **Source Validation Engine:** Integrated CLI validator (`opentrace validate-sources`) supporting deterministic offline fixtures and live verification.  
+> **Registry counts checked:** 2026-12-03
+> **Current runtime registry:** 1,188 registered modules and 857 canonical username targets, measured from `get_default_registry()`. Multiple modules may query the same platform.
+> **Scope:** The tables below are a curated, partial inventory and do not enumerate all dataset-derived adapters. For current metrics, use `GET /api/v1/stats`.
+> **Source validation:** `opentrace validate-sources` supports deterministic offline fixtures and live verification.
 > **Open Source Attribution:** Includes adapters adapted under the MIT License from the open-source Sherlock Project (Copyright (c) 2019-2024 Siddharth Dushantha).
 
 ---
@@ -20,11 +19,11 @@ OpenTrace OSINT provides a broad-coverage, multi-source digital footprint search
 
 ---
 
-## 2. Operational & Implemented Sources (149 Active Modules)
+## 2. Selected Source Matrix
 
-All 149 modules listed below are fully implemented in `src/opentrace/modules/`, registered in `get_default_registry()`, validated by automated test suites, and equipped with soft-404 detection, rate limiting, and error containment.
+The tables preserve a focused inventory of source entries documented in this matrix. They are not the complete runtime registry; adapter counts and current status can change as datasets and modules evolve.
 
-### A. Username Search Adapters (118 Active Platforms)
+### A. Selected Username Adapter Entries (118 platforms documented)
 
 #### 1. Core & Extended Developer Platforms (37 Platforms)
 | Module ID | Platform | Category | Access Type | Status | Test Status |
