@@ -40,6 +40,8 @@ export function DossierPage({
     "all" | "found" | "unknown" | "not_found" | "error"
   >("all");
   const [rawPage, setRawPage] = useState(1);
+  const [execFilter, setExecFilter] = useState<string>("all");
+  const [execPage, setExecPage] = useState(1);
   const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
 
   const targetDisplay = useMemo(() => {
@@ -826,6 +828,155 @@ export function DossierPage({
                   </b>
                 </div>
               </div>
+              {(investigation.source_executions || []).length > 0 && (() => {
+                const execs = (investigation.source_executions || []).filter(
+                  (e) => execFilter === "all" || e.lifecycle_status === execFilter
+                );
+                const pageSize = 10;
+                const totalPages = Math.max(1, Math.ceil(execs.length / pageSize));
+                const safeExecPage = Math.min(execPage, totalPages);
+                const rows = execs.slice(
+                  (safeExecPage - 1) * pageSize,
+                  safeExecPage * pageSize
+                );
+                const statuses = [
+                  "all",
+                  "succeeded_with_data",
+                  "succeeded_no_match",
+                  "blocked",
+                  "rate_limited",
+                  "timeout",
+                  "error",
+                  "skipped",
+                ];
+                return (
+                  <>
+                    <div className="fb">
+                      <div className="chips">
+                        {statuses.map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            className={`chip ${execFilter === st ? "on" : ""}`}
+                            onClick={() => {
+                              setExecFilter(st);
+                              setExecPage(1);
+                            }}
+                          >
+                            {st.replace(/_/g, " ")}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="tw">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Source</th>
+                            <th>Lifecycle</th>
+                            <th>HTTP</th>
+                            <th>Duration</th>
+                            <th>Results</th>
+                            <th>Error / Detail</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((e) => (
+                            <tr key={e.execution_id}>
+                              <td>
+                                <b>{e.source_name}</b>
+                                <small>{e.source_id}</small>
+                              </td>
+                              <td>
+                                <span
+                                  className={`tag ${
+                                    e.lifecycle_status === "succeeded_with_data"
+                                      ? "ok"
+                                      : e.lifecycle_status === "error" ||
+                                          e.lifecycle_status === "timeout"
+                                        ? "bad"
+                                        : e.lifecycle_status === "blocked" ||
+                                            e.lifecycle_status === "rate_limited"
+                                          ? "warn"
+                                          : ""
+                                  }`}
+                                >
+                                  {e.lifecycle_status}
+                                </span>
+                              </td>
+                              <td className="m">{e.http_status ?? "—"}</td>
+                              <td className="m mut">
+                                {e.duration_ms != null
+                                  ? `${Math.round(e.duration_ms)} ms`
+                                  : "—"}
+                              </td>
+                              <td className="m">{e.result_count}</td>
+                              <td
+                                className="mut"
+                                style={{
+                                  fontSize: 12,
+                                  maxWidth: 260,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {e.error_message || e.error_category || "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {execs.length > pageSize && (
+                      <div className="pg">
+                        <span>
+                          Showing {(safeExecPage - 1) * pageSize + 1}–
+                          {Math.min(safeExecPage * pageSize, execs.length)} of{" "}
+                          {execs.length} source executions
+                        </span>
+                        <div className="pgb">
+                          <button
+                            type="button"
+                            disabled={safeExecPage <= 1}
+                            onClick={() =>
+                              setExecPage((p) => Math.max(1, p - 1))
+                            }
+                          >
+                            Prev
+                          </button>
+                          {getPageButtons(safeExecPage, totalPages).map(
+                            (b, i) =>
+                              b === "..." ? (
+                                <span key={`ee-${i}`} className="dim">
+                                  …
+                                </span>
+                              ) : (
+                                <button
+                                  key={b}
+                                  type="button"
+                                  className={safeExecPage === b ? "on" : ""}
+                                  onClick={() => setExecPage(b)}
+                                >
+                                  {b}
+                                </button>
+                              )
+                          )}
+                          <button
+                            type="button"
+                            disabled={safeExecPage >= totalPages}
+                            onClick={() =>
+                              setExecPage((p) => Math.min(totalPages, p + 1))
+                            }
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           )}
 
