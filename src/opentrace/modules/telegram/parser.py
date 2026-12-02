@@ -6,6 +6,7 @@ import html
 import re
 import urllib.parse
 from datetime import UTC, datetime
+from typing import Any
 
 from opentrace.core.evidence import compute_evidence_hash
 from opentrace.modules.telegram.models import (
@@ -258,3 +259,69 @@ def parse_public_channel_preview(
             break
 
     return channel, posts
+
+
+def parse_fragment_username_html(html_text: str, username: str) -> dict[str, Any] | None:
+    """Parse Fragment (fragment.com/username/<username>) status and TON valuation."""
+    if not html_text:
+        return None
+
+    status_m = re.search(
+        r'class="[^"]*tm-section-header-status[^"]*"[^>]*>(.*?)</span>',
+        html_text,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if not status_m:
+        return None
+
+    status_text = _clean_html_text(status_m.group(1))
+    if not status_text:
+        return None
+
+    ton_values: list[str] = []
+    for m in re.finditer(
+        r'class="[^"]*tm-value[^"]*icon-ton[^"]*"[^>]*>(.*?)</div>',
+        html_text,
+        re.DOTALL | re.IGNORECASE,
+    ):
+        val = _clean_html_text(m.group(1))
+        if val:
+            ton_values.append(val)
+
+    return {
+        "username": username,
+        "status": status_text,
+        "ton_price": ton_values[0] if ton_values else None,
+        "url": f"https://fragment.com/username/{username}",
+    }
+
+
+def parse_lyzem_search_html(html_text: str, limit: int = 12) -> list[dict[str, str]]:
+    """Parse public Telegram channel/group/bot hits from Lyzem search results."""
+    if not html_text:
+        return []
+
+    results: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for m in re.finditer(
+        r'<a[^>]+href="(https://t\.me/([A-Za-z0-9_]{3,32}))"[^>]*>(.*?)</a>',
+        html_text,
+        re.DOTALL | re.IGNORECASE,
+    ):
+        url = m.group(1)
+        handle = m.group(2)
+        if handle.lower() == "lyzemcom" or handle.lower() in seen:
+            continue
+        seen.add(handle.lower())
+        label = _clean_html_text(m.group(3)) or f"@{handle}"
+        results.append(
+            {
+                "handle": handle,
+                "label": label[:120],
+                "url": url,
+            }
+        )
+        if len(results) >= limit:
+            break
+
+    return results

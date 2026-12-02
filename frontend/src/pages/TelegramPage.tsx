@@ -542,7 +542,7 @@ export function TelegramPage({ onToast }: TelegramPageProps) {
                         No structured observations recorded.
                       </p>
                     ) : (
-                      report.observations.slice(0, 8).map((o) => (
+                      report.observations.slice(0, 12).map((o) => (
                         <div key={o.observation_id} className="sess">
                           <span className="mut">
                             <Icon name="user" />
@@ -551,6 +551,19 @@ export function TelegramPage({ onToast }: TelegramPageProps) {
                             <b className="m">{o.value}</b>
                             <small>
                               {o.observation_type} · {o.confidence}
+                              {o.source_url ? (
+                                <>
+                                  {" · "}
+                                  <a
+                                    href={o.source_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: "var(--ac)" }}
+                                  >
+                                    source
+                                  </a>
+                                </>
+                              ) : null}
                             </small>
                           </div>
                         </div>
@@ -558,6 +571,28 @@ export function TelegramPage({ onToast }: TelegramPageProps) {
                     )}
                   </div>
                 </div>
+                {report.external_pivots && report.external_pivots.length > 0 && (
+                  <div className="pan" style={{ gridColumn: "1 / -1" }}>
+                    <div className="ph">
+                      <h3>OSINT Pivot Links &amp; Bots</h3>
+                      <span className="tag">{report.external_pivots.length}</span>
+                    </div>
+                    <div className="pb" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      {report.external_pivots.map((p) => (
+                        <a
+                          key={p.name}
+                          href={p.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn sm"
+                          style={{ textDecoration: "none" }}
+                        >
+                          {p.name} <span className="tag">{p.kind}</span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

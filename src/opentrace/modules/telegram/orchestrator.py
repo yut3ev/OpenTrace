@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -39,6 +40,8 @@ from opentrace.modules.telegram.models import (
 )
 from opentrace.modules.telegram.parser import (
     normalize_telegram_input,
+    parse_fragment_username_html,
+    parse_lyzem_search_html,
     parse_public_channel_preview,
     parse_public_profile_html,
 )
@@ -49,6 +52,28 @@ _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 def _safe_csv(val: Any) -> str:
     text = "" if val is None else str(val)
     return "'" + text if text.startswith(_CSV_FORMULA_PREFIXES) else text
+
+
+def _build_external_pivots(normalized: str) -> list[dict[str, str]]:
+    """Build direct operator OSINT pivot links for external Telegram indexes and bots."""
+    q = normalized.lstrip("@")
+    return [
+        {"name": "Fragment", "kind": "blockchain", "url": f"https://fragment.com/username/{q}"},
+        {"name": "Lyzem", "kind": "search", "url": f"https://lyzem.com/search?q={q}"},
+        {"name": "TGStat", "kind": "analytics", "url": f"https://tgstat.com/en/channel/@{q}"},
+        {"name": "Telemetr.io", "kind": "analytics", "url": f"https://telemetr.io/en/channels?q={q}"},
+        {"name": "TelegramDB", "kind": "directory", "url": f"https://telegramdb.org/search?q={q}"},
+        {"name": "Buzz.im", "kind": "search", "url": f"https://search.buzz.im/?q={q}"},
+        {"name": "Telegram Directory", "kind": "directory", "url": f"https://tdirectory.me/search?q={q}"},
+        {"name": "Combot", "kind": "analytics", "url": f"https://combot.org/top/telegram/groups?q={q}"},
+        {"name": "Telegcrack", "kind": "search", "url": "https://telegcrack.com/"},
+        {"name": "XTEA", "kind": "search", "url": "https://xtea.io/ts_en.html#gsc.tab=0"},
+        {"name": "Telegramtrac", "kind": "tool", "url": "https://telegramtrac.streamlit.app/"},
+        {"name": "TG Collector", "kind": "tool", "url": "https://www.tgcollector.com/"},
+        {"name": "Sang Mata Bot", "kind": "bot", "url": "https://t.me/SangMata_beta_bot"},
+        {"name": "Creation Date Bot", "kind": "bot", "url": "https://t.me/creationdatebot"},
+        {"name": "UserInfoBot", "kind": "bot", "url": "https://t.me/userinfobot"},
+    ]
 
 
 class TelegramIntelligenceOrchestrator:
@@ -287,6 +312,83 @@ class TelegramIntelligenceOrchestrator:
             source_statuses["telegram_public_channel"] = "unavailable"
             warnings.append(redact_telegram_secrets(f"Channel preview fetch error: {exc}"))
 
+        # 3. Fragment & Lyzem public lookups (concurrent, short timeout)
+        async def _fetch_fragment() -> None:
+            frag_url = f"https://fragment.com/username/{normalized}"
+            try:
+                validate_safe_url(frag_url)
+                async with create_safe_client(
+                    timeout=httpx.Timeout(6.0, connect=3.0), headers=headers
+                ) as f_client:
+                    f_res = await f_client.get(frag_url)
+                if f_res.status_code == 200:
+                    frag = parse_fragment_username_html(f_res.text, normalized)
+                    if frag:
+                        source_statuses["telegram_fragment"] = "succeeded"
+                        val = f"Status: {frag['status']}"
+                        if frag.get("ton_price"):
+                            val += f" ({frag['ton_price']} TON)"
+                        observations.append(
+                            TelegramObservation(
+                                entity_id=f"tg:fragment:{normalized}",
+                                source_id="telegram.fragment",
+                                telegram_identifier=normalized,
+                                observation_type="fragment_username",
+                                value=val,
+                                source_url=frag_url,
+                                visibility=TelegramVisibility.public,
+                                collection_method="fragment_web_lookup",
+                                confidence="high",
+                                verification_status="observed",
+                                evidence_reference=compute_evidence_hash(frag_url, 200, val),
+                            )
+                        )
+                    else:
+                        source_statuses["telegram_fragment"] = "no_match"
+                else:
+                    source_statuses["telegram_fragment"] = "unavailable"
+            except Exception:
+                source_statuses["telegram_fragment"] = "unavailable"
+
+        async def _fetch_lyzem() -> None:
+            lyz_url = f"https://lyzem.com/search?q={normalized}"
+            try:
+                validate_safe_url(lyz_url)
+                async with create_safe_client(
+                    timeout=httpx.Timeout(6.0, connect=3.0), headers=headers
+                ) as l_client:
+                    l_res = await l_client.get(lyz_url)
+                if l_res.status_code == 200:
+                    hits = parse_lyzem_search_html(l_res.text, limit=8)
+                    if hits:
+                        source_statuses["telegram_lyzem"] = "succeeded"
+                        for hit in hits:
+                            observations.append(
+                                TelegramObservation(
+                                    entity_id=f"tg:lyzem:{hit['handle'].lower()}",
+                                    source_id="telegram.lyzem",
+                                    telegram_identifier=normalized,
+                                    observation_type="lyzem_index_hit",
+                                    value=f"@{hit['handle']} — {hit['label']}",
+                                    source_url=hit["url"],
+                                    visibility=TelegramVisibility.public,
+                                    collection_method="lyzem_search",
+                                    confidence="medium",
+                                    verification_status="observed",
+                                    evidence_reference=compute_evidence_hash(
+                                        hit["url"], 200, hit["label"]
+                                    ),
+                                )
+                            )
+                    else:
+                        source_statuses["telegram_lyzem"] = "no_match"
+                else:
+                    source_statuses["telegram_lyzem"] = "unavailable"
+            except Exception:
+                source_statuses["telegram_lyzem"] = "unavailable"
+
+        await asyncio.gather(_fetch_fragment(), _fetch_lyzem())
+
         unique_posts, analytics = analyze_posts(raw_posts)
         gift_edges = (
             build_gift_and_channel_graph(user_profile, channels, unique_posts)
@@ -294,10 +396,12 @@ class TelegramIntelligenceOrchestrator:
             else []
         )
 
-        has_findings = bool(user_profile or channels or unique_posts)
-        is_partial = any(
-            v in ("rate_limited", "unavailable", "error") for v in source_statuses.values()
-        )
+        has_findings = bool(user_profile or channels or unique_posts or observations)
+        core_statuses = [
+            source_statuses.get("telegram_public_profile", ""),
+            source_statuses.get("telegram_public_channel", ""),
+        ]
+        is_partial = any(v in ("rate_limited", "unavailable", "error") for v in core_statuses)
         all_rate_limited = source_statuses and all(
             v == "rate_limited" for v in source_statuses.values()
         )
@@ -333,6 +437,7 @@ class TelegramIntelligenceOrchestrator:
             observations=observations,
             analytics=analytics,
             gift_edges=gift_edges,
+            external_pivots=_build_external_pivots(normalized),
             audit_events=audit_events,
         )
 

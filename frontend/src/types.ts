@@ -539,6 +539,11 @@ export interface TelegramIntelligenceReport {
     verification_status: string;
     provenance_url: string;
   }>;
+  external_pivots?: Array<{
+    name: string;
+    kind: string;
+    url: string;
+  }>;
   collected_at: string;
 }
 
