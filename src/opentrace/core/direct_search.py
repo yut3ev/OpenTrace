@@ -141,6 +141,34 @@ KNOWN_QUERY_TEMPLATES: dict[str, dict[str, Any]] = {
         "template": "https://waybien.com/en?q={query}",
         "targets": ["query", "username"],
     },
+    "numlookup": {
+        "template": "https://www.numlookup.com/",
+        "targets": ["phone"],
+    },
+    "sync.me": {
+        "template": "https://sync.me/search/?number={phone}",
+        "targets": ["phone"],
+    },
+    "truecaller": {
+        "template": "https://www.truecaller.com/search/us/{phone}",
+        "targets": ["phone"],
+    },
+    "infobel": {
+        "template": "https://www.infobel.com/",
+        "targets": ["phone"],
+    },
+    "numbering plans": {
+        "template": "https://www.numberingplans.com/?page=analysis&sub=phonenr",
+        "targets": ["phone"],
+    },
+    "whitepages reverse phone": {
+        "template": "https://www.whitepages.com/reverse-phone",
+        "targets": ["phone"],
+    },
+    "family tree now (phone)": {
+        "template": "https://www.familytreenow.com/search/genealogy/results?phoneno={phone}",
+        "targets": ["phone"],
+    },
     "big mastodon hashtag search": {
         "template": "https://mastogizmos.com/bmhs.html?q={query}",
         "targets": ["query", "username"],

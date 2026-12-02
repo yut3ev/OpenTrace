@@ -75,6 +75,7 @@ from opentrace.modules.phone.extended_phone import (
     PhoneVoipClecRiskModule,
 )
 from opentrace.modules.phone.free_phone import (
+    PhoneInfogaFormatsModule,
     PhoneTimezoneModule,
     PhoneValidationRulesModule,
 )
@@ -562,6 +563,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneHlrLookupModule())
         reg.register(PhoneTimezoneModule())
         reg.register(PhoneValidationRulesModule())
+        reg.register(PhoneInfogaFormatsModule())
         reg.register(PhoneLineTypeModule())
         reg.register(PhoneMccMncModule())
         reg.register(PhoneNanpaAllocationModule())
