@@ -113,7 +113,7 @@ OpenTrace includes **1,185+ active execution adapters** and **156 manifest sourc
 
 <p align="center">
   <b>Landing Page &amp; Live Reconnaissance Overview</b><br />
-  <img src="docs/assets/screenshot-landing.png" alt="OpenTrace Landing Page" width="90%" />
+  <img src="docs/assets/screenshot-landing.webp" alt="OpenTrace Landing Page & Live Reconnaissance Overview" width="90%" />
 </p>
 
 <p align="center">
