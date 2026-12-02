@@ -14,11 +14,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/opentrace-pacman-banner.svg" alt="OpenTrace OSINT Pac-Trace animated signal chase" width="100%" />
+  <img src="docs/assets/opentrace-pac-trace.gif" alt="OpenTrace OSINT Pac-Trace animation collecting public signals" width="100%" />
 </p>
 
 <p align="center">
-  <a href="docs/assets/opentrace-arcade-chomp.wav">Listen to the original arcade-style chomp (WAV)</a> · Click to play; GitHub does not autoplay sound.
+  <a href="docs/assets/opentrace-pac-trace.mp4">Watch the 17-second Pac-Trace video with sound (MP4)</a> ·
+  <a href="docs/assets/opentrace-pac-trace-audio.m4a">Listen to/download the soundtrack (M4A)</a><br />
+  <a href="docs/assets/opentrace-pac-game.html">Download the interactive Pac-Trace game (HTML)</a> · Open locally; click or press any key to start, and press M to mute.
 </p>
 
 ---
