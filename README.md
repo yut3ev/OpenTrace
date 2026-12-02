@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/opentrace-animated-cover.svg" alt="OpenTrace OSINT - Evidence-First Intelligence and Link Analysis" width="100%" />
+  <img src="docs/assets/opentrace-banner.png" alt="OpenTrace OSINT - Evidence-First Intelligence Engine" width="100%" />
 </p>
 
 <p align="center">
@@ -11,6 +11,10 @@
   <img src="https://img.shields.io/badge/React-18.3+-61DAFB.svg?logo=react" alt="React 18" />
   <img src="https://img.shields.io/badge/TypeScript-5.5+-3178C6.svg?logo=typescript" alt="TypeScript" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/opentrace-animated-hero.svg" alt="OpenTrace OSINT Live Telemetry" width="100%" />
 </p>
 
 ---
