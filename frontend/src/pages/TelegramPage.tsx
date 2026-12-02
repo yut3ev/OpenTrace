@@ -359,9 +359,22 @@ export function TelegramPage({ onToast }: TelegramPageProps) {
                   style={{
                     background:
                       "linear-gradient(135deg, rgba(45,212,191,.35), rgba(15,23,42,.9))",
+                    overflow: "hidden",
                   }}
                 >
-                  {(displayName[0] || "T").toUpperCase()}
+                  {report.user_profile?.avatar_url ? (
+                    <img
+                      src={report.user_profile.avatar_url}
+                      alt={displayName}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                      }}
+                    />
+                  ) : (
+                    (displayName[0] || "T").toUpperCase()
+                  )}
                 </div>
                 <div style={{ flex: 1, minWidth: 220 }}>
                   <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>

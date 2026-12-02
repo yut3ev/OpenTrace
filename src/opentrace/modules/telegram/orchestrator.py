@@ -170,6 +170,40 @@ class TelegramIntelligenceOrchestrator:
                             ),
                         )
                     )
+                    if user_profile.avatar_url:
+                        observations.append(
+                            TelegramObservation(
+                                entity_id=user_profile.entity_id,
+                                source_id="telegram.public_profile",
+                                telegram_identifier=normalized,
+                                observation_type="profile_avatar",
+                                value=user_profile.avatar_url,
+                                source_url=profile_url,
+                                visibility=TelegramVisibility.public,
+                                confidence="high",
+                                verification_status="observed",
+                                evidence_reference=compute_evidence_hash(
+                                    user_profile.avatar_url, 200, "avatar"
+                                ),
+                            )
+                        )
+                    if user_profile.bio:
+                        observations.append(
+                            TelegramObservation(
+                                entity_id=user_profile.entity_id,
+                                source_id="telegram.public_profile",
+                                telegram_identifier=normalized,
+                                observation_type="profile_bio",
+                                value=user_profile.bio,
+                                source_url=profile_url,
+                                visibility=TelegramVisibility.public,
+                                confidence="high",
+                                verification_status="observed",
+                                evidence_reference=compute_evidence_hash(
+                                    profile_url, 200, user_profile.bio
+                                ),
+                            )
+                        )
             elif p_res.status_code == 429:
                 source_statuses["telegram_public_profile"] = "rate_limited"
                 warnings.append("Telegram public profile endpoint returned HTTP 429 rate limit.")
