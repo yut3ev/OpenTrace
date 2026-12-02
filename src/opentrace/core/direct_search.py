@@ -169,6 +169,66 @@ KNOWN_QUERY_TEMPLATES: dict[str, dict[str, Any]] = {
         "template": "https://www.familytreenow.com/search/genealogy/results?phoneno={phone}",
         "targets": ["phone"],
     },
+    "epieos": {
+        "template": "https://epieos.com/?q={email}",
+        "targets": ["email"],
+    },
+    "hunter.io": {
+        "template": "https://hunter.io/search/{domain}",
+        "targets": ["domain", "email"],
+    },
+    "emailrep": {
+        "template": "https://emailrep.io/{email}",
+        "targets": ["email"],
+    },
+    "knowem": {
+        "template": "https://knowem.com/checkusernames.php?u={username}",
+        "targets": ["username"],
+    },
+    "usersearch": {
+        "template": "https://usersearch.org/results_normal.php?URL_username={username}",
+        "targets": ["username"],
+    },
+    "openpgp key server": {
+        "template": "https://keys.openpgp.org/search?q={email}",
+        "targets": ["email"],
+    },
+    "mit pgp key server": {
+        "template": "https://pgp.mit.edu/pks/lookup?op=index&search={email}",
+        "targets": ["email"],
+    },
+    "protonmail pgp (username)": {
+        "template": "https://api.protonmail.ch/pks/lookup?op=index&search={username}@protonmail.com",
+        "targets": ["username"],
+    },
+    "protonmail pks (email)": {
+        "template": "https://api.protonmail.ch/pks/lookup?op=index&search={email}",
+        "targets": ["email"],
+    },
+    "github public events": {
+        "template": "https://api.github.com/users/{username}/events/public",
+        "targets": ["username"],
+    },
+    "tinder usernames": {
+        "template": "https://www.gotinder.com/@{username}",
+        "targets": ["username"],
+    },
+    "thatsthem": {
+        "template": "https://thatsthem.com/email/{email}",
+        "targets": ["email"],
+    },
+    "skymem": {
+        "template": "https://www.skymem.info/srch?q={domain}",
+        "targets": ["domain", "email"],
+    },
+    "email format": {
+        "template": "https://www.email-format.com/d/{domain}/",
+        "targets": ["domain"],
+    },
+    "amazon usernames": {
+        "template": "https://www.google.com/search?q=site:amazon.com+{username}",
+        "targets": ["username"],
+    },
     "big mastodon hashtag search": {
         "template": "https://mastogizmos.com/bmhs.html?q={query}",
         "targets": ["query", "username"],

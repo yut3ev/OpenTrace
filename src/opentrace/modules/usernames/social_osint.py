@@ -273,3 +273,123 @@ class BlueskyUsernameModule(OSINTModule):
                 "verification_status": VerificationStatus.unverified,
                 "summary": f"Bluesky lookup failed: {type(exc).__name__}",
             }]
+
+
+class ProtonMailUsernameModule(OSINTModule):
+    """Queries ProtonMail public HKP keyserver (api.protonmail.ch) for <username>@protonmail.com."""
+
+    _metadata = ModuleMetadata(
+        id="username.protonmail_pgp",
+        name="ProtonMail PGP (Username)",
+        version="1.0.0",
+        supported_targets=[TargetType.username],
+        source_name="ProtonMail PKS",
+        source_url="https://api.protonmail.ch/pks/lookup?op=index&search={username}@protonmail.com",
+        description="Checks if <username>@protonmail.com has a published PGP key and extracts fingerprint & creation date.",
+        category="Email & Identity",
+        access_type="public_api",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+        limitations=[
+            "Checks @protonmail.com address only; custom domains require email target search.",
+        ],
+    )
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return self._metadata
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        settings = get_settings()
+        inv_id = (context or {}).get("investigation_id", "")
+        observed_at = datetime.now(UTC)
+        fid = str(uuid.uuid4())
+        clean = target.strip().lstrip("@")
+        email_addr = clean if "@" in clean else f"{clean}@protonmail.com"
+        url = f"https://api.protonmail.ch/pks/lookup?op=index&search={email_addr}"
+
+        base: dict[str, Any] = {
+            "id": fid,
+            "investigation_id": inv_id,
+            "module_id": self.metadata.id,
+            "target_type": TargetType.username,
+            "target_value": target,
+            "source_name": self.metadata.source_name,
+            "source_url": url,
+            "category": self.metadata.category,
+            "observed_at": observed_at,
+        }
+
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
+                headers={"User-Agent": settings.user_agent},
+            ) as client:
+                res = await client.get(url)
+
+            if res.status_code == 404 or "pub:" not in res.text:
+                return [{
+                    **base,
+                    "status": FindingStatus.no_match,
+                    "source_status": SourceStatus.succeeded,
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.observed,
+                    "summary": f"No public ProtonMail PGP key found for {email_addr}.",
+                }]
+
+            if res.status_code != 200:
+                return [{
+                    **base,
+                    "status": FindingStatus.unavailable,
+                    "source_status": SourceStatus.unavailable,
+                    "confidence": Confidence.low,
+                    "verification_status": VerificationStatus.unverified,
+                    "summary": f"ProtonMail PKS returned HTTP {res.status_code}.",
+                }]
+
+            fingerprint = None
+            bits = None
+            created_iso = None
+            for line in res.text.splitlines():
+                if line.startswith("pub:"):
+                    parts = line.split(":")
+                    if len(parts) >= 5:
+                        fingerprint = parts[1]
+                        bits = parts[3]
+                        if parts[4].isdigit():
+                            created_iso = datetime.fromtimestamp(int(parts[4]), tz=UTC).strftime("%Y-%m-%d")
+                    break
+
+            summary = f"{email_addr} PGP key found"
+            if fingerprint:
+                summary += f" (FP: {fingerprint[:16]}...)"
+            if created_iso:
+                summary += f" · created {created_iso}"
+
+            return [{
+                **base,
+                "status": FindingStatus.found,
+                "source_status": SourceStatus.succeeded,
+                "confidence": Confidence.high,
+                "verification_status": VerificationStatus.verified,
+                "summary": summary,
+                "evidence_reference": compute_evidence_hash(url, 200, fingerprint or email_addr),
+                "raw_evidence": {
+                    "proton_email": email_addr,
+                    "fingerprint": fingerprint,
+                    "key_bits": bits,
+                    "created_at": created_iso,
+                },
+            }]
+        except Exception as exc:
+            logger.debug("ProtonMail PKS error for %s: %s", email_addr, exc)
+            return [{
+                **base,
+                "status": FindingStatus.unavailable,
+                "source_status": SourceStatus.unavailable,
+                "confidence": Confidence.low,
+                "verification_status": VerificationStatus.unverified,
+                "summary": f"ProtonMail PKS lookup failed: {type(exc).__name__}",
+            }]
