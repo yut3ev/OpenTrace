@@ -138,7 +138,9 @@ async def test_github_and_gitlab_extract_verified_profile_media_and_created_at()
     assert len(profile.accounts) == 2
     assert len(profile.media) == 2
     assert any(
-        ev.timestamp_kind.value == "source_timestamp" and "2024-11-04" in ev.timestamp.isoformat()
+        ev.event_type == "account_created"
+        and ev.timestamp_kind.value == "actual_creation"
+        and "2024-11-04" in ev.timestamp.isoformat()
         for ev in profile.timeline
     )
     assert len(profile.cross_platform_correlations) >= 1

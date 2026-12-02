@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/tests-332%20passed-brightgreen.svg" alt="332 Tests Passed" />
+  <img src="https://img.shields.io/badge/tests-338%20passed-brightgreen.svg" alt="338 Tests Passed" />
   <img src="https://img.shields.io/badge/sources-100%20curated%20%7C%201%2C185+%20adapters-blue.svg" alt="Curated & Active Sources" />
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi" alt="FastAPI" />
@@ -154,7 +154,7 @@ OpenTrace includes **1,185+ active execution adapters** and **156 manifest sourc
 - **Backend:** Python 3.11+ / FastAPI / Pydantic v2 / HTTPX / Typer / Rich / bcrypt / PyJWT
 - **Frontend:** React 18 / TypeScript / Vite / Self-Hosted WOFF2 Typography / Canvas Force-Directed Graph
 - **Storage:** SQLite (WAL mode, foreign keys, versioned migrations), PostgreSQL, & Thread-safe Async Memory Storage
-- **Security & Quality:** Ruff (linter/formatter) / Mypy (strict type checking) / Pytest (332 unit & integration tests) / Built-in Self-Healing Audit (`opentrace.audit`)
+- **Security & Quality:** Ruff (linter/formatter) / Mypy (strict type checking) / Pytest (338 unit & integration tests) / Built-in Self-Healing Audit (`opentrace.audit`)
 - **Deployment:** Docker / Docker Compose / Multi-stage container builds
 
 ---
@@ -356,7 +356,7 @@ To provide true persistent storage with zero cost:
 OpenTrace maintains 100% mocked offline tests to guarantee deterministic CI/CD verification:
 
 ```bash
-# Run complete test suite (332 tests)
+# Run complete test suite (338 tests)
 pytest -v
 
 # Run with test coverage analysis
