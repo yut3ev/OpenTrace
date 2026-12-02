@@ -1,5 +1,6 @@
 import React from "react";
-import { Fingerprint, LogIn, LogOut, RefreshCw, Shield, User as UserIcon } from "lucide-react";
+import { LogIn, LogOut, RefreshCw, Shield, User as UserIcon } from "lucide-react";
+import { LogoMark } from "./Icons";
 import type { User } from "../types";
 
 export type NavTab = "home" | "console" | "telegram" | "breach" | "sources" | "health" | "features" | "privacy";
@@ -28,7 +29,7 @@ export function Layout({
       <header className="header">
         <div className="brand" onClick={() => onTabChange("home")} style={{ cursor: "pointer" }}>
           <div className="brandIcon">
-            <Fingerprint />
+            <LogoMark width={44} height={44} />
           </div>
           <div>
             <h1>

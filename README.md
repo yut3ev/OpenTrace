@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/opentrace-banner.png" alt="OpenTrace OSINT - Evidence-First Intelligence Engine" width="100%" />
+  <img src="docs/assets/opentrace-banner.png" alt="OpenTrace OSINT Pacman trace logo" width="100%" />
 </p>
 
 <p align="center">

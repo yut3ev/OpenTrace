@@ -226,21 +226,6 @@ export function SvgSprite() {
           </symbol>
         </defs>
       </svg>
-      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
-        <defs>
-          <symbol id="mk" viewBox="0 0 104 104">
-            <rect x="3" y="3" width="98" height="98" fill="none" stroke="var(--ac)" strokeWidth="5" />
-            <path
-              d="M22 76 L22 40 L52 40 L52 64 L82 64 L82 28"
-              fill="none"
-              stroke="#eef2f6"
-              strokeWidth="7"
-            />
-            <circle cx="22" cy="76" r="9" fill="#0a0d11" stroke="#eef2f6" strokeWidth="5" />
-            <circle cx="82" cy="28" r="10" fill="var(--ac)" />
-          </symbol>
-        </defs>
-      </svg>
     </>
   );
 }
@@ -264,15 +249,18 @@ export function Icon({
 export function LogoMark({
   width = 44,
   height = 44,
-  viewBox,
 }: {
   width?: number;
   height?: number;
-  viewBox?: string;
 }) {
   return (
-    <svg width={width} height={height} viewBox={viewBox} aria-hidden="true">
-      <use href="#mk" />
-    </svg>
+    <img
+      src="/brand/opentrace-icon.svg"
+      width={width}
+      height={height}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }

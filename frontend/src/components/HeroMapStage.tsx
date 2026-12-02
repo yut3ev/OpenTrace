@@ -315,12 +315,7 @@ export default function HeroMapStage({ user, activeModules, onNavigate }: HeroMa
 
         {/* Hero brand & copy */}
         <div className="hero6-abs hero6-logo">
-          <svg width="66" height="70" viewBox="0 0 62 66" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M62 3H3V63H62" stroke="#3ad8bf" strokeWidth="3.4" />
-            <circle cx="14" cy="50" r="4.2" stroke="#f1f5f6" strokeWidth="2.8" />
-            <path d="M14 46V33H31V46H50V24" stroke="#f1f5f6" strokeWidth="2.8" />
-            <circle cx="50" cy="17" r="4.6" fill="#3ad8bf" />
-          </svg>
+          <img className="hero6-logo-mark" src="/brand/opentrace-icon.svg" alt="" />
           <span>
             OpenTrace <em>OSINT</em>
           </span>
