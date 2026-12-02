@@ -21,6 +21,7 @@ const TG_MODES: Array<{ id: TelegramSearchMode; label: string }> = [
   { id: "public_channel", label: "Public Channel" },
   { id: "channel_posts", label: "Channel Posts" },
   { id: "link_discovery", label: "Link Discovery" },
+  { id: "authorized_analysis", label: "Authorized (Bot API)" },
 ];
 
 export interface TelegramPageProps {
@@ -51,10 +52,18 @@ export function TelegramPage({ onToast }: TelegramPageProps) {
     setTab("overview");
     setChannelPage(1);
     try {
+      const normalizedTarget = q.replace(/^@/, "").replace(/^https?:\/\/t\.me\//i, "");
       const res = await api.telegram.investigate({
         query: q,
         mode,
         max_posts: 25,
+        ...(mode === "authorized_analysis"
+          ? {
+              authorized_scope_approved: true,
+              allowed_chat_ids: [normalizedTarget],
+              authorization_reason: "Operator-initiated Bot API getChat lookup",
+            }
+          : {}),
       });
       setReport(res);
       onToast(`Telegram lookup completed (${res.status})`);
