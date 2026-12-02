@@ -135,6 +135,15 @@ class MemoryLOLUsernameModule(OSINTModule):
                 f"@{h} ({dates[0]}..{dates[-1]})" if isinstance(dates, list) and dates else f"@{h}"
                 for h, dates in screen_names.items()
             ]
+            all_dates = [
+                d
+                for dates in screen_names.values()
+                if isinstance(dates, list)
+                for d in dates
+                if isinstance(d, str) and d
+            ]
+            first_seen = min(all_dates) if all_dates else None
+            last_seen = max(all_dates) if all_dates else None
             summary = f"Twitter/X ID {account_id}: " + ", ".join(history_parts[:6])
             return [
                 {
@@ -145,6 +154,13 @@ class MemoryLOLUsernameModule(OSINTModule):
                     "verification_status": VerificationStatus.verified,
                     "summary": summary,
                     "evidence_reference": compute_evidence_hash(url, 200, summary[:200]),
+                    "data": {
+                        "username": clean,
+                        "account_id": account_id,
+                        "created_at": first_seen,
+                        "last_seen": last_seen,
+                        "historical_handles": handles,
+                    },
                     "raw_evidence": {
                         "twitter_id": account_id,
                         "historical_handles": handles,
@@ -407,6 +423,12 @@ class ProtonMailUsernameModule(OSINTModule):
                     "evidence_reference": compute_evidence_hash(
                         url, 200, fingerprint or email_addr
                     ),
+                    "data": {
+                        "username": clean,
+                        "email": email_addr,
+                        "created_at": created_iso,
+                        "fingerprint": fingerprint,
+                    },
                     "raw_evidence": {
                         "proton_email": email_addr,
                         "fingerprint": fingerprint,

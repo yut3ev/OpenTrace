@@ -47,6 +47,53 @@ class ProfileEnricher:
         websites: list[ProfileAttributeSchema] = []
         geo_points: list[dict[str, Any]] = []
         seen_media_urls: set[str] = set()
+        seen_updated_keys: set[tuple[str, str]] = set()
+
+        def _parse_ts(raw: Any) -> datetime | None:
+            if not raw:
+                return None
+            try:
+                if isinstance(raw, datetime):
+                    return raw if raw.tzinfo else raw.replace(tzinfo=UTC)
+                if isinstance(raw, (int, float)) and raw > 0:
+                    return datetime.fromtimestamp(float(raw), tz=UTC)
+                if isinstance(raw, str):
+                    s = raw.strip()
+                    if s.isdigit():
+                        return datetime.fromtimestamp(float(s), tz=UTC)
+                    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+                    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+            except Exception:
+                return None
+            return None
+
+        def _emit_lifecycle_events(
+            plat: str,
+            uname: str | None,
+            purl: str | None,
+            ev_hash: Any,
+            c_dt: datetime | None,
+            u_dt: datetime | None,
+        ) -> None:
+            key = (plat.lower(), (uname or target_query).lower())
+            if (
+                u_dt is not None
+                and key not in seen_updated_keys
+                and (c_dt is None or abs((u_dt - c_dt).total_seconds()) > 60)
+            ):
+                seen_updated_keys.add(key)
+                timeline.append(
+                    PublicActivityEvent(
+                        event_id=str(uuid.uuid4())[:8],
+                        platform=plat,
+                        event_type="profile_updated",
+                        timestamp=u_dt,
+                        timestamp_kind=TimestampKind.source_timestamp,
+                        description=f"{plat} public profile last updated ({uname or target_query})",
+                        source_url=purl,
+                        evidence_hash=ev_hash,
+                    )
+                )
 
         primary_display_name: str | None = None
         canonical_avatar_url: str | None = None
@@ -89,17 +136,19 @@ class ProfileEnricher:
                 except Exception:
                     observed_at = datetime.now(UTC)
 
-            # Parse platform created_at timestamp
-            created_at_dt: datetime | None = None
-            raw_created = data.get("created_at")
-            if raw_created:
-                try:
-                    if isinstance(raw_created, str):
-                        created_at_dt = datetime.fromisoformat(raw_created.replace("Z", "+00:00"))
-                    elif isinstance(raw_created, datetime):
-                        created_at_dt = raw_created
-                except Exception:
-                    created_at_dt = None
+            # Parse platform created_at / updated_at timestamps (ISO string or UNIX epoch)
+            user_prof_obj = (
+                data.get("user_profile") if isinstance(data.get("user_profile"), dict) else {}
+            )
+            created_at_dt = _parse_ts(
+                data.get("created_at") or data.get("created_utc") or user_prof_obj.get("created_at")
+            )
+            updated_at_dt = _parse_ts(
+                data.get("updated_at")
+                or data.get("last_activity_on")
+                or data.get("last_seen")
+                or user_prof_obj.get("updated_at")
+            )
 
             # 1. Build Account Metadata (ONLY for genuine personal/social accounts)
             is_gitleak = (
@@ -165,6 +214,16 @@ class ProfileEnricher:
                         verification_state="verified",
                     )
                     accounts.append(gh_account)
+                if not gh_account.created_at and created_at_dt is not None:
+                    gh_account.created_at = created_at_dt
+                _emit_lifecycle_events(
+                    "GitHub",
+                    gh_username,
+                    f"https://github.com/{gh_username}",
+                    f.get("evidence_hash"),
+                    created_at_dt or gh_account.created_at,
+                    updated_at_dt,
+                )
 
                 # Enrich GitHub account with GitLeak data
                 if not gh_account.bio and (bio or user_prof.get("bio")):
@@ -283,6 +342,16 @@ class ProfileEnricher:
                         existing_acc.location = location
                     if not existing_acc.website and website:
                         existing_acc.website = website
+                    if not existing_acc.created_at and created_at_dt is not None:
+                        existing_acc.created_at = created_at_dt
+                    _emit_lifecycle_events(
+                        platform,
+                        username,
+                        profile_url,
+                        f.get("evidence_hash"),
+                        created_at_dt,
+                        updated_at_dt,
+                    )
                 else:
                     account = AccountMetadataSchema(
                         platform=platform,
@@ -303,19 +372,14 @@ class ProfileEnricher:
                         first_observed_at=observed_at,
                     )
                     accounts.append(account)
-                    if created_at_dt is not None:
-                        timeline.append(
-                            PublicActivityEvent(
-                                event_id=str(uuid.uuid4())[:8],
-                                platform=platform,
-                                event_type="account_created",
-                                timestamp=created_at_dt,
-                                timestamp_kind=TimestampKind.source_timestamp,
-                                description=f"{platform} account created ({username or target_query})",
-                                source_url=profile_url,
-                                evidence_hash=f.get("evidence_hash"),
-                            )
-                        )
+                    _emit_lifecycle_events(
+                        platform,
+                        username,
+                        profile_url,
+                        f.get("evidence_hash"),
+                        created_at_dt,
+                        updated_at_dt,
+                    )
 
                 # Set primary display name & avatar if not yet chosen
                 if not primary_display_name and display_name and display_name != target_query:
