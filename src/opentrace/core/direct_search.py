@@ -225,6 +225,54 @@ KNOWN_QUERY_TEMPLATES: dict[str, dict[str, Any]] = {
         "template": "https://www.google.com/search?q=site:amazon.com+{username}",
         "targets": ["username"],
     },
+    "thatsthem (people search)": {
+        "template": "https://thatsthem.com/name/{query}",
+        "targets": ["name", "query"],
+    },
+    "webmii": {
+        "template": "https://webmii.com/people?n={query}",
+        "targets": ["name", "query"],
+    },
+    "peekyou": {
+        "template": "https://www.peekyou.com/{query}",
+        "targets": ["name", "username"],
+    },
+    "yasni": {
+        "template": "https://www.yasni.com/{query}/check+people",
+        "targets": ["name", "query"],
+    },
+    "idcrawl (people search)": {
+        "template": "https://www.idcrawl.com/{query}",
+        "targets": ["name", "username"],
+    },
+    "familytreenow": {
+        "template": "https://www.familytreenow.com/search/genealogy/results?first={query}",
+        "targets": ["name", "query"],
+    },
+    "192.com": {
+        "template": "https://www.192.com/atoz/people/{query}/",
+        "targets": ["name", "query"],
+    },
+    "lullar": {
+        "template": "https://www.lullar.com/",
+        "targets": ["name", "username"],
+    },
+    "spytox": {
+        "template": "https://www.spytox.com/people/search?name={query}",
+        "targets": ["name", "phone"],
+    },
+    "whitepages": {
+        "template": "https://www.whitepages.com/name/{query}",
+        "targets": ["name", "phone"],
+    },
+    "anywho": {
+        "template": "https://www.anywho.com/people/{query}",
+        "targets": ["name", "phone"],
+    },
+    "usa-people-search.com": {
+        "template": "https://www.usa-people-search.com/name/{query}",
+        "targets": ["name", "query"],
+    },
     "big mastodon hashtag search": {
         "template": "https://mastogizmos.com/bmhs.html?q={query}",
         "targets": ["query", "username"],
