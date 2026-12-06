@@ -114,6 +114,24 @@ export const api = {
     request<{ deleted: boolean }>(`/investigations/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  getGraphEdits: (id: string) =>
+    request<{
+      customNodes: Array<{ id: string; label: string; kind: string; notes: string; color: string }>;
+      customLinks: Array<{ id: string; sourceId: string; targetId: string; relation: string }>;
+      overrides: Record<string, { label?: string; notes?: string; color?: string }>;
+    }>(`/investigations/${encodeURIComponent(id)}/graph`),
+  saveGraphEdits: (
+    id: string,
+    payload: {
+      customNodes: Array<{ id: string; label: string; kind: string; notes: string; color: string }>;
+      customLinks: Array<{ id: string; sourceId: string; targetId: string; relation: string }>;
+      overrides: Record<string, { label?: string; notes?: string; color?: string }>;
+    }
+  ) =>
+    request(`/investigations/${encodeURIComponent(id)}/graph`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   exportInvestigation: async (
     id: string,
     format: "json" | "csv" | "html" | "graphml" | "graph_json" | "warc" | "custody" | "stix" | "misp"
@@ -275,6 +293,52 @@ export const api = {
     runVerification: () =>
       request<SystemVerificationResponse>("/health/system-verification/run", {
         method: "POST",
+      }),
+  },
+  vault: {
+    list: () =>
+      request<{
+        credentials: Array<{
+          name: string;
+          label: string;
+          scope: string;
+          configured: boolean;
+          source: string;
+          masked: string;
+        }>;
+      }>("/credentials"),
+    set: (key_name: string, value: string) =>
+      request<{ name: string; configured: boolean; masked: string }>("/credentials", {
+        method: "PUT",
+        body: JSON.stringify({ key_name, value }),
+      }),
+    remove: (key_name: string) =>
+      request<{ name: string; deleted: boolean }>(`/credentials/${encodeURIComponent(key_name)}`, {
+        method: "DELETE",
+      }),
+  },
+  cliTools: {
+    list: () =>
+      request<{
+        tools: Array<{
+          id: string;
+          label: string;
+          target_type: string;
+          installed: boolean;
+          binary_path: string;
+        }>;
+      }>("/cli-tools"),
+    run: (tool: string, target: string) =>
+      request<{
+        tool: string;
+        target: string;
+        status: string;
+        lines: string[];
+        message?: string;
+        stderr?: string;
+      }>("/cli-tools/run", {
+        method: "POST",
+        body: JSON.stringify({ tool, target }),
       }),
   },
 };

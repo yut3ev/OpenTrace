@@ -813,6 +813,127 @@ class InvestigationOrchestrator:
                             )
                             break
 
+            # Auto-Pivoting Engine: run bounded fast sub-lookups on newly discovered emails, personal domains, and phones
+            try:
+                from urllib.parse import urlparse
+
+                _GENERIC_HOSTS = {
+                    "github.com",
+                    "gitlab.com",
+                    "t.me",
+                    "telegram.me",
+                    "twitter.com",
+                    "x.com",
+                    "linkedin.com",
+                    "instagram.com",
+                    "facebook.com",
+                    "reddit.com",
+                    "youtube.com",
+                    "bsky.app",
+                    "keybase.io",
+                    "gravatar.com",
+                    "users.noreply.github.com",
+                }
+                existing_vals = {str(v).lower() for v in normalized_targets.values()}
+                discovered_emails: list[str] = []
+                discovered_domains: list[str] = []
+                discovered_phones: list[str] = []
+
+                for f in all_findings:
+                    if f.get("status") not in ("found", "info"):
+                        continue
+                    fd = f.get("data")
+                    if not isinstance(fd, dict):
+                        continue
+                    for em_raw in [fd.get("email"), fd.get("proton_email")] + (
+                        fd.get("commit_emails") or []
+                    ):
+                        em = em_raw.get("email") if isinstance(em_raw, dict) else em_raw
+                        if (
+                            isinstance(em, str)
+                            and "@" in em
+                            and "noreply" not in em.lower()
+                            and em.lower() not in existing_vals
+                            and em.lower() not in [x.lower() for x in discovered_emails]
+                        ):
+                            discovered_emails.append(em.strip())
+                    for web_raw in (fd.get("website"), fd.get("blog")):
+                        if isinstance(web_raw, str) and "." in web_raw:
+                            host = urlparse(
+                                web_raw if "://" in web_raw else f"https://{web_raw}"
+                            ).hostname
+                            if host:
+                                host = host.lower().removeprefix("www.")
+                                if (
+                                    host not in _GENERIC_HOSTS
+                                    and host not in existing_vals
+                                    and host not in discovered_domains
+                                ):
+                                    discovered_domains.append(host)
+                    for ph_raw in (fd.get("phone"), fd.get("e164")):
+                        if (
+                            isinstance(ph_raw, str)
+                            and len(ph_raw) >= 7
+                            and ph_raw not in existing_vals
+                            and ph_raw not in discovered_phones
+                        ):
+                            discovered_phones.append(ph_raw)
+
+                auto_tasks: list[tuple[Any, str]] = []
+                for em in discovered_emails[:2]:
+                    for mid in ("email.gravatar", "email.xposedornot", "email.protonmail_pks"):
+                        m = self.registry.get(mid)
+                        if m:
+                            auto_tasks.append((m, em))
+                for dom in discovered_domains[:1]:
+                    for mid in ("web.crt_sh_certificates", "web.dns_records"):
+                        m = self.registry.get(mid)
+                        if m:
+                            auto_tasks.append((m, dom))
+                for ph in discovered_phones[:1]:
+                    for mid in ("phone.carrier_prefix", "phone.infoga_dorks"):
+                        m = self.registry.get(mid)
+                        if m:
+                            auto_tasks.append((m, ph))
+
+                if auto_tasks:
+
+                    async def _run_auto_pivot(mod_obj: Any, piv_val: str) -> list[dict[str, Any]]:
+                        try:
+                            res_list = await asyncio.wait_for(
+                                mod_obj.run(
+                                    piv_val,
+                                    {
+                                        "investigation_id": inv_id,
+                                        "pivot_from": str(
+                                            next(iter(normalized_targets.values()), "")
+                                        ),
+                                    },
+                                ),
+                                timeout=6.0,
+                            )
+                            out: list[dict[str, Any]] = []
+                            for item in res_list or []:
+                                if isinstance(item, dict):
+                                    item.setdefault("module_id", mod_obj.metadata.id)
+                                    item.setdefault("source_name", mod_obj.metadata.source_name)
+                                    item.setdefault("matched_identifier", piv_val)
+                                    if isinstance(item.get("data"), dict):
+                                        item["data"]["pivot_from"] = piv_val
+                                    out.append(item)
+                            return out
+                        except Exception:
+                            return []
+
+                    pivot_batches = await asyncio.wait_for(
+                        asyncio.gather(*(_run_auto_pivot(m, v) for m, v in auto_tasks)),
+                        timeout=8.0,
+                    )
+                    for batch in pivot_batches:
+                        all_findings.extend(batch)
+            except Exception:
+                pass
+
             # Deduplicate findings
             deduped = deduplicate_findings(all_findings)
 
@@ -905,6 +1026,34 @@ class InvestigationOrchestrator:
                     "profession": req.profession,
                 },
             )
+
+            # Perceptual Hash (dHash) avatar correlation across discovered platforms
+            try:
+                from opentrace.core.avatar_phash import correlate_avatars_by_phash
+
+                av_entries: list[tuple[str, str]] = []
+                for acc in unified_profile.accounts:
+                    if acc.avatar_url:
+                        av_entries.append((acc.platform, acc.avatar_url))
+                for m_item in unified_profile.media:
+                    if m_item.url:
+                        av_entries.append(
+                            (
+                                getattr(m_item, "source_platform", "")
+                                or getattr(m_item, "platform", "")
+                                or "Media",
+                                m_item.url,
+                            )
+                        )
+                if len(av_entries) >= 2:
+                    phash_corrs = await asyncio.wait_for(
+                        correlate_avatars_by_phash(av_entries),
+                        timeout=6.0,
+                    )
+                    if phash_corrs:
+                        unified_profile.cross_platform_correlations.extend(phash_corrs)
+            except Exception:
+                pass
 
             # Build per-source execution truth records
             source_executions = self._build_source_executions(

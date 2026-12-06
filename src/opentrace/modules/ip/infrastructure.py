@@ -16,6 +16,7 @@ from opentrace.api.schemas.common import (
     TargetType,
     VerificationStatus,
 )
+from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
 from opentrace.core.ssrf import create_safe_client, validate_safe_url
 from opentrace.modules.base import ModuleMetadata, OSINTModule
@@ -641,6 +642,187 @@ class IpTorExitNodeModule(OSINTModule):
                     "target_value": clean,
                     "source_status": SourceStatus.unavailable,
                     "data": {"reason": f"Tor check returned HTTP {res.status_code}"},
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error,
+                    "target_type": TargetType.ip,
+                    "target_value": clean,
+                    "source_status": SourceStatus.error,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class IpRipestatAsnModule(OSINTModule):
+    """RIPEstat public prefix-overview & ASN announcement lookup (free, no key)."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="ip.ripestat_asn",
+            name="RIPEstat Prefix & ASN",
+            version="1.0.0",
+            supported_targets=[TargetType.ip],
+            source_name="RIPEstat",
+            source_url="https://stat.ripe.net/",
+            description="Retrieves BGP prefix announcement, ASN holders, and block metadata via RIPEstat.",
+            category="ip",
+            access_type="public_api",
+            timeout=8.0,
+            is_free=True,
+            requires_api_key=False,
+            limitations=["Public routing telemetry only."],
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean = target.strip()
+        url = f"https://stat.ripe.net/data/prefix-overview/data.json?resource={clean}"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
+                headers={"User-Agent": get_settings().user_agent},
+            ) as client:
+                res = await client.get(url)
+            if res.status_code != 200:
+                return [
+                    {
+                        "status": FindingStatus.unknown,
+                        "target_type": TargetType.ip,
+                        "target_value": clean,
+                        "source_status": SourceStatus.unavailable,
+                        "data": {"reason": f"RIPEstat returned HTTP {res.status_code}"},
+                    }
+                ]
+            raw_payload = res.json()
+            raw_data = raw_payload.get("data") if isinstance(raw_payload, dict) else None
+            data_obj: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
+            asns = data_obj.get("asns") or []
+            resource = data_obj.get("resource") or clean
+            if not asns:
+                return [
+                    {
+                        "status": FindingStatus.not_found,
+                        "target_type": TargetType.ip,
+                        "target_value": clean,
+                        "source_status": SourceStatus.succeeded,
+                        "data": {"reason": f"No announced ASN prefix on RIPEstat for {clean}."},
+                    }
+                ]
+            primary = asns[0]
+            asn_num = primary.get("asn")
+            holder = primary.get("holder") or "Unknown"
+            return [
+                {
+                    "status": FindingStatus.found,
+                    "target_type": TargetType.ip,
+                    "target_value": clean,
+                    "source_url": f"https://stat.ripe.net/app/launchpad/{clean}",
+                    "title": f"RIPEstat: AS{asn_num} ({holder}) · {resource}",
+                    "evidence": f"Announced by AS{asn_num} ({holder}) for prefix {resource}.",
+                    "data": {"resource": resource, "asn": asn_num, "holder": holder, "asns": asns},
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.verified,
+                    "source_status": SourceStatus.succeeded,
+                    "evidence_hash": compute_evidence_hash(url, 200, f"AS{asn_num}:{resource}"),
+                }
+            ]
+        except Exception as exc:
+            return [
+                {
+                    "status": FindingStatus.error,
+                    "target_type": TargetType.ip,
+                    "target_value": clean,
+                    "source_status": SourceStatus.error,
+                    "data": {"error": str(exc)},
+                }
+            ]
+
+
+class IpBgpviewAsnModule(OSINTModule):
+    """BGPView public IP, prefix, RIR, and ASN peering lookup (free, no key)."""
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return ModuleMetadata(
+            id="ip.bgpview_asn",
+            name="BGPView IP & ASN",
+            version="1.0.0",
+            supported_targets=[TargetType.ip],
+            source_name="BGPView",
+            source_url="https://bgpview.io/",
+            description="Retrieves BGPView prefix allocations, ASN descriptions, PTR, and RIR metadata.",
+            category="ip",
+            access_type="public_api",
+            timeout=8.0,
+            is_free=True,
+            requires_api_key=False,
+            limitations=["Subject to public rate limits."],
+        )
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        clean = target.strip()
+        url = f"https://api.bgpview.io/ip/{clean}"
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
+                headers={"User-Agent": get_settings().user_agent},
+            ) as client:
+                res = await client.get(url)
+            if res.status_code != 200:
+                return [
+                    {
+                        "status": FindingStatus.unknown,
+                        "target_type": TargetType.ip,
+                        "target_value": clean,
+                        "source_status": SourceStatus.unavailable,
+                        "data": {"reason": f"BGPView returned HTTP {res.status_code}"},
+                    }
+                ]
+            raw_payload = res.json()
+            raw_data = raw_payload.get("data") if isinstance(raw_payload, dict) else None
+            data_obj: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
+            prefixes = data_obj.get("prefixes") or []
+            if not prefixes:
+                return [
+                    {
+                        "status": FindingStatus.not_found,
+                        "target_type": TargetType.ip,
+                        "target_value": clean,
+                        "source_status": SourceStatus.succeeded,
+                        "data": {"reason": f"No BGPView prefixes found for {clean}."},
+                    }
+                ]
+            p0 = prefixes[0]
+            asn_info = p0.get("asn") or {}
+            asn_num = asn_info.get("asn")
+            asn_name = asn_info.get("name") or asn_info.get("description") or "Unknown"
+            prefix = p0.get("prefix") or clean
+            raw_rir = data_obj.get("rir_allocation")
+            rir_name = raw_rir.get("rir_name") if isinstance(raw_rir, dict) else None
+            return [
+                {
+                    "status": FindingStatus.found,
+                    "target_type": TargetType.ip,
+                    "target_value": clean,
+                    "source_url": f"https://bgpview.io/ip/{clean}",
+                    "title": f"BGPView: AS{asn_num} ({asn_name}) · {prefix}",
+                    "evidence": f"BGPView prefix {prefix} announced by AS{asn_num} ({asn_name}).",
+                    "data": {
+                        "prefix": prefix,
+                        "asn": asn_num,
+                        "asn_name": asn_name,
+                        "ptr_record": data_obj.get("ptr_record"),
+                        "rir": rir_name,
+                    },
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.verified,
+                    "source_status": SourceStatus.succeeded,
+                    "evidence_hash": compute_evidence_hash(url, 200, f"AS{asn_num}:{prefix}"),
                 }
             ]
         except Exception as exc:

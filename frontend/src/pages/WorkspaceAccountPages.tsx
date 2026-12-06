@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { Icon } from "../components/Icons";
 import type { AuditEntry, Investigation, PersonalToken, PlatformStats, User } from "../types";
@@ -1103,7 +1103,30 @@ export function SettingsPage({
   onOpenModal: (title: string, body: React.ReactNode) => void;
   onCloseModal: () => void;
 }) {
-  const [tab, setTab] = useState<"profile" | "security" | "prefs" | "notif" | "data">("profile");
+  const [tab, setTab] = useState<"profile" | "security" | "prefs" | "notif" | "data" | "vault">("profile");
+  const [vaultKeys, setVaultKeys] = useState<
+    Array<{ name: string; label: string; scope: string; configured: boolean; source: string; masked: string }>
+  >([]);
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const [cliTools, setCliTools] = useState<
+    Array<{ id: string; label: string; target_type: string; installed: boolean; binary_path: string }>
+  >([]);
+  const [cliToolId, setCliToolId] = useState("holehe");
+  const [cliTarget, setCliTarget] = useState("");
+  const [cliBusy, setCliBusy] = useState(false);
+  const [cliResult, setCliResult] = useState<{ status: string; lines: string[]; message?: string } | null>(null);
+
+  useEffect(() => {
+    if (tab !== "vault") return;
+    api.vault
+      .list()
+      .then((res) => setVaultKeys(res.credentials || []))
+      .catch(() => {});
+    api.cliTools
+      .list()
+      .then((res) => setCliTools(res.tools || []))
+      .catch(() => {});
+  }, [tab]);
   const [nameInput, setNameInput] = useState(user.name);
   const [tz, setTz] = useState(prefs.tz);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -1172,6 +1195,7 @@ export function SettingsPage({
             ["prefs", "Preferences"],
             ["notif", "Notifications"],
             ["data", "Data & Privacy"],
+            ["vault", "API Keys & CLI"],
           ] as const
         ).map(([k, l]) => (
           <button
@@ -1529,6 +1553,175 @@ export function SettingsPage({
                 >
                   Delete account
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "vault" && (
+          <div className="g2">
+            <div className="pan">
+              <div className="ph">
+                <h3>BYOK Encrypted Credentials Vault</h3>
+                <span className="tag ok">AES-256-GCM</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 12 }}>
+                <p className="mut" style={{ fontSize: 13, margin: 0 }}>
+                  Optional API keys are encrypted at rest and never returned in plaintext.
+                </p>
+                {vaultKeys.map((item) => (
+                  <div
+                    key={item.name}
+                    style={{
+                      border: "1px solid var(--line2)",
+                      borderRadius: 8,
+                      padding: 10,
+                      display: "grid",
+                      gap: 6,
+                    }}
+                  >
+                    <div className="row" style={{ justifyContent: "space-between" }}>
+                      <div>
+                        <b>{item.label}</b>{" "}
+                        <span className="tag">{item.scope}</span>
+                      </div>
+                      <span className={`tag ${item.configured ? "ok" : ""}`}>
+                        {item.configured ? `${item.masked} (${item.source})` : "Not set"}
+                      </span>
+                    </div>
+                    <div className="row" style={{ gap: 8 }}>
+                      <input
+                        type="password"
+                        className="in"
+                        style={{ flex: 1 }}
+                        placeholder={`Enter ${item.name}`}
+                        value={keyDrafts[item.name] || ""}
+                        onChange={(e) =>
+                          setKeyDrafts((prev) => ({ ...prev, [item.name]: e.target.value }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn sm pri"
+                        onClick={async () => {
+                          const val = (keyDrafts[item.name] || "").trim();
+                          if (!val) return;
+                          try {
+                            await api.vault.set(item.name, val);
+                            setKeyDrafts((prev) => ({ ...prev, [item.name]: "" }));
+                            const res = await api.vault.list();
+                            setVaultKeys(res.credentials || []);
+                            onToast(`Saved ${item.label} key`);
+                          } catch (err) {
+                            onToast(err instanceof Error ? err.message : "Failed to save key");
+                          }
+                        }}
+                      >
+                        Save
+                      </button>
+                      {item.source === "vault" && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={async () => {
+                            await api.vault.remove(item.name);
+                            const res = await api.vault.list();
+                            setVaultKeys(res.credentials || []);
+                            onToast(`Removed ${item.label} key`);
+                          }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="pan">
+              <div className="ph">
+                <h3>Local CLI Tool Bridge</h3>
+                <span className="tag">Sandboxed</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 12 }}>
+                <p className="mut" style={{ fontSize: 13, margin: 0 }}>
+                  Runs allowlisted local OSINT binaries when installed on the host.
+                </p>
+                <div style={{ display: "grid", gap: 6 }}>
+                  {cliTools.map((t) => (
+                    <div
+                      key={t.id}
+                      className="row"
+                      style={{ justifyContent: "space-between", fontSize: 13 }}
+                    >
+                      <span>{t.label}</span>
+                      <span className={`tag ${t.installed ? "ok" : ""}`}>
+                        {t.installed ? "Installed" : "Not installed"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="field" style={{ marginTop: 6 }}>
+                  <span className="lbl">Run Tool</span>
+                  <div className="row" style={{ gap: 8 }}>
+                    <select
+                      className="in"
+                      value={cliToolId}
+                      onChange={(e) => setCliToolId(e.target.value)}
+                    >
+                      {cliTools.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="in"
+                      style={{ flex: 1 }}
+                      placeholder="Target (email, username, phone, domain)"
+                      value={cliTarget}
+                      onChange={(e) => setCliTarget(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn sm pri"
+                      disabled={cliBusy || !cliTarget.trim()}
+                      onClick={async () => {
+                        setCliBusy(true);
+                        try {
+                          const res = await api.cliTools.run(cliToolId, cliTarget.trim());
+                          setCliResult(res);
+                          onToast(`CLI ${cliToolId}: ${res.status}`);
+                        } catch (err) {
+                          onToast(err instanceof Error ? err.message : "CLI run failed");
+                        } finally {
+                          setCliBusy(false);
+                        }
+                      }}
+                    >
+                      {cliBusy ? "Running..." : "Run"}
+                    </button>
+                  </div>
+                </div>
+                {cliResult && (
+                  <pre
+                    style={{
+                      background: "rgba(0,0,0,0.35)",
+                      border: "1px solid var(--line2)",
+                      borderRadius: 8,
+                      padding: 10,
+                      fontSize: 11.5,
+                      maxHeight: 220,
+                      overflow: "auto",
+                      margin: 0,
+                    }}
+                  >
+                    {cliResult.lines.length > 0
+                      ? cliResult.lines.join("\n")
+                      : cliResult.message || `Status: ${cliResult.status}`}
+                  </pre>
+                )}
               </div>
             </div>
           </div>

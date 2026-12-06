@@ -332,6 +332,19 @@ def export_html(investigation: dict[str, Any]) -> str:
         for c in correlations
     )
 
+    raw_ge = investigation.get("graph_edits")
+    graph_edits: dict[str, Any] = raw_ge if isinstance(raw_ge, dict) else {}
+    custom_nodes = graph_edits.get("customNodes") or []
+    custom_links = graph_edits.get("customLinks") or []
+    custom_node_rows = "".join(
+        f"<tr><td><span class='badge ac'>{_safe_str(cn.get('kind') or 'Custom')}</span></td><td><strong>{_safe_str(cn.get('label'))}</strong></td><td>{_safe_str(cn.get('notes') or '—')}</td></tr>"
+        for cn in custom_nodes
+    )
+    custom_link_rows = "".join(
+        f"<tr><td><code>{_safe_str(cl.get('sourceId'))}</code></td><td><strong>{_safe_str(cl.get('relation') or 'linked_to')}</strong></td><td><code>{_safe_str(cl.get('targetId'))}</code></td></tr>"
+        for cl in custom_links
+    )
+
     raw_metrics = summary.get("metrics")
     metrics: dict[str, Any] = raw_metrics if isinstance(raw_metrics, dict) else {}
     total_checked = metrics.get("attempted", len(findings))
@@ -631,6 +644,18 @@ def export_html(investigation: dict[str, Any]) -> str:
     <h2>Cross-Platform Correlations &amp; Relationship Edges <span>{len(correlations) + len(edges)}</span></h2>
     {corr_rows}
     {f'<table style="margin-top:12px"><thead><tr><th>Source</th><th>Relation</th><th>Destination</th><th>Basis</th><th>Confidence</th></tr></thead><tbody>{edges_rows}</tbody></table>' if edges_rows else ''}
+  </section>
+  '''
+    }
+
+  {
+        ""
+        if not (custom_node_rows or custom_link_rows)
+        else f'''
+  <section class="card">
+    <h2>Analyst Graph Annotations ({len(custom_nodes)} nodes · {len(custom_links)} links)</h2>
+    {f'<table><thead><tr><th>Type</th><th>Label</th><th>Notes</th></tr></thead><tbody>{custom_node_rows}</tbody></table>' if custom_node_rows else ''}
+    {f'<table style="margin-top:12px"><thead><tr><th>Source</th><th>Relation</th><th>Target</th></tr></thead><tbody>{custom_link_rows}</tbody></table>' if custom_link_rows else ''}
   </section>
   '''
     }

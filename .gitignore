@@ -26,3 +26,6 @@ frontend/dist/
 .vscode/
 .idea/
 scratch/
+
+# Encrypted BYOK API credentials vault
+.opentrace_vault.json

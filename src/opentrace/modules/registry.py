@@ -29,11 +29,13 @@ from opentrace.modules.email.security import EmailSecurityModule
 from opentrace.modules.email.syntax import EmailSyntaxModule
 from opentrace.modules.email.xposedornot import XposedOrNotEmailModule
 from opentrace.modules.ip.infrastructure import (
+    IpBgpviewAsnModule,
     IpGeolocationAsnModule,
     IpGreyNoiseCommunityModule,
     IpLeakIXInfrastructureModule,
     IpRdapAsnModule,
     IpReverseDnsPtrModule,
+    IpRipestatAsnModule,
     IpShodanInternetDbModule,
     IpTorExitNodeModule,
     IpValidatorBogonModule,
@@ -627,6 +629,8 @@ def get_default_registry() -> ModuleRegistry:
         # ------------------------------------------------------------------
         reg.register(IpValidatorBogonModule())
         reg.register(IpRdapAsnModule())
+        reg.register(IpRipestatAsnModule())
+        reg.register(IpBgpviewAsnModule())
         reg.register(IpReverseDnsPtrModule())
         reg.register(IpGeolocationAsnModule())
         reg.register(IpGreyNoiseCommunityModule())

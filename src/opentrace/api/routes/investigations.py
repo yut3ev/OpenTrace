@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from opentrace.api.dependencies import (
     get_event_bus,
@@ -274,3 +275,50 @@ async def get_investigation_sources(
         "module_statuses": summary.get("module_statuses", {}),
         "metrics": summary.get("metrics", {}),
     }
+
+
+class GraphEditsPayload(BaseModel):
+    """Analyst-curated custom nodes, links, and node label/note overrides."""
+
+    customNodes: list[dict[str, Any]] = Field(default_factory=list)
+    customLinks: list[dict[str, Any]] = Field(default_factory=list)
+    overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+@router.get("/{investigation_id}/graph")
+async def get_investigation_graph_edits(
+    investigation_id: str,
+    storage: Annotated[StorageBackend, Depends(get_storage)],
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
+) -> dict[str, Any]:
+    """Retrieve persisted analyst graph edits (custom nodes, links, overrides)."""
+    user_id = user["id"] if user else None
+    record = await storage.get_investigation(investigation_id, user_id=user_id)
+    if not record:
+        raise InvestigationNotFoundError(investigation_id)
+    edits = record.get("graph_edits")
+    if not isinstance(edits, dict):
+        return {"customNodes": [], "customLinks": [], "overrides": {}}
+    return {
+        "customNodes": edits.get("customNodes") or [],
+        "customLinks": edits.get("customLinks") or [],
+        "overrides": edits.get("overrides") or {},
+    }
+
+
+@router.put("/{investigation_id}/graph")
+async def save_investigation_graph_edits(
+    investigation_id: str,
+    payload: GraphEditsPayload,
+    storage: Annotated[StorageBackend, Depends(get_storage)],
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
+) -> dict[str, Any]:
+    """Persist analyst graph edits (custom nodes, links, overrides) to storage."""
+    user_id = user["id"] if user else None
+    record = await storage.get_investigation(investigation_id, user_id=user_id)
+    if not record:
+        raise InvestigationNotFoundError(investigation_id)
+    edits_dict = payload.model_dump()
+    record["graph_edits"] = edits_dict
+    await storage.save_investigation(record, user_id=user_id)
+    return edits_dict

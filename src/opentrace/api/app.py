@@ -173,6 +173,10 @@ def create_app() -> FastAPI:
 
     from opentrace.api.routes.audit import router as audit_router
     from opentrace.api.routes.auth import router as auth_router
+    from opentrace.api.routes.vault import router as vault_router
+    from opentrace.core.vault import load_vault_into_env
+
+    load_vault_into_env()
     from opentrace.api.routes.cases import router as cases_router
     from opentrace.api.routes.cti import router as cti_router
     from opentrace.api.routes.geoint import router as geoint_router
@@ -196,6 +200,7 @@ def create_app() -> FastAPI:
     v1_router.include_router(telegram_router)
     v1_router.include_router(breach_router)
     v1_router.include_router(exports_router)
+    v1_router.include_router(vault_router)
 
     app.include_router(v1_router)
 

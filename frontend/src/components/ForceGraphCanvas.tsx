@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api/client";
 import type { EntityEdge, Finding, Investigation } from "../types";
 import {
   CATEGORY_COLOR_MAP,
@@ -867,13 +868,45 @@ export function ForceGraphCanvas({
     return { customNodes: [], customLinks: [], overrides: {} };
   });
 
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    hydratedRef.current = false;
+    api
+      .getGraphEdits(investigation.id)
+      .then((remote) => {
+        if (!active || !remote) return;
+        const hasRemote =
+          (remote.customNodes?.length || 0) > 0 ||
+          (remote.customLinks?.length || 0) > 0 ||
+          Object.keys(remote.overrides || {}).length > 0;
+        if (hasRemote) {
+          setEdits({
+            customNodes: remote.customNodes || [],
+            customLinks: remote.customLinks || [],
+            overrides: remote.overrides || {},
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) hydratedRef.current = true;
+      });
+    return () => {
+      active = false;
+    };
+  }, [investigation.id]);
+
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(edits));
     } catch {
       // ignore storage quota errors
     }
-  }, [edits, storageKey]);
+    if (!hydratedRef.current) return;
+    api.saveGraphEdits(investigation.id, edits).catch(() => {});
+  }, [edits, storageKey, investigation.id]);
 
   const [showAddNode, setShowAddNode] = useState(false);
   const [newLabel, setNewLabel] = useState("");
