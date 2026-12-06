@@ -71,6 +71,7 @@ export function ConsolePage({
     () => new Set(REFERENCE_CATEGORIES.map((c) => c.id))
   );
   const [pivotDepth, setPivotDepth] = useState<number>(1);
+  const [includeCliTools, setIncludeCliTools] = useState(false);
   const [concurrency, setConcurrency] = useState<number>(10);
   const [timeoutSec, setTimeoutSec] = useState<number>(12);
   const [tagsText, setTagsText] = useState("");
@@ -167,6 +168,7 @@ export function ConsolePage({
       max_runtime_seconds:
         preset === "quick" ? 120 : preset === "deep" ? 1200 : 900,
       enable_pivot: enablePivot && pivotDepth > 0,
+      include_cli_tools: includeCliTools,
       max_pivot_depth: enablePivot ? pivotDepth : 0,
       concurrency,
       case_name: caseName.trim() || undefined,
@@ -891,6 +893,22 @@ export function ConsolePage({
                     type="checkbox"
                     checked={enablePivot}
                     onChange={(e) => setEnablePivot(e.target.checked)}
+                  />
+                  <i />
+                </label>
+              </div>
+              <div className="opt">
+                <div>
+                  <b>Include Local CLI Tools</b>
+                  <span>
+                    Run installed allowlisted CLI tools (e.g. Holehe) and merge results
+                  </span>
+                </div>
+                <label className="tog">
+                  <input
+                    type="checkbox"
+                    checked={includeCliTools}
+                    onChange={(e) => setIncludeCliTools(e.target.checked)}
                   />
                   <i />
                 </label>

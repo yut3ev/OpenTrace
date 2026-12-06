@@ -132,6 +132,14 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  pivotNode: (id: string, value: string, target_type?: string) =>
+    request<{ added_count: number; target_type: string; investigation: Investigation }>(
+      `/investigations/${encodeURIComponent(id)}/pivot`,
+      {
+        method: "POST",
+        body: JSON.stringify({ value, target_type }),
+      }
+    ),
   exportInvestigation: async (
     id: string,
     format: "json" | "csv" | "html" | "graphml" | "graph_json" | "warc" | "custody" | "stix" | "misp"

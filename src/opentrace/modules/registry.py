@@ -251,6 +251,7 @@ from opentrace.modules.web.archives_and_corporate import (
     WebTlsProtocolAuditModule,
     WebUrlscanIntelligenceModule,
 )
+from opentrace.modules.web.doc_metadata import WebPdfMetadataModule
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
@@ -618,6 +619,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WebDnssecValidatorModule())
         reg.register(WebCrtShCertificateModule())
         reg.register(WebUrlscanIntelligenceModule())
+        reg.register(WebPdfMetadataModule())
         reg.register(WebHackerTargetDnsModule())
         reg.register(WebAlienVaultOtxModule())
         reg.register(WebSecurityTxtModule())

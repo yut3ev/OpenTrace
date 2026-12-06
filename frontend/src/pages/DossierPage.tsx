@@ -103,6 +103,10 @@ export function DossierPage({
     }
   };
 
+  const [liveInv, setLiveInv] = useState<Investigation | null>(null);
+  useEffect(() => {
+    setLiveInv(null);
+  }, [investigation?.id]);
   if (!investigation) {
     return (
       <section className="view on" id="v-dossier">
@@ -705,6 +709,40 @@ export function DossierPage({
                   />
                   <b>{m.label}</b>
                   <small>{m.source}</small>
+                  <div className="row" style={{ gap: 4, marginTop: 8, flexWrap: "wrap" }}>
+                    <a
+                      className="tag"
+                      href={`https://lens.google.com/uploadbyurl?url=${encodeURIComponent(m.url)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Google Lens
+                    </a>
+                    <a
+                      className="tag"
+                      href={`https://yandex.com/images/search?rpt=imageview&url=${encodeURIComponent(m.url)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Yandex
+                    </a>
+                    <a
+                      className="tag"
+                      href={`https://tineye.com/search?url=${encodeURIComponent(m.url)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      TinEye
+                    </a>
+                    <a
+                      className="tag"
+                      href={`https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:${encodeURIComponent(m.url)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Bing
+                    </a>
+                  </div>
                 </div>
               ))}
             </div>
@@ -714,10 +752,11 @@ export function DossierPage({
 
       {tab === "graph" && (
         <ForceGraphCanvas
-          investigation={investigation}
+          investigation={liveInv && liveInv.id === investigation.id ? liveInv : investigation}
           onSelectFinding={onSelectFinding}
           onExport={(fmt) => void handleExport(fmt)}
           onToast={onToast}
+          onInvestigationUpdated={(next) => setLiveInv(next)}
         />
       )}
 

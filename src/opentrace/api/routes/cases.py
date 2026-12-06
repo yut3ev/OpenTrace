@@ -7,7 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
-from opentrace.api.dependencies import get_investigation_user
+from opentrace.api.dependencies import get_investigation_user, get_storage
 from opentrace.core.case_management import (
     CaseClassification,
     CasePriority,
@@ -270,3 +270,93 @@ async def get_case_report(
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/{case_id}/dossier")
+async def get_unified_case_dossier(
+    case_id: str,
+    fmt: Literal["json", "html"] = Query(default="json"),
+    current_user: dict[str, Any] | None = Depends(get_investigation_user),
+    storage: Any = Depends(get_storage),
+) -> Any:
+    """Merge all investigations linked to a Case into one unified Multi-Target Dossier, Graph & HTML report."""
+    from opentrace.api.schemas.common import TargetType
+    from opentrace.core.correlation import build_edges, extract_entities
+    from opentrace.core.profile_enricher import ProfileEnricher
+    from opentrace.reports.html_report import export_html
+
+    manager = get_case_manager()
+    owner_id = current_user.get("id") if current_user else None
+    case = manager.get_case(case_id, owner_id=owner_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    inv_ids = [t.investigation_id for t in case.targets if t.investigation_id]
+    merged_findings: list[dict[str, Any]] = []
+    merged_warnings: list[str] = []
+    linked_investigations: list[dict[str, Any]] = []
+
+    for iid in inv_ids:
+        rec = await storage.get_investigation(iid, user_id=owner_id)
+        if not rec:
+            continue
+        linked_investigations.append(
+            {
+                "id": rec.get("id"),
+                "status": rec.get("status"),
+                "request": rec.get("request"),
+            }
+        )
+        merged_findings.extend(rec.get("findings") or [])
+        merged_warnings.extend(rec.get("warnings") or [])
+
+    raw_entities = extract_entities(merged_findings)
+    raw_edges = build_edges(raw_entities, merged_findings)
+    unified_profile = ProfileEnricher().enrich(
+        target_query=case.title,
+        target_type=TargetType.username,
+        findings=merged_findings,
+    )
+
+    dossier_record: dict[str, Any] = {
+        "id": case.case_id,
+        "status": case.status,
+        "created_at": case.created_at,
+        "completed_at": case.updated_at,
+        "request": {"query": case.title},
+        "case": {
+            "case_id": case.case_id,
+            "title": case.title,
+            "description": case.description,
+            "targets": [t.__dict__ for t in case.targets],
+            "linked_investigations": linked_investigations,
+        },
+        "findings": merged_findings,
+        "entities": [
+            {"id": e.id, "type": e.type, "value": e.value, "display_label": e.display_label}
+            for e in raw_entities
+        ],
+        "edges": [
+            {
+                "id": getattr(ed, "id", f"{ed.source_entity_id}:{ed.relation}:{ed.dest_entity_id}"),
+                "source_entity_id": ed.source_entity_id,
+                "dest_entity_id": ed.dest_entity_id,
+                "relation": ed.relation,
+                "label": ed.label,
+                "basis": ed.basis,
+                "confidence": ed.confidence,
+                "evidence_ids": ed.evidence_ids,
+            }
+            for ed in raw_edges
+        ],
+        "warnings": list(dict.fromkeys(merged_warnings)),
+        "unified_profile": unified_profile.model_dump(mode="json"),
+    }
+
+    if fmt == "html":
+        return Response(
+            content=export_html(dossier_record),
+            media_type="text/html; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{case_id}-dossier.html"'},
+        )
+    return dossier_record

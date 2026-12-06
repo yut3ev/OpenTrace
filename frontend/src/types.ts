@@ -24,6 +24,7 @@ export interface InvestigationRequest {
   modules?: string[];
   max_runtime_seconds?: number;
   enable_pivot?: boolean;
+  include_cli_tools?: boolean;
   max_pivot_depth?: number;
   max_pivot_budget?: number;
   profile?: "quick" | "standard" | "deep" | "selected" | "custom";

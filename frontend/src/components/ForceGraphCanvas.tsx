@@ -839,6 +839,7 @@ export interface ForceGraphCanvasProps {
   onSelectFinding: (f: Finding) => void;
   onExport: (format: "graph_json" | "graphml") => void;
   onToast: (msg: string) => void;
+  onInvestigationUpdated?: (next: Investigation) => void;
 }
 
 export function ForceGraphCanvas({
@@ -846,6 +847,7 @@ export function ForceGraphCanvas({
   onSelectFinding,
   onExport,
   onToast,
+  onInvestigationUpdated,
 }: ForceGraphCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const simRef = useRef<ForceSimulation | null>(null);
@@ -921,6 +923,30 @@ export function ForceGraphCanvas({
   const [editColor, setEditColor] = useState("#38bdf8");
   const [connectTarget, setConnectTarget] = useState("");
   const [connectRel, setConnectRel] = useState("linked_to");
+  const [pivoting, setPivoting] = useState(false);
+
+  const handlePivotNode = async () => {
+    if (!selectedNode || pivoting) return;
+    const pivotVal =
+      selectedNode.finding?.matched_identifier || selectedNode.label;
+    if (!pivotVal || pivotVal.length < 2) return;
+    setPivoting(true);
+    try {
+      const res = await api.pivotNode(investigation.id, pivotVal);
+      if (res.added_count > 0 && onInvestigationUpdated) {
+        onInvestigationUpdated(res.investigation);
+      }
+      onToast(
+        res.added_count > 0
+          ? `Expanded graph with ${res.added_count} new finding(s) for "${pivotVal}"`
+          : `No new findings from pivot scan on "${pivotVal}"`
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Pivot scan failed");
+    } finally {
+      setPivoting(false);
+    }
+  };
 
   const [cfg, setCfg] = useState<GraphStateConfig>({
     st: { found: true, unknown: true, error: true, not_found: false },
@@ -1945,6 +1971,17 @@ export function ForceGraphCanvas({
                         <button type="submit" className="btn sm pri">
                           Save Edit
                         </button>
+                        {selectedNode.type !== "h" && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            disabled={pivoting}
+                            onClick={() => void handlePivotNode()}
+                          >
+                            <Icon name="search" />
+                            {pivoting ? "Scanning..." : "Scan & Expand"}
+                          </button>
+                        )}
                         {selectedNode.isCustom && (
                           <button
                             type="button"

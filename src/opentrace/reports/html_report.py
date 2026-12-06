@@ -266,11 +266,19 @@ def export_html(investigation: dict[str, Any]) -> str:
         if not m_url:
             continue
         m_src = _safe_href(m.get("source_url")) or m_url
+        enc_u = html.escape(str(m.get("url") or ""), quote=True)
         media_cards.append(f"""
-        <a class="media-card" href="{m_src}" target="_blank" rel="noopener noreferrer">
-            <img src="{m_url}" alt="{_safe_str(m.get("source_platform") or "media")}" onerror="this.parentElement.style.display='none'">
+        <div class="media-card">
+            <a href="{m_src}" target="_blank" rel="noopener noreferrer">
+                <img src="{m_url}" alt="{_safe_str(m.get("source_platform") or "media")}" onerror="this.parentElement.parentElement.style.display='none'">
+            </a>
             <span>{_safe_str(m.get("source_platform") or "Profile Photo")}</span>
-        </a>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">
+                <a class="badge" href="https://lens.google.com/uploadbyurl?url={enc_u}" target="_blank" rel="noopener noreferrer">Lens</a>
+                <a class="badge" href="https://yandex.com/images/search?rpt=imageview&amp;url={enc_u}" target="_blank" rel="noopener noreferrer">Yandex</a>
+                <a class="badge" href="https://tineye.com/search?url={enc_u}" target="_blank" rel="noopener noreferrer">TinEye</a>
+            </div>
+        </div>
         """)
 
     timeline_rows = []

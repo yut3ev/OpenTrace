@@ -931,6 +931,89 @@ class InvestigationOrchestrator:
                     )
                     for batch in pivot_batches:
                         all_findings.extend(batch)
+
+                # Crypto & Blockchain Auto-Detection (BTC / ETH / TON addresses in bios & findings)
+                from opentrace.modules.crypto.wallet_intel import (
+                    extract_wallet_addresses,
+                    lookup_wallet_finding,
+                )
+
+                wallet_candidates: list[tuple[str, str]] = []
+                seen_wallets: set[str] = set()
+                for f in list(all_findings):
+                    if f.get("status") not in ("found", "info"):
+                        continue
+                    blob = f"{f.get('evidence') or ''} {f.get('title') or ''} {f.get('data') or ''}"
+                    for chain, addr in extract_wallet_addresses(blob):
+                        wkey = f"{chain}:{addr}"
+                        if wkey not in seen_wallets:
+                            seen_wallets.add(wkey)
+                            wallet_candidates.append((chain, addr))
+                        if len(wallet_candidates) >= 2:
+                            break
+                    if len(wallet_candidates) >= 2:
+                        break
+                if wallet_candidates:
+                    w_results = await asyncio.wait_for(
+                        asyncio.gather(
+                            *(
+                                lookup_wallet_finding(
+                                    ch,
+                                    ad,
+                                    investigation_id=inv_id,
+                                    pivot_from=str(next(iter(normalized_targets.values()), "")),
+                                )
+                                for ch, ad in wallet_candidates
+                            )
+                        ),
+                        timeout=7.0,
+                    )
+                    for wf in w_results:
+                        if wf:
+                            all_findings.append(wf)
+
+                # Auto-CLI Enrichment when explicitly enabled by operator
+                if getattr(req, "include_cli_tools", False):
+                    from opentrace.core.cli_bridge import list_cli_tools, run_cli_tool
+
+                    installed_tools = [t for t in list_cli_tools() if t.get("installed")]
+                    cli_tasks: list[tuple[str, str]] = []
+                    for t in installed_tools:
+                        tt = str(t.get("target_type") or "")
+                        if tt == "email" and normalized_targets.get(TargetType.email):
+                            cli_tasks.append((str(t["id"]), normalized_targets[TargetType.email]))
+                        elif tt == "username" and normalized_targets.get(TargetType.username):
+                            cli_tasks.append(
+                                (str(t["id"]), normalized_targets[TargetType.username])
+                            )
+                        elif tt == "phone" and normalized_targets.get(TargetType.phone):
+                            cli_tasks.append((str(t["id"]), normalized_targets[TargetType.phone]))
+                        elif tt == "domain" and normalized_targets.get(TargetType.web):
+                            cli_tasks.append((str(t["id"]), normalized_targets[TargetType.web]))
+                    for tid, tval in cli_tasks[:2]:
+                        cli_res = await run_cli_tool(tid, tval, timeout=15.0)
+                        if cli_res.get("status") == "completed" and cli_res.get("lines"):
+                            lines = cli_res["lines"]
+                            all_findings.append(
+                                {
+                                    "id": str(uuid.uuid4()),
+                                    "investigation_id": inv_id,
+                                    "module_id": f"cli.{tid}",
+                                    "source_name": f"CLI: {tid}",
+                                    "target_type": next(
+                                        iter(normalized_targets.keys()), TargetType.username
+                                    ).value,
+                                    "matched_identifier": tval,
+                                    "status": "found",
+                                    "source_status": SourceStatus.succeeded.value,
+                                    "confidence": Confidence.high.value,
+                                    "verification_status": VerificationStatus.verified.value,
+                                    "title": f"Local CLI {tid}: {len(lines)} output line(s) for {tval}",
+                                    "evidence": " | ".join(lines[:5]),
+                                    "data": {"tool": tid, "target": tval, "lines": lines[:40]},
+                                    "observed_at": datetime.now(UTC),
+                                }
+                            )
             except Exception:
                 pass
 

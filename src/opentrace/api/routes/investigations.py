@@ -322,3 +322,141 @@ async def save_investigation_graph_edits(
     record["graph_edits"] = edits_dict
     await storage.save_investigation(record, user_id=user_id)
     return edits_dict
+
+
+class PivotExpandRequest(BaseModel):
+    """Request to run an instant targeted pivot scan on a graph node."""
+
+    value: str = Field(..., min_length=2, max_length=200)
+    target_type: str | None = Field(default=None, max_length=32)
+
+
+def _infer_pivot_target_type(val: str, explicit: str | None) -> str:
+    if explicit in ("username", "email", "phone", "web", "ip", "name"):
+        return explicit
+    s = val.strip()
+    if "@" in s:
+        return "email"
+    if s.startswith("+") or (s.replace("-", "").replace(" ", "").isdigit() and len(s) >= 7):
+        return "phone"
+    parts = s.split(".")
+    if len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts):
+        return "ip"
+    if "." in s and " " not in s:
+        return "web"
+    return "username"
+
+
+@router.post("/{investigation_id}/pivot")
+async def pivot_expand_investigation(
+    investigation_id: str,
+    payload: PivotExpandRequest,
+    storage: Annotated[StorageBackend, Depends(get_storage)],
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
+) -> dict[str, Any]:
+    """Run fast targeted OSINT modules on a graph node and merge new findings into the investigation."""
+    from opentrace.core.correlation import build_edges, extract_entities
+    from opentrace.modules.crypto.wallet_intel import (
+        extract_wallet_addresses,
+        lookup_wallet_finding,
+    )
+    from opentrace.modules.registry import get_default_registry
+
+    user_id = user["id"] if user else None
+    record = await storage.get_investigation(investigation_id, user_id=user_id)
+    if not record:
+        raise InvestigationNotFoundError(investigation_id)
+
+    clean_val = payload.value.strip().lstrip("@")
+    t_type = _infer_pivot_target_type(clean_val, payload.target_type)
+    module_map: dict[str, tuple[str, ...]] = {
+        "email": ("email.gravatar", "email.xposedornot", "email.protonmail_pks"),
+        "web": ("web.crt_sh_certificates", "web.dns_records", "web.pdf_metadata"),
+        "ip": ("ip.rdap_asn", "ip.ripestat_asn", "ip.shodan_internetdb"),
+        "phone": ("phone.carrier_prefix", "phone.infoga_dorks"),
+        "username": (
+            "username.github",
+            "username.gitleak",
+            "username.gitlab",
+            "username.memorylol",
+            "username.protonmail_pgp",
+        ),
+    }
+
+    reg = get_default_registry()
+    selected_mods = [reg.get(mid) for mid in module_map.get(t_type, ())]
+    selected_mods = [m for m in selected_mods if m is not None]
+
+    async def _exec(mod_obj: Any) -> list[dict[str, Any]]:
+        try:
+            res = await asyncio.wait_for(
+                mod_obj.run(
+                    clean_val, {"investigation_id": investigation_id, "pivot_from": clean_val}
+                ),
+                timeout=8.0,
+            )
+            out: list[dict[str, Any]] = []
+            for item in res or []:
+                if isinstance(item, dict):
+                    item.setdefault("module_id", mod_obj.metadata.id)
+                    item.setdefault("source_name", mod_obj.metadata.source_name)
+                    item.setdefault("matched_identifier", clean_val)
+                    item.setdefault("target_type", t_type)
+                    if "observed_at" in item and isinstance(item["observed_at"], datetime):
+                        item["observed_at"] = item["observed_at"].isoformat()
+                    out.append(item)
+            return out
+        except Exception:
+            return []
+
+    batches = await asyncio.gather(*(_exec(m) for m in selected_mods))
+    new_findings: list[dict[str, Any]] = [
+        item for b in batches for item in b if item.get("status") in ("found", "info")
+    ]
+
+    for ch, addr in extract_wallet_addresses(clean_val)[:2]:
+        wf = await lookup_wallet_finding(
+            ch, addr, investigation_id=investigation_id, pivot_from=clean_val
+        )
+        if wf:
+            if isinstance(wf.get("observed_at"), datetime):
+                wf["observed_at"] = wf["observed_at"].isoformat()
+            new_findings.append(wf)
+
+    existing_findings = list(record.get("findings") or [])
+    seen_keys = {
+        (str(f.get("module_id") or ""), str(f.get("matched_identifier") or "").lower())
+        for f in existing_findings
+    }
+    added = 0
+    for nf in new_findings:
+        key = (str(nf.get("module_id") or ""), str(nf.get("matched_identifier") or "").lower())
+        if key not in seen_keys:
+            seen_keys.add(key)
+            existing_findings.append(nf)
+            added += 1
+
+    if added > 0:
+        record["findings"] = existing_findings
+        raw_entities = extract_entities(existing_findings)
+        raw_edges = build_edges(raw_entities, existing_findings)
+        record["entities"] = [
+            {"id": e.id, "type": e.type, "value": e.value, "display_label": e.display_label}
+            for e in raw_entities
+        ]
+        record["edges"] = [
+            {
+                "id": getattr(ed, "id", f"{ed.source_entity_id}:{ed.relation}:{ed.dest_entity_id}"),
+                "source_entity_id": ed.source_entity_id,
+                "dest_entity_id": ed.dest_entity_id,
+                "relation": ed.relation,
+                "label": ed.label,
+                "basis": ed.basis,
+                "confidence": ed.confidence,
+                "evidence_ids": ed.evidence_ids,
+            }
+            for ed in raw_edges
+        ]
+        await storage.save_investigation(record, user_id=user_id)
+
+    return {"added_count": added, "target_type": t_type, "investigation": record}

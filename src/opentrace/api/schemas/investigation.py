@@ -35,6 +35,10 @@ class InvestigationRequest(BaseModel):
         default=False,
         description="Enable automatic recursive pivoting across discovered entities",
     )
+    include_cli_tools: bool = Field(
+        default=False,
+        description="Run installed allowlisted local CLI tools (holehe, maigret, etc.) and merge hits",
+    )
     max_pivot_depth: int = Field(
         default=1,
         ge=1,
