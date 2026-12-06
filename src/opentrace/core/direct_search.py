@@ -257,10 +257,6 @@ KNOWN_QUERY_TEMPLATES: dict[str, dict[str, Any]] = {
         "template": "https://www.lullar.com/",
         "targets": ["name", "username"],
     },
-    "spytox": {
-        "template": "https://www.spytox.com/people/search?name={query}",
-        "targets": ["name", "phone"],
-    },
     "whitepages": {
         "template": "https://www.whitepages.com/name/{query}",
         "targets": ["name", "phone"],
