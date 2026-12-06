@@ -16,6 +16,8 @@ import type {
   PasswordKAnonResponse,
   PersonalToken,
   PlatformStats,
+  SherlockExecutionReport,
+  SherlockMeta,
   TelegramIntelligenceReport,
   TelegramSearchRequest,
   TelegramSelfTestResult,
@@ -84,6 +86,21 @@ export const api = {
     }>("/sources/health/summary"),
   sourceHealth: (sourceId: string) =>
     request<Record<string, unknown>>(`/sources/${encodeURIComponent(sourceId)}/health`),
+  sherlock: {
+    meta: (includeNsfw = false) =>
+      request<SherlockMeta>(`/sherlock/meta?include_nsfw=${includeNsfw}`),
+    sites: (params?: { category?: string; include_nsfw?: boolean; search?: string; limit?: number }) => {
+      const q = new URLSearchParams();
+      if (params?.category) q.set("category", params.category);
+      if (params?.include_nsfw) q.set("include_nsfw", "true");
+      if (params?.search) q.set("search", params.search);
+      if (params?.limit) q.set("limit", String(params.limit));
+      const qs = q.toString();
+      return request<Record<string, unknown>>(`/sherlock/sites${qs ? `?${qs}` : ""}`);
+    },
+    report: (investigationId: string) =>
+      request<SherlockExecutionReport>(`/sherlock/report/${encodeURIComponent(investigationId)}`),
+  },
   stats: () => request<PlatformStats>("/stats"),
 
   // Investigations

@@ -225,6 +225,7 @@ class InvestigationOrchestrator:
         normalized_targets: dict[TargetType, str],
         module_statuses: dict[str, str],
         all_findings: list[dict[str, Any]],
+        sherlock_report: dict[str, Any] | None = None,
     ) -> list[SourceExecutionRecord]:
         """Build authoritative per-source execution records for every eligible module."""
         by_mod: dict[str, list[dict[str, Any]]] = {}
@@ -271,6 +272,50 @@ class InvestigationOrchestrator:
                     ev_refs.append(str(f["evidence_hash"]))
                 if f.get("status") in ("error", "unknown") and not error_msg:
                     error_msg = str(f.get("title") or f.get("evidence") or "")[:200]
+
+            if mid == "username.sherlock_engine" and isinstance(sherlock_report, dict):
+                sr_found = int(sherlock_report.get("found") or 0)
+                sr_not_found = int(sherlock_report.get("not_found") or 0)
+                sr_attempted = int(sherlock_report.get("attempted") or 0)
+                if status_str is None:
+                    lifecycle = "skipped"
+                    error_cat = "runtime_budget_exhausted"
+                elif sr_found > 0:
+                    lifecycle = "succeeded_with_data"
+                elif sr_not_found > 0 or sr_attempted > 0:
+                    lifecycle = "succeeded_no_match"
+                elif status_str == "timeout":
+                    lifecycle = "timeout"
+                    error_cat = "timeout"
+                elif status_str in ("error", "failed"):
+                    lifecycle = "error"
+                    error_cat = "execution_error"
+                else:
+                    lifecycle = "skipped"
+                useful_count = sr_found
+                records.append(
+                    SourceExecutionRecord(
+                        source_id=mid,
+                        source_name=mod.metadata.source_name,
+                        target=target_val,
+                        execution_id=str(uuid.uuid4())[:12],
+                        lifecycle_status=lifecycle,
+                        started_at=started_at,
+                        completed_at=completed_at,
+                        duration_ms=sherlock_report.get("duration_ms") or duration_ms,
+                        http_status=None,
+                        retry_count=0,
+                        result_count=useful_count,
+                        error_category=error_cat,
+                        error_message=error_msg,
+                        response_metadata={
+                            "raw_status": status_str or "skipped",
+                            "sherlock_execution": sherlock_report,
+                        },
+                        evidence_references=ev_refs,
+                    )
+                )
+                continue
 
             if status_str is None:
                 lifecycle = "skipped"
@@ -329,6 +374,7 @@ class InvestigationOrchestrator:
         module_pairs: list[tuple[OSINTModule, TargetType]],
         module_statuses: dict[str, str],
         all_findings: list[dict[str, Any]],
+        sherlock_report: dict[str, Any] | None = None,
     ) -> SourceMetrics:
         """Compute honest coverage metrics without misclassifying errors/timeouts as no_match."""
         metrics = SourceMetrics(
@@ -343,12 +389,32 @@ class InvestigationOrchestrator:
                 if f.get("module_id") == mod_id or f.get("source_id") == mod_id
             ]
 
-            # 1. Check for explicit source_status in findings
-            explicit_status = None
-            for f in mod_findings:
-                if f.get("source_status"):
-                    explicit_status = f.get("source_status")
-                    break
+            # 1. Check explicit Sherlock single-engine summary first to avoid distorting
+            # metrics when inconclusive candidates coexist with confirmed matches.
+            if mod_id == "username.sherlock_engine" and isinstance(sherlock_report, dict):
+                sr_found = int(sherlock_report.get("found") or 0)
+                sr_not_found = int(sherlock_report.get("not_found") or 0)
+                sr_attempted = int(sherlock_report.get("attempted") or 0)
+                if sr_found > 0:
+                    st_val = "succeeded"
+                elif sr_not_found > 0:
+                    st_val = "no_match"
+                elif sr_attempted == 0:
+                    st_val = "skipped"
+                elif int(sherlock_report.get("rate_limited") or 0) > 0:
+                    st_val = "rate_limited"
+                elif int(sherlock_report.get("blocked") or 0) > 0:
+                    st_val = "blocked"
+                else:
+                    st_val = "no_match" if status_str == "completed" else "error"
+                explicit_status = st_val
+            else:
+                # 1b. Check for explicit source_status in findings
+                explicit_status = None
+                for f in mod_findings:
+                    if f.get("source_status"):
+                        explicit_status = f.get("source_status")
+                        break
 
             if explicit_status:
                 st_val = (
@@ -549,6 +615,10 @@ class InvestigationOrchestrator:
         module_pairs, selection_warnings = self._select_modules(
             req.modules, list(normalized_targets.keys()), profile=req.profile
         )
+        if not getattr(req, "sherlock_enabled", True) and not req.modules:
+            module_pairs = [
+                (m, t) for m, t in module_pairs if m.metadata.id != "username.sherlock_engine"
+            ]
         warnings.extend(selection_warnings)
 
         # Build initial investigation record
@@ -643,6 +713,7 @@ class InvestigationOrchestrator:
         try:
             # Build scheduler tasks
             tasks = []
+            sherlock_contexts: list[dict[str, Any]] = []
             for mod, target_type in module_pairs:
                 target_val = normalized_targets[target_type]
                 ctx: dict[str, Any] = {
@@ -654,7 +725,13 @@ class InvestigationOrchestrator:
                     "city": req.city,
                     "organization": req.organization,
                     "profession": req.profession,
+                    "sherlock_enabled": getattr(req, "sherlock_enabled", True),
+                    "sherlock_categories": getattr(req, "sherlock_categories", None),
+                    "sherlock_excluded_sites": getattr(req, "sherlock_excluded_sites", []),
+                    "sherlock_include_nsfw": getattr(req, "sherlock_include_nsfw", False),
                 }
+                if mod.metadata.id == "username.sherlock_engine":
+                    sherlock_contexts.append(ctx)
                 tasks.append((mod, target_val, ctx))
 
             # Determine runtime limit (allow full sweeps up to 1800s so all eligible sources complete)
@@ -1058,8 +1135,20 @@ class InvestigationOrchestrator:
                 st = str(f.get("status", "unknown"))
                 by_status[st] = by_status.get(st, 0) + 1
 
+            from opentrace.modules.usernames.sherlock_engine import get_last_sherlock_report
+
+            sherlock_report = next(
+                (c.get("_sherlock_report") for c in sherlock_contexts if c.get("_sherlock_report")),
+                None,
+            ) or get_last_sherlock_report(inv_id)
+
             # Compute SourceMetrics honestly
-            metrics = self._calculate_metrics(module_pairs, module_statuses, all_findings)
+            metrics = self._calculate_metrics(
+                module_pairs,
+                module_statuses,
+                all_findings,
+                sherlock_report=sherlock_report,
+            )
 
             duration = round(time.perf_counter() - start_time, 3)
 
@@ -1144,6 +1233,7 @@ class InvestigationOrchestrator:
                 normalized_targets=normalized_targets,
                 module_statuses=module_statuses,
                 all_findings=all_findings,
+                sherlock_report=sherlock_report,
             )
             for f in deduped:
                 f.pop("_execution_meta", None)
@@ -1164,6 +1254,7 @@ class InvestigationOrchestrator:
                 source_executions=source_executions,
                 warnings=warnings,
                 unified_profile=unified_profile,
+                sherlock_execution=sherlock_report,
             )
 
             # Persist final result
@@ -1191,6 +1282,21 @@ class InvestigationOrchestrator:
 
         except asyncio.CancelledError:
             logger.info("Investigation %s was cancelled", inv_id)
+            from opentrace.modules.usernames.sherlock_engine import get_last_sherlock_report
+
+            for c in sherlock_contexts:
+                partials = c.get("_sherlock_partial_findings")
+                if isinstance(partials, list):
+                    for pf in partials:
+                        if isinstance(pf, dict):
+                            all_findings.append(
+                                _sanitize_finding("username.sherlock_engine", pf, inv_id)
+                            )
+            sherlock_report_cancelled = next(
+                (c.get("_sherlock_report") for c in sherlock_contexts if c.get("_sherlock_report")),
+                None,
+            ) or get_last_sherlock_report(inv_id)
+
             duration = round(time.perf_counter() - start_time, 3)
             deduped = deduplicate_findings(all_findings)
             raw_entities = extract_entities(deduped)
@@ -1216,7 +1322,12 @@ class InvestigationOrchestrator:
                 st = str(f.get("status", "unknown"))
                 by_status[st] = by_status.get(st, 0) + 1
 
-            metrics = self._calculate_metrics(module_pairs, module_statuses, all_findings)
+            metrics = self._calculate_metrics(
+                module_pairs,
+                module_statuses,
+                all_findings,
+                sherlock_report=sherlock_report_cancelled,
+            )
 
             cancelled_resp = InvestigationResponse(
                 id=inv_id,
@@ -1237,6 +1348,7 @@ class InvestigationOrchestrator:
                 ),
                 warnings=warnings + ["Investigation was cancelled by user request."],
                 cancellation_reason="Cancelled by user request.",
+                sherlock_execution=sherlock_report_cancelled,
             )
             await self.storage.save_investigation(cancelled_resp.model_dump(), user_id=user_id)
             await self.event_bus.publish(

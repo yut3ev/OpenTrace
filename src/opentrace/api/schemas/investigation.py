@@ -74,6 +74,22 @@ class InvestigationRequest(BaseModel):
     concurrency: int | None = Field(
         default=None, ge=1, le=64, description="Optional per-investigation worker concurrency"
     )
+    sherlock_enabled: bool = Field(
+        default=True,
+        description="Enable the unified Sherlock dataset engine for username investigations",
+    )
+    sherlock_categories: list[str] | None = Field(
+        default=None,
+        description="Optional list of Sherlock categories to include when scanning",
+    )
+    sherlock_excluded_sites: list[str] = Field(
+        default_factory=list,
+        description="Sherlock site names or source_ids to exclude from this investigation",
+    )
+    sherlock_include_nsfw: bool = Field(
+        default=False,
+        description="Include NSFW Sherlock site definitions (excluded by default)",
+    )
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:
@@ -187,5 +203,9 @@ class InvestigationResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     cancellation_reason: str | None = None
     unified_profile: UnifiedIntelligenceProfile | None = None
+    sherlock_execution: dict[str, Any] | None = Field(
+        default=None,
+        description="Granular Sherlock single-engine accounting and per-site execution summary",
+    )
 
     model_config = {"from_attributes": True}

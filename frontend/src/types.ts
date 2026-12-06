@@ -35,6 +35,10 @@ export interface InvestigationRequest {
   case_name?: string;
   tags?: string[];
   concurrency?: number;
+  sherlock_enabled?: boolean;
+  sherlock_categories?: string[];
+  sherlock_excluded_sites?: string[];
+  sherlock_include_nsfw?: boolean;
 }
 
 export interface Finding {
@@ -131,6 +135,76 @@ export interface Investigation {
   warnings: string[];
   cancellation_reason?: string;
   unified_profile?: UnifiedIntelligenceProfile | null;
+  sherlock_execution?: SherlockExecutionReport | null;
+}
+
+export interface SherlockMeta {
+  engine_id: string;
+  upstream_repo: string;
+  upstream_commit_sha: string;
+  upstream_commit_date: string;
+  dataset_version: string;
+  imported_at: string;
+  license: string;
+  license_notice: string;
+  sha256: string;
+  total_imported: number;
+  valid_sites: number;
+  enabled_default: number;
+  nsfw_sites: number;
+  categories_order: string[];
+  category_counts: Record<string, number>;
+  category_source: string;
+  category_inferred: boolean;
+}
+
+export interface SherlockSiteResult {
+  source_id: string;
+  site_name: string;
+  category: string;
+  category_source: string;
+  category_inferred: boolean;
+  nsfw: boolean;
+  status: string;
+  profile_url: string;
+  probe_url: string;
+  http_status?: number | null;
+  validation_rule: string;
+  evidence_summary: string;
+  confidence: string;
+  verification_status: string;
+  url_verification_status?: string;
+  timestamp: string;
+  duration_ms: number;
+}
+
+export interface SherlockExecutionReport {
+  engine_id: string;
+  username: string;
+  upstream_commit_sha: string;
+  dataset_version: string;
+  dataset_sha256: string;
+  total_imported: number;
+  enabled_sites: number;
+  eligible_for_investigation: number;
+  attempted: number;
+  remaining: number;
+  successful: number;
+  found: number;
+  not_found: number;
+  inconclusive: number;
+  rate_limited: number;
+  blocked: number;
+  timeout: number;
+  unavailable: number;
+  error: number;
+  skipped: number;
+  resumed_from_checkpoint?: number;
+  cancelled?: boolean;
+  duration_ms: number;
+  categories_filter?: string[];
+  include_nsfw: boolean;
+  site_results: SherlockSiteResult[];
 }
 
 export interface ModuleInfo {

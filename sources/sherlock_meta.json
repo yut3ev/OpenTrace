@@ -1,0 +1,28 @@
+{
+  "upstream_repo": "https://github.com/sherlock-project/sherlock",
+  "upstream_path": "sherlock_project/resources/data.json",
+  "upstream_commit_sha": "8d04b636979db6f0895c16e2526e7e21f0184526",
+  "upstream_commit_date": "2026-12-03T01:38:23Z",
+  "dataset_version": "v0.16.2+8d04b63",
+  "imported_at": "2026-12-06T19:06:30.712382+00:00",
+  "license": "MIT",
+  "license_notice": "Copyright (c) 2019 Sherlock Project (https://github.com/sherlock-project/sherlock)",
+  "license_file": "sources/SHERLOCK_LICENSE",
+  "dataset_file": "sources/sherlock_dataset.json",
+  "schema_url": "data.schema.json",
+  "sha256": "3fdfc6694c5cd99798881215554b09e617c6d5284a6219fae309882566a9fb30",
+  "total_sites": 481,
+  "default_safe_sites": 462,
+  "nsfw_sites": 19,
+  "schema_warnings_count": 0,
+  "schema_warnings": [],
+  "error_types": {
+    "message": 127,
+    "status_code": 327,
+    "response_url": 27
+  },
+  "request_methods": {
+    "GET": 478,
+    "POST": 3
+  }
+}

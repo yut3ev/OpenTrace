@@ -8,6 +8,7 @@ import type {
   InvestigationRequest,
   ModuleInfo,
   PlatformStats,
+  SherlockMeta,
   TargetType,
 } from "../types";
 import {
@@ -80,6 +81,14 @@ export function ConsolePage({
   const [captureWarc, setCaptureWarc] = useState(true);
   const [autoExport, setAutoExport] = useState(false);
 
+  // Unified Sherlock Engine configuration (NSFW excluded by default)
+  const [sherlockMeta, setSherlockMeta] = useState<SherlockMeta | null>(null);
+  const [sherlockEnabled, setSherlockEnabled] = useState(true);
+  const [sherlockCategories, setSherlockCategories] = useState<string[]>([]);
+  const [sherlockExcludedText, setSherlockExcludedText] = useState("");
+  const [sherlockIncludeNsfw, setSherlockIncludeNsfw] = useState(false);
+  const [showSherlockConfig, setShowSherlockConfig] = useState(false);
+
   const [launching, setLaunching] = useState(false);
   const [dryRunResult, setDryRunResult] = useState<DryRunResponse | null>(null);
   const [streamProgress, setStreamProgress] = useState<{
@@ -113,6 +122,13 @@ export function ConsolePage({
       setConcurrency(10);
     }
   }, [defaultPreset]);
+
+  useEffect(() => {
+    api.sherlock
+      .meta(sherlockIncludeNsfw)
+      .then((m) => setSherlockMeta(m))
+      .catch(() => undefined);
+  }, [sherlockIncludeNsfw]);
 
   useEffect(() => {
     return () => {
@@ -173,6 +189,16 @@ export function ConsolePage({
       concurrency,
       case_name: caseName.trim() || undefined,
       tags: tags.length > 0 ? tags : undefined,
+      sherlock_enabled: sherlockEnabled,
+      sherlock_categories:
+        sherlockEnabled && sherlockCategories.length > 0
+          ? sherlockCategories
+          : undefined,
+      sherlock_excluded_sites: sherlockExcludedText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      sherlock_include_nsfw: sherlockIncludeNsfw,
     };
 
     if (selectedCats.size < REFERENCE_CATEGORIES.length) {
@@ -959,6 +985,133 @@ export function ConsolePage({
                   <i />
                 </label>
               </div>
+              <div className="opt" style={{ gridColumn: "1 / -1", display: "block" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <b>Sherlock Username Database Engine</b>
+                    <span>
+                      {sherlockMeta
+                        ? `${sherlockMeta.enabled_default} default-safe sites (${sherlockMeta.total_imported} imported · ${sherlockMeta.dataset_version} · ${sherlockMeta.license})`
+                        : "Native pinned Sherlock multi-site catalog (NSFW excluded by default)"}
+                    </span>
+                  </div>
+                  <div className="row" style={{ gap: 10 }}>
+                    {sherlockEnabled && (
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        onClick={() => setShowSherlockConfig((v) => !v)}
+                      >
+                        {showSherlockConfig ? "Hide filters" : "Categories & filters"}
+                      </button>
+                    )}
+                    <label className="tog">
+                      <input
+                        type="checkbox"
+                        checked={sherlockEnabled}
+                        onChange={(e) => setSherlockEnabled(e.target.checked)}
+                      />
+                      <i />
+                    </label>
+                  </div>
+                </div>
+                {sherlockEnabled && showSherlockConfig && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      paddingTop: 12,
+                      borderTop: "1px solid var(--bd)",
+                      display: "grid",
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <span className="lbl" style={{ display: "block", marginBottom: 6 }}>
+                        Category filter ({sherlockCategories.length === 0 ? "All categories" : `${sherlockCategories.length} selected`} · domain/keyword classified)
+                      </span>
+                      <div className="chips">
+                        <button
+                          type="button"
+                          className={`chip ${sherlockCategories.length === 0 ? "on" : ""}`}
+                          onClick={() => setSherlockCategories([])}
+                        >
+                          All
+                        </button>
+                        {(sherlockMeta?.categories_order || [
+                          "Social Networks",
+                          "Developer Platforms",
+                          "Forums & Communities",
+                          "Gaming",
+                          "Creative & Portfolio",
+                          "Music & Media",
+                          "Blogging & Publishing",
+                          "Professional Networks",
+                          "Education & Research",
+                          "E-commerce & Marketplaces",
+                          "Other Public Platforms",
+                        ]).map((cat) => {
+                          const active = sherlockCategories.includes(cat);
+                          const cnt = sherlockMeta?.category_counts?.[cat];
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              className={`chip ${active ? "on" : ""}`}
+                              onClick={() =>
+                                setSherlockCategories((prev) =>
+                                  prev.includes(cat)
+                                    ? prev.filter((c) => c !== cat)
+                                    : [...prev, cat]
+                                )
+                              }
+                            >
+                              {cat}
+                              {typeof cnt === "number" ? ` (${cnt})` : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+                      <div style={{ flex: "1 1 240px" }}>
+                        <span className="lbl" style={{ display: "block", marginBottom: 4 }}>
+                          Exclude specific sites (comma-separated)
+                        </span>
+                        <input
+                          className="inp"
+                          value={sherlockExcludedText}
+                          onChange={(e) => setSherlockExcludedText(e.target.value)}
+                          placeholder="e.g. TikTok, Instagram, Steam"
+                        />
+                      </div>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontSize: 12,
+                          color: "var(--tx2)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={sherlockIncludeNsfw}
+                          onChange={(e) => setSherlockIncludeNsfw(e.target.checked)}
+                        />
+                        Include NSFW definitions ({sherlockMeta?.nsfw_sites ?? 19} sites, off by default)
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="row" style={{ marginTop: 22 }}>
@@ -1180,6 +1333,52 @@ export function ConsolePage({
                   <b>{counts.avgConf ? `${counts.avgConf}%` : "—"}</b>
                 </div>
               </div>
+
+              {activeInvestigation.sherlock_execution && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: "10px 14px",
+                    borderRadius: 10,
+                    border: "1px solid var(--bd)",
+                    background: "rgba(255,255,255,0.02)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    fontSize: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="tag ac">Sherlock Engine</span>
+                    <span className="m mut">
+                      {activeInvestigation.sherlock_execution.dataset_version} ·{" "}
+                      {activeInvestigation.sherlock_execution.attempted} attempted /{" "}
+                      {activeInvestigation.sherlock_execution.remaining} remaining (
+                      {activeInvestigation.sherlock_execution.eligible_for_investigation} eligible)
+                    </span>
+                  </div>
+                  <div className="row" style={{ gap: 10 }}>
+                    <span className="st ok">
+                      {activeInvestigation.sherlock_execution.found} Found
+                    </span>
+                    <span className="st warn">
+                      {activeInvestigation.sherlock_execution.inconclusive} Candidates
+                    </span>
+                    <span className="st nm">
+                      {activeInvestigation.sherlock_execution.not_found} No match
+                    </span>
+                    <span className="st bad">
+                      {activeInvestigation.sherlock_execution.blocked +
+                        activeInvestigation.sherlock_execution.rate_limited +
+                        activeInvestigation.sherlock_execution.timeout +
+                        activeInvestigation.sherlock_execution.error}{" "}
+                      Blocked/Err
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {counts.total > 0 && (
                 <>

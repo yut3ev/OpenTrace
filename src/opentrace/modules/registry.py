@@ -224,6 +224,7 @@ from opentrace.modules.usernames.sherlock_developer import (
     WakatimeUsernameModule,
     WeblateUsernameModule,
 )
+from opentrace.modules.usernames.sherlock_engine import SherlockEngineModule
 from opentrace.modules.usernames.social import (
     BlueskyUsernameModule,
     KeybaseUsernameModule,
@@ -671,6 +672,11 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(GoSearchProvider())
         for gs_adapter in load_gosearch_site_adapters():
             reg.register(gs_adapter)
+
+        # ------------------------------------------------------------------
+        # UNIFIED SHERLOCK SITE DATABASE ENGINE (MIT, 481 sites in 1 engine)
+        # ------------------------------------------------------------------
+        reg.register(SherlockEngineModule())
 
         _default_registry = reg
     return _default_registry

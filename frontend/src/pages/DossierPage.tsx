@@ -8,6 +8,7 @@ import type {
   Finding,
   Investigation,
   ModuleInfo,
+  SherlockExecutionReport,
   TargetType,
 } from "../types";
 import {
@@ -42,6 +43,10 @@ export function DossierPage({
   const [rawPage, setRawPage] = useState(1);
   const [execFilter, setExecFilter] = useState<string>("all");
   const [execPage, setExecPage] = useState(1);
+  const [sherlockExpanded, setSherlockExpanded] = useState(false);
+  const [sherlockStatusFilter, setSherlockStatusFilter] = useState<string>("all");
+  const [sherlockSiteSearch, setSherlockSiteSearch] = useState("");
+  const [sherlockPage, setSherlockPage] = useState(1);
   const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
 
   const targetDisplay = useMemo(() => {
@@ -287,6 +292,47 @@ export function DossierPage({
 
   const rawRows = findings.filter(
     (f) => rawFilter === "all" || normalizeFindingStatus(f).bucket === rawFilter
+  );
+  const sherlockExecution: SherlockExecutionReport | null =
+    investigation.sherlock_execution ??
+    ((investigation.source_executions?.find(
+      (se) => se.source_id === "username.sherlock_engine"
+    )?.response_metadata?.sherlock_execution as SherlockExecutionReport | undefined) ??
+      null);
+  const sherlockSiteResults = (sherlockExecution?.site_results || []).filter((site) => {
+    if (sherlockStatusFilter !== "all") {
+      if (sherlockStatusFilter === "issues") {
+        if (
+          !["blocked", "rate_limited", "timeout", "unavailable", "error"].includes(
+            site.status
+          )
+        ) {
+          return false;
+        }
+      } else if (site.status !== sherlockStatusFilter) {
+        return false;
+      }
+    }
+    const q = sherlockSiteSearch.trim().toLowerCase();
+    if (
+      q &&
+      !site.site_name.toLowerCase().includes(q) &&
+      !site.category.toLowerCase().includes(q) &&
+      !site.source_id.toLowerCase().includes(q)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const sherlockPageSize = 15;
+  const sherlockTotalPages = Math.max(
+    1,
+    Math.ceil(sherlockSiteResults.length / sherlockPageSize)
+  );
+  const safeSherlockPage = Math.min(sherlockPage, sherlockTotalPages);
+  const visibleSherlockSites = sherlockSiteResults.slice(
+    (safeSherlockPage - 1) * sherlockPageSize,
+    safeSherlockPage * sherlockPageSize
   );
   const rawPageSize = 12;
   const rawTotalPages = Math.max(1, Math.ceil(rawRows.length / rawPageSize));
@@ -940,6 +986,226 @@ export function DossierPage({
 
       {tab === "raw" && (
         <div style={{ display: "grid", gap: 22 }}>
+          {sherlockExecution && (
+            <div className="pan">
+              <div className="ph">
+                <div>
+                  <h3>Sherlock Single-Engine Execution</h3>
+                  <span className="mut" style={{ fontSize: 12 }}>
+                    Pinned upstream {sherlockExecution.dataset_version} (
+                    {sherlockExecution.upstream_commit_sha.slice(0, 7)}) ·{" "}
+                    {sherlockExecution.total_imported} imported ·{" "}
+                    {sherlockExecution.enabled_sites} enabled ·{" "}
+                    {sherlockExecution.eligible_for_investigation} eligible
+                  </span>
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="tag ac">
+                    {sherlockExecution.attempted} attempted /{" "}
+                    {sherlockExecution.remaining} remaining
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={() => setSherlockExpanded((v) => !v)}
+                  >
+                    {sherlockExpanded ? "Collapse site details" : "Inspect per-site results"}
+                  </button>
+                </div>
+              </div>
+              <div className="sum" style={{ border: 0 }}>
+                <div>
+                  <span className="lbl">Matches (Found)</span>
+                  <b style={{ color: "var(--ok)" }}>{sherlockExecution.found}</b>
+                </div>
+                <div>
+                  <span className="lbl">Inconclusive Candidates</span>
+                  <b style={{ color: "var(--warn)" }}>{sherlockExecution.inconclusive}</b>
+                </div>
+                <div>
+                  <span className="lbl">No Match</span>
+                  <b className="mut">{sherlockExecution.not_found}</b>
+                </div>
+                <div>
+                  <span className="lbl">Blocked / Rate-Limited</span>
+                  <b style={{ color: "var(--bad)" }}>
+                    {sherlockExecution.blocked + sherlockExecution.rate_limited}
+                  </b>
+                </div>
+                <div>
+                  <span className="lbl">Timeout / Error / Skipped</span>
+                  <b className="mut">
+                    {sherlockExecution.timeout +
+                      sherlockExecution.unavailable +
+                      sherlockExecution.error +
+                      sherlockExecution.skipped}
+                  </b>
+                </div>
+                <div>
+                  <span className="lbl">Engine Duration</span>
+                  <b>{(sherlockExecution.duration_ms / 1000).toFixed(2)}s</b>
+                </div>
+              </div>
+
+              {sherlockExpanded && (
+                <div style={{ borderTop: "1px solid var(--bd)", paddingTop: 14 }}>
+                  <div
+                    className="fb"
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    }}
+                  >
+                    <div className="chips">
+                      {(
+                        [
+                          ["all", "All"],
+                          ["found", "Found"],
+                          ["inconclusive", "Inconclusive"],
+                          ["not_found", "Not found"],
+                          ["issues", "Blocked / Rate / Err"],
+                          ["skipped", "Skipped"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`chip ${sherlockStatusFilter === id ? "on" : ""}`}
+                          onClick={() => {
+                            setSherlockStatusFilter(id);
+                            setSherlockPage(1);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      className="inp"
+                      style={{ maxWidth: 240 }}
+                      value={sherlockSiteSearch}
+                      onChange={(e) => {
+                        setSherlockSiteSearch(e.target.value);
+                        setSherlockPage(1);
+                      }}
+                      placeholder="Filter site or category..."
+                    />
+                  </div>
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Site</th>
+                          <th>Category</th>
+                          <th>Status</th>
+                          <th>HTTP</th>
+                          <th>Rule &amp; Evidence</th>
+                          <th>Duration</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleSherlockSites.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="mut"
+                              style={{ textAlign: "center", padding: 18 }}
+                            >
+                              No Sherlock site records match this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          visibleSherlockSites.map((s) => (
+                            <tr key={s.source_id}>
+                              <td>
+                                <a
+                                  href={s.profile_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ color: "var(--ac)", fontWeight: 600 }}
+                                >
+                                  {s.site_name}
+                                </a>
+                                <div className="m mut" style={{ fontSize: 11 }}>
+                                  {s.source_id}
+                                </div>
+                              </td>
+                              <td>
+                                <span>{s.category}</span>
+                                {s.category_inferred && (
+                                  <div className="m mut" style={{ fontSize: 10 }}>
+                                    inferred
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                <span
+                                  className={`st ${
+                                    s.status === "found"
+                                      ? "ok"
+                                      : s.status === "inconclusive"
+                                        ? "warn"
+                                        : s.status === "not_found" || s.status === "skipped"
+                                          ? "nm"
+                                          : "bad"
+                                  }`}
+                                >
+                                  {s.status}
+                                </span>
+                              </td>
+                              <td className="m">{s.http_status ?? "—"}</td>
+                              <td style={{ maxWidth: 360 }}>
+                                <div className="m" style={{ fontSize: 11 }}>
+                                  {s.validation_rule}
+                                </div>
+                                <div className="mut" style={{ fontSize: 11 }}>
+                                  {s.evidence_summary}
+                                </div>
+                              </td>
+                              <td className="m mut">{s.duration_ms.toFixed(0)}ms</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {sherlockSiteResults.length > sherlockPageSize && (
+                    <div className="pg">
+                      <span>
+                        Showing {(safeSherlockPage - 1) * sherlockPageSize + 1}–
+                        {Math.min(
+                          safeSherlockPage * sherlockPageSize,
+                          sherlockSiteResults.length
+                        )}{" "}
+                        of {sherlockSiteResults.length} site checks
+                      </span>
+                      <div className="pgb">
+                        <button
+                          type="button"
+                          disabled={safeSherlockPage <= 1}
+                          onClick={() => setSherlockPage((p) => Math.max(1, p - 1))}
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeSherlockPage >= sherlockTotalPages}
+                          onClick={() =>
+                            setSherlockPage((p) => Math.min(sherlockTotalPages, p + 1))
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="pan">
             <div className="ph">
               <h3>Raw Evidence &amp; Sources</h3>
