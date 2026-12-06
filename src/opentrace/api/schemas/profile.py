@@ -66,6 +66,12 @@ class AccountMetadataSchema(BaseModel):
     followers_count: int | None = Field(default=None, description="Follower count")
     following_count: int | None = Field(default=None, description="Following count")
     public_repos_count: int | None = Field(default=None, description="Repositories or projects")
+    language: str | None = Field(default=None, description="Observed profile or page language")
+    country: str | None = Field(default=None, description="Observed profile country")
+    bio_links: list[str] = Field(
+        default_factory=list,
+        description="Outbound profile or bio links extracted from page metadata",
+    )
     created_at: datetime | None = Field(
         default=None, description="Platform-exposed account creation date"
     )
@@ -136,6 +142,9 @@ class UnifiedIntelligenceProfile(BaseModel):
     biographies: list[ProfileAttributeSchema] = Field(default_factory=list)
     locations: list[ProfileAttributeSchema] = Field(default_factory=list)
     websites_and_social: list[ProfileAttributeSchema] = Field(default_factory=list)
+    languages: list[ProfileAttributeSchema] = Field(default_factory=list)
+    countries: list[ProfileAttributeSchema] = Field(default_factory=list)
+    external_user_ids: list[ProfileAttributeSchema] = Field(default_factory=list)
     professional_affiliations: list[ProfileAttributeSchema] = Field(default_factory=list)
     account_statistics: dict[str, Any] = Field(default_factory=dict)
     accounts: list[AccountMetadataSchema] = Field(default_factory=list)

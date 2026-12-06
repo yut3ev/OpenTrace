@@ -7,6 +7,7 @@ import type {
   DirectSearchLink,
   Finding,
   Investigation,
+  MaigretExecutionReport,
   ModuleInfo,
   SherlockExecutionReport,
   TargetType,
@@ -47,6 +48,10 @@ export function DossierPage({
   const [sherlockStatusFilter, setSherlockStatusFilter] = useState<string>("all");
   const [sherlockSiteSearch, setSherlockSiteSearch] = useState("");
   const [sherlockPage, setSherlockPage] = useState(1);
+  const [maigretExpanded, setMaigretExpanded] = useState(false);
+  const [maigretStatusFilter, setMaigretStatusFilter] = useState<string>("all");
+  const [maigretSiteSearch, setMaigretSiteSearch] = useState("");
+  const [maigretPage, setMaigretPage] = useState(1);
   const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
 
   const targetDisplay = useMemo(() => {
@@ -334,6 +339,47 @@ export function DossierPage({
     (safeSherlockPage - 1) * sherlockPageSize,
     safeSherlockPage * sherlockPageSize
   );
+  const maigretExecution: MaigretExecutionReport | null =
+    investigation.maigret_execution ??
+    ((investigation.source_executions?.find(
+      (se) => se.source_id === "username.maigret_engine"
+    )?.response_metadata?.maigret_execution as MaigretExecutionReport | undefined) ??
+      null);
+  const maigretSiteResults = (maigretExecution?.site_results || []).filter((site) => {
+    if (maigretStatusFilter !== "all") {
+      if (maigretStatusFilter === "issues") {
+        if (
+          !["blocked", "rate_limited", "timeout", "unavailable", "error"].includes(
+            site.status
+          )
+        ) {
+          return false;
+        }
+      } else if (site.status !== maigretStatusFilter) {
+        return false;
+      }
+    }
+    const q = maigretSiteSearch.trim().toLowerCase();
+    if (
+      q &&
+      !site.site_name.toLowerCase().includes(q) &&
+      !site.category.toLowerCase().includes(q) &&
+      !site.source_id.toLowerCase().includes(q)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const maigretPageSize = 15;
+  const maigretTotalPages = Math.max(
+    1,
+    Math.ceil(maigretSiteResults.length / maigretPageSize)
+  );
+  const safeMaigretPage = Math.min(maigretPage, maigretTotalPages);
+  const visibleMaigretSites = maigretSiteResults.slice(
+    (safeMaigretPage - 1) * maigretPageSize,
+    safeMaigretPage * maigretPageSize
+  );
   const rawPageSize = 12;
   const rawTotalPages = Math.max(1, Math.ceil(rawRows.length / rawPageSize));
   const safeRawPage = Math.min(rawPage, rawTotalPages);
@@ -438,6 +484,9 @@ export function DossierPage({
             (investigation.unified_profile.biographies.length > 0 ||
               investigation.unified_profile.locations.length > 0 ||
               investigation.unified_profile.websites_and_social.length > 0 ||
+              (investigation.unified_profile.languages || []).length > 0 ||
+              (investigation.unified_profile.countries || []).length > 0 ||
+              (investigation.unified_profile.external_user_ids || []).length > 0 ||
               investigation.unified_profile.accounts.some(
                 (a) => (a.public_emails || []).length > 0
               )) && (
@@ -483,6 +532,39 @@ export function DossierPage({
                         <dd className="m" style={{ fontSize: 12 }}>
                           {investigation.unified_profile.websites_and_social
                             .map((w) => w.value)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                    {(investigation.unified_profile.external_user_ids || [])
+                      .length > 0 && (
+                      <>
+                        <dt>External User IDs</dt>
+                        <dd className="m" style={{ fontSize: 12 }}>
+                          {(investigation.unified_profile.external_user_ids || [])
+                            .map((u) => `${u.value} (${u.source_platform})`)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                    {(investigation.unified_profile.languages || []).length >
+                      0 && (
+                      <>
+                        <dt>Observed languages</dt>
+                        <dd className="m" style={{ fontSize: 12 }}>
+                          {(investigation.unified_profile.languages || [])
+                            .map((l) => `${l.value} (${l.source_platform})`)
+                            .join(" · ")}
+                        </dd>
+                      </>
+                    )}
+                    {(investigation.unified_profile.countries || []).length >
+                      0 && (
+                      <>
+                        <dt>Observed countries</dt>
+                        <dd className="m" style={{ fontSize: 12 }}>
+                          {(investigation.unified_profile.countries || [])
+                            .map((c) => `${c.value} (${c.source_platform})`)
                             .join(" · ")}
                         </dd>
                       </>
@@ -570,6 +652,17 @@ export function DossierPage({
                               {f.matched_identifier || targetDisplay}
                             </code>
                             {disp && <small>{disp}</small>}
+                            {Boolean(
+                              f.data?.account_id ||
+                                f.data?.language ||
+                                f.data?.country
+                            ) && (
+                              <div className="m mut" style={{ fontSize: 11, marginTop: 2 }}>
+                                {f.data?.account_id ? `ID:${String(f.data.account_id)} ` : ""}
+                                {f.data?.language ? `Lang:${String(f.data.language)} ` : ""}
+                                {f.data?.country ? `Country:${String(f.data.country)}` : ""}
+                              </div>
+                            )}
                           </td>
                           <td>
                             <span
@@ -1194,6 +1287,229 @@ export function DossierPage({
                           disabled={safeSherlockPage >= sherlockTotalPages}
                           onClick={() =>
                             setSherlockPage((p) => Math.min(sherlockTotalPages, p + 1))
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {maigretExecution && (
+            <div className="pan">
+              <div className="ph">
+                <div>
+                  <h3>Maigret Full Database Execution</h3>
+                  <span className="mut" style={{ fontSize: 12 }}>
+                    Pinned upstream {maigretExecution.dataset_version} (
+                    {maigretExecution.upstream_commit_sha.slice(0, 7)}) ·{" "}
+                    {maigretExecution.total_imported.toLocaleString()} imported ·{" "}
+                    {maigretExecution.excluded_overlaps} Sherlock/WMN overlaps skipped ·{" "}
+                    {maigretExecution.profiles_with_extracted_metadata} enriched profiles
+                  </span>
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="tag ac">
+                    {maigretExecution.attempted} attempted /{" "}
+                    {maigretExecution.remaining} remaining
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={() => setMaigretExpanded((v) => !v)}
+                  >
+                    {maigretExpanded ? "Collapse site details" : "Inspect per-site results"}
+                  </button>
+                </div>
+              </div>
+              <div className="sum" style={{ border: 0 }}>
+                <div>
+                  <span className="lbl">Matches (Found)</span>
+                  <b style={{ color: "var(--ok)" }}>{maigretExecution.found}</b>
+                </div>
+                <div>
+                  <span className="lbl">Inconclusive Candidates</span>
+                  <b style={{ color: "var(--warn)" }}>{maigretExecution.inconclusive}</b>
+                </div>
+                <div>
+                  <span className="lbl">No Match</span>
+                  <b className="mut">{maigretExecution.not_found}</b>
+                </div>
+                <div>
+                  <span className="lbl">Overlaps Skipped</span>
+                  <b className="mut">{maigretExecution.excluded_overlaps}</b>
+                </div>
+                <div>
+                  <span className="lbl">Blocked / Err / Skipped</span>
+                  <b style={{ color: "var(--bad)" }}>
+                    {maigretExecution.blocked +
+                      maigretExecution.rate_limited +
+                      maigretExecution.timeout +
+                      maigretExecution.error +
+                      maigretExecution.skipped}
+                  </b>
+                </div>
+                <div>
+                  <span className="lbl">Engine Duration</span>
+                  <b>{(maigretExecution.duration_ms / 1000).toFixed(2)}s</b>
+                </div>
+              </div>
+
+              {maigretExpanded && (
+                <div style={{ borderTop: "1px solid var(--bd)", paddingTop: 14 }}>
+                  <div
+                    className="fb"
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    }}
+                  >
+                    <div className="chips">
+                      {(
+                        [
+                          ["all", "All"],
+                          ["found", "Found"],
+                          ["inconclusive", "Inconclusive"],
+                          ["not_found", "Not found"],
+                          ["issues", "Blocked / Rate / Err"],
+                          ["skipped", "Skipped"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`chip ${maigretStatusFilter === id ? "on" : ""}`}
+                          onClick={() => {
+                            setMaigretStatusFilter(id);
+                            setMaigretPage(1);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      className="inp"
+                      style={{ maxWidth: 240 }}
+                      value={maigretSiteSearch}
+                      onChange={(e) => {
+                        setMaigretSiteSearch(e.target.value);
+                        setMaigretPage(1);
+                      }}
+                      placeholder="Filter Maigret site or category..."
+                    />
+                  </div>
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Site</th>
+                          <th>Category</th>
+                          <th>Status</th>
+                          <th>HTTP</th>
+                          <th>Extracted Metadata &amp; Rule</th>
+                          <th>Duration</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleMaigretSites.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="mut"
+                              style={{ textAlign: "center", padding: 18 }}
+                            >
+                              No Maigret site records match this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          visibleMaigretSites.map((s) => {
+                            const em = s.extracted_metadata;
+                            return (
+                              <tr key={s.source_id}>
+                                <td>
+                                  <a
+                                    href={s.profile_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ color: "var(--ac)", fontWeight: 600 }}
+                                  >
+                                    {s.site_name}
+                                  </a>
+                                  <div className="m mut" style={{ fontSize: 11 }}>
+                                    {s.source_id}
+                                  </div>
+                                </td>
+                                <td>{s.category}</td>
+                                <td>
+                                  <span
+                                    className={`st ${
+                                      s.status === "found"
+                                        ? "ok"
+                                        : s.status === "inconclusive"
+                                          ? "warn"
+                                          : s.status === "not_found" || s.status === "skipped"
+                                            ? "nm"
+                                            : "bad"
+                                    }`}
+                                  >
+                                    {s.status}
+                                  </span>
+                                </td>
+                                <td className="m">{s.http_status ?? "—"}</td>
+                                <td style={{ maxWidth: 380 }}>
+                                  {em && (em.user_id || em.language || em.country || (em.bio_links && em.bio_links.length > 0)) && (
+                                    <div className="m" style={{ fontSize: 11, color: "var(--ok)", marginBottom: 2 }}>
+                                      {em.user_id ? `ID:${em.user_id} ` : ""}
+                                      {em.language ? `Lang:${em.language} ` : ""}
+                                      {em.country ? `Country:${em.country} ` : ""}
+                                      {em.bio_links && em.bio_links.length > 0 ? `Links:${em.bio_links.length}` : ""}
+                                    </div>
+                                  )}
+                                  <div className="m" style={{ fontSize: 11 }}>
+                                    {s.validation_rule}
+                                  </div>
+                                  <div className="mut" style={{ fontSize: 11 }}>
+                                    {s.evidence_summary}
+                                  </div>
+                                </td>
+                                <td className="m mut">{s.duration_ms.toFixed(0)}ms</td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {maigretSiteResults.length > maigretPageSize && (
+                    <div className="pg">
+                      <span>
+                        Showing {(safeMaigretPage - 1) * maigretPageSize + 1}–
+                        {Math.min(
+                          safeMaigretPage * maigretPageSize,
+                          maigretSiteResults.length
+                        )}{" "}
+                        of {maigretSiteResults.length} site checks
+                      </span>
+                      <div className="pgb">
+                        <button
+                          type="button"
+                          disabled={safeMaigretPage <= 1}
+                          onClick={() => setMaigretPage((p) => Math.max(1, p - 1))}
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeMaigretPage >= maigretTotalPages}
+                          onClick={() =>
+                            setMaigretPage((p) => Math.min(maigretTotalPages, p + 1))
                           }
                         >
                           Next

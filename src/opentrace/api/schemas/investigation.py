@@ -90,6 +90,36 @@ class InvestigationRequest(BaseModel):
         default=False,
         description="Include NSFW Sherlock site definitions (excluded by default)",
     )
+    maigret_enabled: bool = Field(
+        default=True,
+        description="Enable the unified Maigret full site database engine for username investigations",
+    )
+    maigret_categories: list[str] | None = Field(
+        default=None,
+        description="Optional list of Maigret categories to include when scanning",
+    )
+    maigret_excluded_sites: list[str] = Field(
+        default_factory=list,
+        description="Maigret site names or source_ids to exclude from this investigation",
+    )
+    maigret_include_nsfw: bool = Field(
+        default=False,
+        description="Include NSFW Maigret site definitions (excluded by default)",
+    )
+    maigret_include_engines: bool = Field(
+        default=False,
+        description="Include forum/CMS engine-based Maigret sites beyond curated direct sites",
+    )
+    maigret_dedup_overlaps: bool = Field(
+        default=True,
+        description="Exclude Maigret sites already covered by Sherlock or WhatsMyName",
+    )
+    maigret_max_sites: int | None = Field(
+        default=None,
+        ge=0,
+        le=20000,
+        description="Optional site limit ordered by popularity (0 = all eligible sites)",
+    )
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:
@@ -206,6 +236,10 @@ class InvestigationResponse(BaseModel):
     sherlock_execution: dict[str, Any] | None = Field(
         default=None,
         description="Granular Sherlock single-engine accounting and per-site execution summary",
+    )
+    maigret_execution: dict[str, Any] | None = Field(
+        default=None,
+        description="Granular Maigret single-engine accounting, overlap dedup, and extracted profile metadata summary",
     )
 
     model_config = {"from_attributes": True}

@@ -39,6 +39,13 @@ export interface InvestigationRequest {
   sherlock_categories?: string[];
   sherlock_excluded_sites?: string[];
   sherlock_include_nsfw?: boolean;
+  maigret_enabled?: boolean;
+  maigret_categories?: string[];
+  maigret_excluded_sites?: string[];
+  maigret_include_nsfw?: boolean;
+  maigret_include_engines?: boolean;
+  maigret_dedup_overlaps?: boolean;
+  maigret_max_sites?: number;
 }
 
 export interface Finding {
@@ -136,6 +143,92 @@ export interface Investigation {
   cancellation_reason?: string;
   unified_profile?: UnifiedIntelligenceProfile | null;
   sherlock_execution?: SherlockExecutionReport | null;
+  maigret_execution?: MaigretExecutionReport | null;
+}
+
+export interface MaigretMeta {
+  engine_id: string;
+  upstream_repo: string;
+  upstream_commit_sha: string;
+  upstream_commit_date: string;
+  dataset_version: string;
+  imported_at: string;
+  license: string;
+  license_notice: string;
+  sha256: string;
+  total_imported: number;
+  valid_enabled: number;
+  direct_unique_default: number;
+  all_unique_default: number;
+  eligible_with_filters: number;
+  overlap_sherlock: number;
+  overlap_whatsmyname: number;
+  nsfw_sites: number;
+  categories_order: string[];
+  category_counts: Record<string, number>;
+}
+
+export interface MaigretSiteResult {
+  source_id: string;
+  site_name: string;
+  category: string;
+  category_source: string;
+  category_inferred: boolean;
+  nsfw: boolean;
+  is_engine_based: boolean;
+  status: string;
+  profile_url: string;
+  probe_url: string;
+  http_status?: number | null;
+  validation_rule: string;
+  evidence_summary: string;
+  confidence: string;
+  verification_status: string;
+  url_verification_status?: string;
+  extracted_metadata?: {
+    user_id?: string;
+    language?: string;
+    country?: string;
+    location?: string;
+    bio_links?: string[];
+    display_name?: string;
+    bio?: string;
+    avatar_url?: string;
+  };
+  timestamp: string;
+  duration_ms: number;
+}
+
+export interface MaigretExecutionReport {
+  engine_id: string;
+  username: string;
+  upstream_commit_sha: string;
+  dataset_version: string;
+  dataset_sha256: string;
+  total_imported: number;
+  enabled_sites: number;
+  eligible_for_investigation: number;
+  excluded_overlaps: number;
+  attempted: number;
+  remaining: number;
+  successful: number;
+  found: number;
+  not_found: number;
+  inconclusive: number;
+  rate_limited: number;
+  blocked: number;
+  timeout: number;
+  unavailable: number;
+  error: number;
+  skipped: number;
+  profiles_with_extracted_metadata: number;
+  resumed_from_checkpoint?: number;
+  cancelled?: boolean;
+  duration_ms: number;
+  dedup_overlaps: boolean;
+  include_engines: boolean;
+  include_nsfw: boolean;
+  site_results: MaigretSiteResult[];
 }
 
 export interface SherlockMeta {
@@ -347,6 +440,9 @@ export interface AccountMetadata {
   followers_count?: number;
   following_count?: number;
   public_repos_count?: number;
+  language?: string;
+  country?: string;
+  bio_links?: string[];
   created_at?: string;
   updated_at?: string;
   first_observed_at: string;
@@ -681,6 +777,9 @@ export interface UnifiedIntelligenceProfile {
   biographies: ProfileAttribute[];
   locations: ProfileAttribute[];
   websites_and_social: ProfileAttribute[];
+  languages?: ProfileAttribute[];
+  countries?: ProfileAttribute[];
+  external_user_ids?: ProfileAttribute[];
   professional_affiliations: ProfileAttribute[];
   account_statistics: Record<string, any>;
   accounts: AccountMetadata[];

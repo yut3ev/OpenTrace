@@ -180,6 +180,7 @@ def create_app() -> FastAPI:
     from opentrace.api.routes.cases import router as cases_router
     from opentrace.api.routes.cti import router as cti_router
     from opentrace.api.routes.geoint import router as geoint_router
+    from opentrace.api.routes.maigret import router as maigret_router
     from opentrace.api.routes.monitoring import router as monitoring_router
     from opentrace.api.routes.sherlock import router as sherlock_router
     from opentrace.api.routes.tokens import router as tokens_router
@@ -192,6 +193,7 @@ def create_app() -> FastAPI:
     v1_router.include_router(cases_router)
     v1_router.include_router(cti_router)
     v1_router.include_router(geoint_router)
+    v1_router.include_router(maigret_router)
     v1_router.include_router(monitoring_router)
     v1_router.include_router(sherlock_router)
     v1_router.include_router(modules_router)

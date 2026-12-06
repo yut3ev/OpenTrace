@@ -11,6 +11,8 @@ import type {
   GoSearchDetails,
   Investigation,
   InvestigationRequest,
+  MaigretExecutionReport,
+  MaigretMeta,
   ManifestSource,
   ModuleInfo,
   PasswordKAnonResponse,
@@ -100,6 +102,36 @@ export const api = {
     },
     report: (investigationId: string) =>
       request<SherlockExecutionReport>(`/sherlock/report/${encodeURIComponent(investigationId)}`),
+  },
+  maigret: {
+    meta: (params?: { includeNsfw?: boolean; excludeOverlaps?: boolean; includeEngines?: boolean }) => {
+      const q = new URLSearchParams();
+      if (params?.includeNsfw) q.set("include_nsfw", "true");
+      if (params?.excludeOverlaps === false) q.set("exclude_overlaps", "false");
+      if (params?.includeEngines) q.set("include_engines", "true");
+      const qs = q.toString();
+      return request<MaigretMeta>(`/maigret/meta${qs ? `?${qs}` : ""}`);
+    },
+    sites: (params?: {
+      category?: string;
+      include_nsfw?: boolean;
+      exclude_overlaps?: boolean;
+      include_engines?: boolean;
+      search?: string;
+      limit?: number;
+    }) => {
+      const q = new URLSearchParams();
+      if (params?.category) q.set("category", params.category);
+      if (params?.include_nsfw) q.set("include_nsfw", "true");
+      if (params?.exclude_overlaps === false) q.set("exclude_overlaps", "false");
+      if (params?.include_engines) q.set("include_engines", "true");
+      if (params?.search) q.set("search", params.search);
+      if (params?.limit) q.set("limit", String(params.limit));
+      const qs = q.toString();
+      return request<Record<string, unknown>>(`/maigret/sites${qs ? `?${qs}` : ""}`);
+    },
+    report: (investigationId: string) =>
+      request<MaigretExecutionReport>(`/maigret/report/${encodeURIComponent(investigationId)}`),
   },
   stats: () => request<PlatformStats>("/stats"),
 

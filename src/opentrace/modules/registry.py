@@ -153,6 +153,7 @@ from opentrace.modules.usernames.gosearch_provider import (
     load_gosearch_site_adapters,
 )
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
+from opentrace.modules.usernames.maigret_engine_provider import MaigretEngineModule
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
     BloggerUsernameModule,
@@ -677,6 +678,11 @@ def get_default_registry() -> ModuleRegistry:
         # UNIFIED SHERLOCK SITE DATABASE ENGINE (MIT, 481 sites in 1 engine)
         # ------------------------------------------------------------------
         reg.register(SherlockEngineModule())
+
+        # ------------------------------------------------------------------
+        # UNIFIED MAIGRET SITE DATABASE ENGINE (MIT, 16k+ sites in 1 engine)
+        # ------------------------------------------------------------------
+        reg.register(MaigretEngineModule())
 
         _default_registry = reg
     return _default_registry

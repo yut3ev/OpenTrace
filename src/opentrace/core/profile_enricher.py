@@ -45,9 +45,13 @@ class ProfileEnricher:
         bios: list[ProfileAttributeSchema] = []
         locations: list[ProfileAttributeSchema] = []
         websites: list[ProfileAttributeSchema] = []
+        languages: list[ProfileAttributeSchema] = []
+        countries: list[ProfileAttributeSchema] = []
+        external_user_ids: list[ProfileAttributeSchema] = []
         geo_points: list[dict[str, Any]] = []
         seen_media_urls: set[str] = set()
         seen_updated_keys: set[tuple[str, str]] = set()
+        seen_website_vals: set[str] = set()
 
         def _parse_ts(raw: Any) -> datetime | None:
             if not raw:
@@ -128,6 +132,18 @@ class ProfileEnricher:
             avatar_url = data.get("avatar_url")
             location = data.get("location")
             website = data.get("website")
+            ext_user_id = (
+                str(data.get("account_id") or data.get("user_id") or data.get("id") or "").strip()
+                or None
+            )
+            language_val = str(data.get("language") or "").strip() or None
+            country_val = str(data.get("country") or "").strip() or None
+            raw_bio_links = data.get("bio_links")
+            bio_links_list: list[str] = (
+                [str(u).strip() for u in raw_bio_links if isinstance(u, str) and u.strip()]
+                if isinstance(raw_bio_links, list)
+                else []
+            )
             observed_at = f.get("observed_at") or datetime.now(UTC)
 
             if isinstance(observed_at, str):
@@ -342,6 +358,18 @@ class ProfileEnricher:
                         existing_acc.location = location
                     if not existing_acc.website and website:
                         existing_acc.website = website
+                    if not existing_acc.account_id and ext_user_id:
+                        existing_acc.account_id = ext_user_id
+                    if not existing_acc.language and language_val:
+                        existing_acc.language = language_val
+                    if not existing_acc.country and country_val:
+                        existing_acc.country = country_val
+                    if bio_links_list:
+                        existing_set = {u.lower() for u in existing_acc.bio_links}
+                        for bl in bio_links_list:
+                            if bl.lower() not in existing_set:
+                                existing_acc.bio_links.append(bl)
+                                existing_set.add(bl.lower())
                     if not existing_acc.created_at and created_at_dt is not None:
                         existing_acc.created_at = created_at_dt
                     _emit_lifecycle_events(
@@ -355,19 +383,22 @@ class ProfileEnricher:
                 else:
                     account = AccountMetadataSchema(
                         platform=platform,
-                        account_id=str(data.get("account_id") or data.get("id") or ""),
+                        account_id=ext_user_id or "",
                         username=username,
                         display_name=display_name,
                         profile_url=profile_url,
                         avatar_url=avatar_url,
                         bio=bio,
-                        location=location,
+                        location=location or country_val,
                         website=website,
                         account_type=data.get("account_type", "individual"),
                         followers_count=data.get("followers") or data.get("followers_count"),
                         following_count=data.get("following") or data.get("following_count"),
                         public_repos_count=data.get("public_repos")
                         or data.get("public_repos_count"),
+                        language=language_val,
+                        country=country_val,
+                        bio_links=bio_links_list,
                         created_at=created_at_dt,
                         first_observed_at=observed_at,
                     )
@@ -427,22 +458,79 @@ class ProfileEnricher:
                 if pt:
                     geo_points.append(pt.to_dict())
 
-            # 4. Extract Website / Social Links (ONLY from genuine accounts)
-            if is_account and website:
-                websites.append(
+            # 4. Extract Website / Bio Links (ONLY from genuine accounts)
+            if is_account:
+                all_links = ([website] if website else []) + bio_links_list
+                for link_val in all_links:
+                    low_link = str(link_val).strip().lower()
+                    if not low_link or low_link in seen_website_vals:
+                        continue
+                    seen_website_vals.add(low_link)
+                    websites.append(
+                        ProfileAttributeSchema(
+                            field_name="bio_link" if link_val in bio_links_list else "website",
+                            value=link_val,
+                            source_platform=platform,
+                            source_url=profile_url,
+                            collection_timestamp=observed_at,
+                            extraction_method=ExtractionMethod.declared,
+                            confidence_score=0.95,
+                            verification_status=AttributeStatus.verified,
+                            visibility_classification=AttributeVisibility.public,
+                            evidence_reference=f.get("evidence_hash"),
+                        )
+                    )
+
+            # 4b. Extract External User IDs, Languages, and Countries from Maigret/API accounts
+            if is_account and ext_user_id:
+                external_user_ids.append(
                     ProfileAttributeSchema(
-                        field_name="website",
-                        value=website,
+                        field_name="user_id",
+                        value=ext_user_id,
                         source_platform=platform,
                         source_url=profile_url,
                         collection_timestamp=observed_at,
-                        extraction_method=ExtractionMethod.declared,
-                        confidence_score=0.95,
-                        verification_status=AttributeStatus.verified,
+                        extraction_method=ExtractionMethod.html_metadata,
+                        confidence_score=0.9,
+                        verification_status=AttributeStatus.observed,
                         visibility_classification=AttributeVisibility.public,
                         evidence_reference=f.get("evidence_hash"),
                     )
                 )
+            if is_account and language_val:
+                languages.append(
+                    ProfileAttributeSchema(
+                        field_name="language",
+                        value=language_val,
+                        source_platform=platform,
+                        source_url=profile_url,
+                        collection_timestamp=observed_at,
+                        extraction_method=ExtractionMethod.html_metadata,
+                        confidence_score=0.85,
+                        verification_status=AttributeStatus.observed,
+                        visibility_classification=AttributeVisibility.public,
+                        evidence_reference=f.get("evidence_hash"),
+                    )
+                )
+            if is_account and country_val:
+                countries.append(
+                    ProfileAttributeSchema(
+                        field_name="country",
+                        value=country_val,
+                        source_platform=platform,
+                        source_url=profile_url,
+                        collection_timestamp=observed_at,
+                        extraction_method=ExtractionMethod.html_metadata,
+                        confidence_score=0.85,
+                        verification_status=AttributeStatus.observed,
+                        visibility_classification=AttributeVisibility.public,
+                        evidence_reference=f.get("evidence_hash"),
+                    )
+                )
+                if not location:
+                    pt_c = self.geoint.geocode_location(country_val, platform)
+                    if pt_c:
+                        geo_points.append(pt_c.to_dict())
 
             # 5. Extract Media Items (ONLY from genuine accounts)
             if is_account and avatar_url and avatar_url not in seen_media_urls:
@@ -539,6 +627,9 @@ class ProfileEnricher:
             biographies=bios,
             locations=locations,
             websites_and_social=websites,
+            languages=languages,
+            countries=countries,
+            external_user_ids=external_user_ids,
             professional_affiliations=[],
             account_statistics=stats,
             accounts=accounts,

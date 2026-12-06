@@ -6,6 +6,7 @@ import type {
   Finding,
   Investigation,
   InvestigationRequest,
+  MaigretMeta,
   ModuleInfo,
   PlatformStats,
   SherlockMeta,
@@ -89,6 +90,17 @@ export function ConsolePage({
   const [sherlockIncludeNsfw, setSherlockIncludeNsfw] = useState(false);
   const [showSherlockConfig, setShowSherlockConfig] = useState(false);
 
+  // Unified Maigret Full Engine configuration (overlap dedup ON, NSFW excluded by default)
+  const [maigretMeta, setMaigretMeta] = useState<MaigretMeta | null>(null);
+  const [maigretEnabled, setMaigretEnabled] = useState(true);
+  const [maigretCategories, setMaigretCategories] = useState<string[]>([]);
+  const [maigretExcludedText, setMaigretExcludedText] = useState("");
+  const [maigretIncludeNsfw, setMaigretIncludeNsfw] = useState(false);
+  const [maigretIncludeEngines, setMaigretIncludeEngines] = useState(false);
+  const [maigretDedupOverlaps, setMaigretDedupOverlaps] = useState(true);
+  const [maigretMaxSites, setMaigretMaxSites] = useState<number>(450);
+  const [showMaigretConfig, setShowMaigretConfig] = useState(false);
+
   const [launching, setLaunching] = useState(false);
   const [dryRunResult, setDryRunResult] = useState<DryRunResponse | null>(null);
   const [streamProgress, setStreamProgress] = useState<{
@@ -129,6 +141,17 @@ export function ConsolePage({
       .then((m) => setSherlockMeta(m))
       .catch(() => undefined);
   }, [sherlockIncludeNsfw]);
+
+  useEffect(() => {
+    api.maigret
+      .meta({
+        includeNsfw: maigretIncludeNsfw,
+        excludeOverlaps: maigretDedupOverlaps,
+        includeEngines: maigretIncludeEngines,
+      })
+      .then((m) => setMaigretMeta(m))
+      .catch(() => undefined);
+  }, [maigretIncludeNsfw, maigretDedupOverlaps, maigretIncludeEngines]);
 
   useEffect(() => {
     return () => {
@@ -199,6 +222,19 @@ export function ConsolePage({
         .map((s) => s.trim())
         .filter(Boolean),
       sherlock_include_nsfw: sherlockIncludeNsfw,
+      maigret_enabled: maigretEnabled,
+      maigret_categories:
+        maigretEnabled && maigretCategories.length > 0
+          ? maigretCategories
+          : undefined,
+      maigret_excluded_sites: maigretExcludedText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      maigret_include_nsfw: maigretIncludeNsfw,
+      maigret_include_engines: maigretIncludeEngines,
+      maigret_dedup_overlaps: maigretDedupOverlaps,
+      maigret_max_sites: maigretMaxSites,
     };
 
     if (selectedCats.size < REFERENCE_CATEGORIES.length) {
@@ -1112,6 +1148,157 @@ export function ConsolePage({
                   </div>
                 )}
               </div>
+              <div className="opt" style={{ gridColumn: "1 / -1", display: "block" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <b>Maigret Full Database Engine (User ID / Lang / Country / Links)</b>
+                    <span>
+                      {maigretMeta
+                        ? `${maigretMeta.direct_unique_default.toLocaleString()} curated unique sites (${maigretMeta.total_imported.toLocaleString()} total · ${maigretMeta.overlap_sherlock + maigretMeta.overlap_whatsmyname} overlaps skipped · ${maigretMeta.dataset_version})`
+                        : "Native pinned Maigret multi-site engine with deduplication and profile extractor"}
+                    </span>
+                  </div>
+                  <div className="row" style={{ gap: 10 }}>
+                    {maigretEnabled && (
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        onClick={() => setShowMaigretConfig((v) => !v)}
+                      >
+                        {showMaigretConfig ? "Hide filters" : "Scope & filters"}
+                      </button>
+                    )}
+                    <label className="tog">
+                      <input
+                        type="checkbox"
+                        checked={maigretEnabled}
+                        onChange={(e) => setMaigretEnabled(e.target.checked)}
+                      />
+                      <i />
+                    </label>
+                  </div>
+                </div>
+                {maigretEnabled && showMaigretConfig && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      paddingTop: 12,
+                      borderTop: "1px solid var(--bd)",
+                      display: "grid",
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <span className="lbl" style={{ display: "block", marginBottom: 6 }}>
+                        Category filter ({maigretCategories.length === 0 ? "All categories" : `${maigretCategories.length} selected`})
+                      </span>
+                      <div className="chips">
+                        <button
+                          type="button"
+                          className={`chip ${maigretCategories.length === 0 ? "on" : ""}`}
+                          onClick={() => setMaigretCategories([])}
+                        >
+                          All
+                        </button>
+                        {(maigretMeta?.categories_order || [
+                          "Social Networks",
+                          "Developer Platforms",
+                          "Forums & Communities",
+                          "Gaming",
+                          "Creative & Portfolio",
+                          "Music & Media",
+                          "Blogging & Publishing",
+                          "Professional Networks",
+                          "Education & Research",
+                          "E-commerce & Marketplaces",
+                          "Other Public Platforms",
+                        ]).map((cat) => {
+                          const active = maigretCategories.includes(cat);
+                          const cnt = maigretMeta?.category_counts?.[cat];
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              className={`chip ${active ? "on" : ""}`}
+                              onClick={() =>
+                                setMaigretCategories((prev) =>
+                                  prev.includes(cat)
+                                    ? prev.filter((c) => c !== cat)
+                                    : [...prev, cat]
+                                )
+                              }
+                            >
+                              {cat}
+                              {typeof cnt === "number" ? ` (${cnt})` : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+                      <div style={{ flex: "1 1 200px" }}>
+                        <span className="lbl" style={{ display: "block", marginBottom: 4 }}>
+                          Site coverage cap (ranked by traffic)
+                        </span>
+                        <select
+                          className="inp"
+                          value={maigretMaxSites}
+                          onChange={(e) => setMaigretMaxSites(Number(e.target.value))}
+                        >
+                          <option value={250}>Top 250 unique sites (Fast)</option>
+                          <option value={450}>Top 450 unique sites (Standard)</option>
+                          <option value={1000}>Top 1,000 unique sites</option>
+                          <option value={0}>All eligible sites ({maigretMeta?.eligible_with_filters?.toLocaleString() ?? "2,236+"})</option>
+                        </select>
+                      </div>
+                      <div style={{ flex: "1 1 220px" }}>
+                        <span className="lbl" style={{ display: "block", marginBottom: 4 }}>
+                          Exclude Maigret sites (comma-separated)
+                        </span>
+                        <input
+                          className="inp"
+                          value={maigretExcludedText}
+                          onChange={(e) => setMaigretExcludedText(e.target.value)}
+                          placeholder="e.g. VK, Pikabu"
+                        />
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 16, flexWrap: "wrap", fontSize: 12, color: "var(--tx2)" }}>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={maigretDedupOverlaps}
+                          onChange={(e) => setMaigretDedupOverlaps(e.target.checked)}
+                        />
+                        Exclude overlaps with Sherlock &amp; WhatsMyName
+                      </label>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={maigretIncludeEngines}
+                          onChange={(e) => setMaigretIncludeEngines(e.target.checked)}
+                        />
+                        Include forum/CMS engines (XenForo, phpBB, WordPress — up to 14.7k sites)
+                      </label>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={maigretIncludeNsfw}
+                          onChange={(e) => setMaigretIncludeNsfw(e.target.checked)}
+                        />
+                        Include NSFW ({maigretMeta?.nsfw_sites ?? 118}, off by default)
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="row" style={{ marginTop: 22 }}>
@@ -1374,6 +1561,52 @@ export function ConsolePage({
                         activeInvestigation.sherlock_execution.rate_limited +
                         activeInvestigation.sherlock_execution.timeout +
                         activeInvestigation.sherlock_execution.error}{" "}
+                      Blocked/Err
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {activeInvestigation.maigret_execution && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    padding: "10px 14px",
+                    borderRadius: 10,
+                    border: "1px solid var(--bd)",
+                    background: "rgba(255,255,255,0.02)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    fontSize: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="tag ac">Maigret Engine</span>
+                    <span className="m mut">
+                      {activeInvestigation.maigret_execution.dataset_version} ·{" "}
+                      {activeInvestigation.maigret_execution.attempted} attempted ·{" "}
+                      {activeInvestigation.maigret_execution.excluded_overlaps} overlaps deduplicated ·{" "}
+                      {activeInvestigation.maigret_execution.profiles_with_extracted_metadata} enriched profiles
+                    </span>
+                  </div>
+                  <div className="row" style={{ gap: 10 }}>
+                    <span className="st ok">
+                      {activeInvestigation.maigret_execution.found} Found
+                    </span>
+                    <span className="st warn">
+                      {activeInvestigation.maigret_execution.inconclusive} Candidates
+                    </span>
+                    <span className="st nm">
+                      {activeInvestigation.maigret_execution.not_found} No match
+                    </span>
+                    <span className="st bad">
+                      {activeInvestigation.maigret_execution.blocked +
+                        activeInvestigation.maigret_execution.rate_limited +
+                        activeInvestigation.maigret_execution.timeout +
+                        activeInvestigation.maigret_execution.error}{" "}
                       Blocked/Err
                     </span>
                   </div>
