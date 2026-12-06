@@ -231,6 +231,7 @@ from opentrace.modules.usernames.social import (
     RedditUsernameModule,
 )
 from opentrace.modules.usernames.social_osint import (
+    GitHubGistsUsernameModule,
     MemoryLOLUsernameModule,
     ProtonMailUsernameModule,
 )
@@ -251,7 +252,7 @@ from opentrace.modules.web.archives_and_corporate import (
     WebTlsProtocolAuditModule,
     WebUrlscanIntelligenceModule,
 )
-from opentrace.modules.web.doc_metadata import WebPdfMetadataModule
+from opentrace.modules.web.doc_metadata import WebAnalyticsFaviconModule, WebPdfMetadataModule
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
@@ -430,6 +431,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(KeybaseUsernameModule())
         reg.register(MemoryLOLUsernameModule())
         reg.register(ProtonMailUsernameModule())
+        reg.register(GitHubGistsUsernameModule())
 
         # Extended Social, Creator, & Publishing
         reg.register(MediumUsernameModule())
@@ -620,6 +622,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WebCrtShCertificateModule())
         reg.register(WebUrlscanIntelligenceModule())
         reg.register(WebPdfMetadataModule())
+        reg.register(WebAnalyticsFaviconModule())
         reg.register(WebHackerTargetDnsModule())
         reg.register(WebAlienVaultOtxModule())
         reg.register(WebSecurityTxtModule())

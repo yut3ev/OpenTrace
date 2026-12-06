@@ -104,6 +104,26 @@ export function DossierPage({
   };
 
   const [liveInv, setLiveInv] = useState<Investigation | null>(null);
+  const [geoLat, setGeoLat] = useState("30.0444");
+  const [geoLon, setGeoLon] = useState("31.2357");
+  const [overpassPois, setOverpassPois] = useState<
+    Array<{ name: string; kind: string; latitude?: number; longitude?: number }>
+  >([]);
+  const [sunInfo, setSunInfo] = useState<{
+    elevation_deg: number;
+    azimuth_deg: number;
+    shadow_azimuth_deg: number;
+    shadow_to_height_ratio: number | null;
+    daylight: boolean;
+  } | null>(null);
+  const [elaResult, setElaResult] = useState<{
+    filename: string;
+    indicator?: string;
+    mean_diff?: number;
+    max_diff?: number;
+    preview_data_url?: string;
+    gps?: { latitude?: number; longitude?: number } | null;
+  } | null>(null);
   useEffect(() => {
     setLiveInv(null);
   }, [investigation?.id]);
@@ -761,15 +781,159 @@ export function DossierPage({
       )}
 
       {tab === "geo" && (
-        <div className="pan">
-          <div className="ph">
-            <h3>Geospatial GEOINT</h3>
-            <span className="tag">
-              {geoPoints.length} coordinates extracted
-            </span>
+        <div style={{ display: "grid", gap: 22 }}>
+          <div className="pan">
+            <div className="ph">
+              <h3>Geospatial GEOINT</h3>
+              <span className="tag">
+                {geoPoints.length} coordinates extracted
+              </span>
+            </div>
+            <div className="pb">
+              <GeoMapCanvas points={geoPoints} />
+            </div>
           </div>
-          <div className="pb">
-            <GeoMapCanvas points={geoPoints} />
+
+          <div className="g2">
+            <div className="pan">
+              <div className="ph">
+                <h3>OSM Overpass &amp; SunCalc</h3>
+                <span className="tag">GEOINT Enrichment</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 10 }}>
+                <div className="row" style={{ gap: 8 }}>
+                  <input
+                    className="in"
+                    style={{ flex: 1 }}
+                    placeholder="Latitude"
+                    value={geoLat}
+                    onChange={(e) => setGeoLat(e.target.value)}
+                  />
+                  <input
+                    className="in"
+                    style={{ flex: 1 }}
+                    placeholder="Longitude"
+                    value={geoLon}
+                    onChange={(e) => setGeoLon(e.target.value)}
+                  />
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn sm pri"
+                    onClick={async () => {
+                      const lat = Number(geoLat);
+                      const lon = Number(geoLon);
+                      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+                      try {
+                        const res = await api.geoint.overpass(lat, lon, 300);
+                        setOverpassPois(res.pois || []);
+                        onToast(`Found ${res.pois?.length || 0} nearby OSM landmarks`);
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : "Overpass failed");
+                      }
+                    }}
+                  >
+                    Query OSM Overpass (300m)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={async () => {
+                      const lat = Number(geoLat);
+                      const lon = Number(geoLon);
+                      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+                      try {
+                        const res = await api.geoint.suncalc(lat, lon);
+                        setSunInfo(res);
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : "SunCalc failed");
+                      }
+                    }}
+                  >
+                    Compute SunCalc
+                  </button>
+                </div>
+                {sunInfo && (
+                  <div className="mut" style={{ fontSize: 12.5 }}>
+                    Sun Elevation: <b>{sunInfo.elevation_deg}°</b> · Azimuth:{" "}
+                    <b>{sunInfo.azimuth_deg}°</b> · Shadow Azimuth:{" "}
+                    <b>{sunInfo.shadow_azimuth_deg}°</b>
+                    {sunInfo.shadow_to_height_ratio !== null &&
+                      ` · Shadow/Height: ${sunInfo.shadow_to_height_ratio}x`}
+                  </div>
+                )}
+                {overpassPois.length > 0 && (
+                  <div style={{ display: "grid", gap: 4, maxHeight: 160, overflow: "auto" }}>
+                    {overpassPois.map((p, i) => (
+                      <div key={`${p.name}-${i}`} className="row" style={{ justifyContent: "space-between", fontSize: 12.5 }}>
+                        <span>{p.name}</span>
+                        <span className="tag">{p.kind}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pan">
+              <div className="ph">
+                <h3>Image EXIF &amp; ELA Tamper Check</h3>
+                <span className="tag">Pillow ELA</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 10 }}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="in"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const res = await api.geoint.uploadExif(file);
+                      const tel = res.telemetry as { latitude?: number; longitude?: number };
+                      if (typeof tel?.latitude === "number" && typeof tel?.longitude === "number") {
+                        setGeoLat(String(tel.latitude));
+                        setGeoLon(String(tel.longitude));
+                      }
+                      setElaResult({
+                        filename: res.filename,
+                        indicator: res.ela?.indicator,
+                        mean_diff: res.ela?.mean_diff,
+                        max_diff: res.ela?.max_diff,
+                        preview_data_url: res.ela?.preview_data_url,
+                        gps:
+                          typeof tel?.latitude === "number"
+                            ? { latitude: tel.latitude, longitude: tel.longitude }
+                            : null,
+                      });
+                      onToast(`Analyzed ${res.filename}`);
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : "Image analysis failed");
+                    }
+                  }}
+                />
+                {elaResult && (
+                  <div style={{ display: "grid", gap: 8 }}>
+                    <div className="row" style={{ justifyContent: "space-between", fontSize: 12.5 }}>
+                      <span>{elaResult.filename}</span>
+                      <span className="tag ok">{elaResult.indicator || "analyzed"}</span>
+                    </div>
+                    <div className="mut" style={{ fontSize: 12 }}>
+                      Mean diff: {elaResult.mean_diff ?? "—"} · Max diff: {elaResult.max_diff ?? "—"}
+                      {elaResult.gps ? ` · GPS: ${elaResult.gps.latitude}, ${elaResult.gps.longitude}` : ""}
+                    </div>
+                    {elaResult.preview_data_url && (
+                      <img
+                        src={elaResult.preview_data_url}
+                        alt="ELA heatmap"
+                        style={{ maxWidth: "100%", maxHeight: 180, objectFit: "contain", borderRadius: 8, border: "1px solid var(--line)" }}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

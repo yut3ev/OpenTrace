@@ -349,4 +349,47 @@ export const api = {
         body: JSON.stringify({ tool, target }),
       }),
   },
+  geoint: {
+    overpass: (latitude: number, longitude: number, radius: number = 300) =>
+      request<{
+        status: string;
+        pois: Array<{ name: string; kind: string; latitude?: number; longitude?: number }>;
+      }>(
+        `/geoint/overpass?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&radius=${radius}`
+      ),
+    suncalc: (latitude: number, longitude: number, iso_time?: string) =>
+      request<{
+        timestamp_utc: string;
+        elevation_deg: number;
+        azimuth_deg: number;
+        shadow_azimuth_deg: number;
+        shadow_to_height_ratio: number | null;
+        daylight: boolean;
+      }>(
+        `/geoint/suncalc?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}${iso_time ? `&iso_time=${encodeURIComponent(iso_time)}` : ""}`
+      ),
+    uploadExif: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const token = authStorage.getToken();
+      const res = await fetch(`${API_BASE}/geoint/exif`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: form,
+      });
+      if (!res.ok) throw new Error(`EXIF upload failed (${res.status})`);
+      return (await res.json()) as {
+        filename: string;
+        telemetry: Record<string, unknown>;
+        ela?: {
+          available: boolean;
+          mean_diff?: number;
+          max_diff?: number;
+          high_diff_ratio?: number;
+          indicator?: string;
+          preview_data_url?: string;
+        };
+      };
+    },
+  },
 };

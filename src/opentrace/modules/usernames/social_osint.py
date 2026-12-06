@@ -449,3 +449,166 @@ class ProtonMailUsernameModule(OSINTModule):
                     "summary": f"ProtonMail PKS lookup failed: {type(exc).__name__}",
                 }
             ]
+
+
+class GitHubGistsUsernameModule(OSINTModule):
+    """Queries GitHub Public Gists API for exposed snippets, filenames, emails, and activity."""
+
+    _metadata = ModuleMetadata(
+        id="username.github_gists",
+        name="GitHub Public Gists",
+        version="1.0.0",
+        supported_targets=[TargetType.username],
+        source_name="GitHub Gists",
+        source_url="https://gist.github.com/{username}",
+        description="Discovers public GitHub Gists, filenames, languages, and timestamps for a username.",
+        category="GitHub Intelligence",
+        access_type="public_api",
+        is_free=True,
+        requires_api_key=False,
+        timeout=8.0,
+        limitations=["Subject to unauthenticated GitHub REST API rate limits."],
+    )
+
+    @property
+    def metadata(self) -> ModuleMetadata:
+        return self._metadata
+
+    async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        import re
+
+        settings = get_settings()
+        inv_id = (context or {}).get("investigation_id", "")
+        observed_at = datetime.now(UTC)
+        fid = str(uuid.uuid4())
+        clean = target.strip().lstrip("@")
+        url = f"https://api.github.com/users/{clean}/gists?per_page=10"
+
+        base: dict[str, Any] = {
+            "id": fid,
+            "investigation_id": inv_id,
+            "module_id": self.metadata.id,
+            "target_type": TargetType.username,
+            "target_value": target,
+            "source_name": self.metadata.source_name,
+            "source_url": f"https://gist.github.com/{clean}",
+            "category": self.metadata.category,
+            "observed_at": observed_at,
+        }
+
+        try:
+            validate_safe_url(url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
+                headers={
+                    "User-Agent": settings.user_agent,
+                    "Accept": "application/vnd.github+json",
+                },
+            ) as client:
+                res = await client.get(url)
+
+            if res.status_code == 404:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.succeeded,
+                        "confidence": Confidence.high,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"No GitHub Gists user found for {clean}.",
+                    }
+                ]
+            if res.status_code in (403, 429):
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown,
+                        "source_status": SourceStatus.rate_limited,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": "GitHub Gists API rate limit reached.",
+                    }
+                ]
+            if res.status_code != 200:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown,
+                        "source_status": SourceStatus.unavailable,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"GitHub Gists API returned HTTP {res.status_code}.",
+                    }
+                ]
+
+            gists = res.json()
+            if not isinstance(gists, list) or len(gists) == 0:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.succeeded,
+                        "confidence": Confidence.high,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": f"No public GitHub Gists published by {clean}.",
+                    }
+                ]
+
+            gist_items: list[dict[str, Any]] = []
+            exposed_emails: list[str] = []
+            email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+            for g in gists[:10]:
+                if not isinstance(g, dict):
+                    continue
+                raw_files = g.get("files")
+                files_dict: dict[str, Any] = raw_files if isinstance(raw_files, dict) else {}
+                filenames = list(files_dict.keys())
+                desc = str(g.get("description") or "")
+                for em in email_re.findall(desc):
+                    if em not in exposed_emails:
+                        exposed_emails.append(em)
+                gist_items.append(
+                    {
+                        "id": g.get("id"),
+                        "url": g.get("html_url"),
+                        "description": desc[:140],
+                        "files": filenames[:5],
+                        "created_at": g.get("created_at"),
+                        "updated_at": g.get("updated_at"),
+                    }
+                )
+
+            oldest = min((g["created_at"] for g in gist_items if g.get("created_at")), default=None)
+            latest = max((g["updated_at"] for g in gist_items if g.get("updated_at")), default=None)
+            summary = f"{len(gist_items)} public GitHub Gist(s) found for {clean}"
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.found,
+                    "source_status": SourceStatus.succeeded,
+                    "confidence": Confidence.high,
+                    "verification_status": VerificationStatus.verified,
+                    "summary": summary,
+                    "evidence_reference": compute_evidence_hash(url, 200, summary),
+                    "data": {
+                        "username": clean,
+                        "gist_count": len(gist_items),
+                        "gists": gist_items,
+                        "created_at": oldest,
+                        "updated_at": latest,
+                        "commit_emails": exposed_emails,
+                    },
+                }
+            ]
+        except Exception as exc:
+            logger.debug("GitHub Gists error for %s: %s", clean, exc)
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.unknown,
+                    "source_status": SourceStatus.unavailable,
+                    "confidence": Confidence.low,
+                    "verification_status": VerificationStatus.unverified,
+                    "summary": f"GitHub Gists lookup failed: {type(exc).__name__}",
+                }
+            ]
