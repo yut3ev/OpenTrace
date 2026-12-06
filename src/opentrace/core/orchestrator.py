@@ -275,8 +275,10 @@ class InvestigationOrchestrator:
 
             bulk_report = bulk_reports.get(mid) if bulk_reports else None
             if isinstance(bulk_report, dict):
-                sr_found = int(bulk_report.get("found") or 0)
-                sr_not_found = int(bulk_report.get("not_found") or 0)
+                sr_found = int(bulk_report.get("found") or bulk_report.get("registered") or 0)
+                sr_not_found = int(
+                    bulk_report.get("not_found") or bulk_report.get("unregistered") or 0
+                )
                 sr_attempted = int(bulk_report.get("attempted") or 0)
                 if status_str is None:
                     lifecycle = "skipped"
@@ -296,6 +298,8 @@ class InvestigationOrchestrator:
                 report_key = (
                     "sherlock_execution"
                     if mid == "username.sherlock_engine"
+                    else "email_registration_execution"
+                    if mid == "email.registration_engine"
                     else "maigret_execution"
                 )
                 records.append(
@@ -398,8 +402,10 @@ class InvestigationOrchestrator:
             # metrics when inconclusive candidates coexist with confirmed matches.
             bulk_report = bulk_reports.get(mod_id) if bulk_reports else None
             if isinstance(bulk_report, dict):
-                sr_found = int(bulk_report.get("found") or 0)
-                sr_not_found = int(bulk_report.get("not_found") or 0)
+                sr_found = int(bulk_report.get("found") or bulk_report.get("registered") or 0)
+                sr_not_found = int(
+                    bulk_report.get("not_found") or bulk_report.get("unregistered") or 0
+                )
                 sr_attempted = int(bulk_report.get("attempted") or 0)
                 if sr_found > 0:
                     st_val = "succeeded"
@@ -627,6 +633,8 @@ class InvestigationOrchestrator:
                 excluded_bulk_ids.add("username.sherlock_engine")
             if not getattr(req, "maigret_enabled", True):
                 excluded_bulk_ids.add("username.maigret_engine")
+            if not getattr(req, "email_registration_enabled", True):
+                excluded_bulk_ids.add("email.registration_engine")
             if excluded_bulk_ids:
                 module_pairs = [
                     (m, t) for m, t in module_pairs if m.metadata.id not in excluded_bulk_ids
@@ -727,6 +735,7 @@ class InvestigationOrchestrator:
             tasks = []
             sherlock_contexts: list[dict[str, Any]] = []
             maigret_contexts: list[dict[str, Any]] = []
+            email_reg_contexts: list[dict[str, Any]] = []
             for mod, target_type in module_pairs:
                 target_val = normalized_targets[target_type]
                 ctx: dict[str, Any] = {
@@ -749,11 +758,14 @@ class InvestigationOrchestrator:
                     "maigret_include_engines": getattr(req, "maigret_include_engines", False),
                     "maigret_dedup_overlaps": getattr(req, "maigret_dedup_overlaps", True),
                     "maigret_max_sites": getattr(req, "maigret_max_sites", None),
+                    "email_registration_enabled": getattr(req, "email_registration_enabled", True),
                 }
                 if mod.metadata.id == "username.sherlock_engine":
                     sherlock_contexts.append(ctx)
                 elif mod.metadata.id == "username.maigret_engine":
                     maigret_contexts.append(ctx)
+                elif mod.metadata.id == "email.registration_engine":
+                    email_reg_contexts.append(ctx)
                 tasks.append((mod, target_val, ctx))
 
             # Determine runtime limit (allow full sweeps up to 1800s so all eligible sources complete)
@@ -1157,6 +1169,9 @@ class InvestigationOrchestrator:
                 st = str(f.get("status", "unknown"))
                 by_status[st] = by_status.get(st, 0) + 1
 
+            from opentrace.modules.email.registration_engine import (
+                get_last_email_registration_report,
+            )
             from opentrace.modules.usernames.maigret_engine_provider import get_last_maigret_report
             from opentrace.modules.usernames.sherlock_engine import get_last_sherlock_report
 
@@ -1168,11 +1183,21 @@ class InvestigationOrchestrator:
                 (c.get("_maigret_report") for c in maigret_contexts if c.get("_maigret_report")),
                 None,
             ) or get_last_maigret_report(inv_id)
+            email_reg_report = next(
+                (
+                    c.get("_email_registration_report")
+                    for c in email_reg_contexts
+                    if c.get("_email_registration_report")
+                ),
+                None,
+            ) or get_last_email_registration_report(inv_id)
             bulk_reports: dict[str, dict[str, Any]] = {}
             if isinstance(sherlock_report, dict):
                 bulk_reports["username.sherlock_engine"] = sherlock_report
             if isinstance(maigret_report, dict):
                 bulk_reports["username.maigret_engine"] = maigret_report
+            if isinstance(email_reg_report, dict):
+                bulk_reports["email.registration_engine"] = email_reg_report
 
             # Compute SourceMetrics honestly
             metrics = self._calculate_metrics(
@@ -1288,6 +1313,7 @@ class InvestigationOrchestrator:
                 unified_profile=unified_profile,
                 sherlock_execution=sherlock_report,
                 maigret_execution=maigret_report,
+                email_registration_execution=email_reg_report,
             )
 
             # Persist final result

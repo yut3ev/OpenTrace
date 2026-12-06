@@ -46,6 +46,7 @@ export interface InvestigationRequest {
   maigret_include_engines?: boolean;
   maigret_dedup_overlaps?: boolean;
   maigret_max_sites?: number;
+  email_registration_enabled?: boolean;
 }
 
 export interface Finding {
@@ -144,6 +145,39 @@ export interface Investigation {
   unified_profile?: UnifiedIntelligenceProfile | null;
   sherlock_execution?: SherlockExecutionReport | null;
   maigret_execution?: MaigretExecutionReport | null;
+  email_registration_execution?: EmailRegistrationExecutionReport | null;
+}
+
+export interface EmailRegistrationServiceResult {
+  service_id: string;
+  service_name: string;
+  domain: string;
+  category: string;
+  check_kind: string;
+  status: string;
+  http_status?: number | null;
+  probe_url: string;
+  reason: string;
+  confidence: string;
+  timestamp: string;
+  duration_ms: number;
+}
+
+export interface EmailRegistrationExecutionReport {
+  engine_id: string;
+  email: string;
+  total_catalog_services: number;
+  eligible_services: number;
+  attempted: number;
+  registered: number;
+  unregistered: number;
+  rate_limited: number;
+  captcha_blocked: number;
+  unavailable: number;
+  error: number;
+  skipped: number;
+  duration_ms: number;
+  service_results: EmailRegistrationServiceResult[];
 }
 
 export interface MaigretMeta {
@@ -796,6 +830,31 @@ export interface UnifiedIntelligenceProfile {
     confidence: number;
   }>;
   cross_platform_correlations: Record<string, any>[];
+  behavioral_analytics?: {
+    has_sufficient_data: boolean;
+    total_events: number;
+    raw_timestamp_events: number;
+    peak_hour_utc?: number | null;
+    hour_histogram_utc: number[];
+    matrix_7x24: Array<{ day: string; hours: number[] }>;
+    timezone_estimation?: {
+      inferred_utc_offset_hours: number;
+      utc_offset_label: string;
+      sleep_trough_utc: string;
+      active_window_utc: string;
+      sample_events: number;
+      sleep_window_ratio: number;
+      confidence: string;
+      is_inferred: boolean;
+    } | null;
+    platform_breakdown: Array<{ platform: string; events: number; hourly: number[] }>;
+    cross_platform_temporal_correlations: Array<{
+      platform_a: string;
+      platform_b: string;
+      cosine_similarity: number;
+      interpretation: string;
+    }>;
+  } | null;
   missing_or_restricted_fields: string[];
 }
 

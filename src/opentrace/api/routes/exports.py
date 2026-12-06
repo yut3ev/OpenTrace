@@ -21,8 +21,15 @@ async def export_investigation(
     investigation_id: str,
     storage: Annotated[StorageBackend, Depends(get_storage)],
     format: Annotated[
-        str, Query(pattern="^(json|csv|html|warc|custody|stix|misp|graphml|graph_json)$")
+        str,
+        Query(
+            pattern="^(json|csv|html|pdf|evidence_zip|warc|custody|stix|misp|graphml|graph_json)$"
+        ),
     ] = "json",
+    tlp: Annotated[
+        str,
+        Query(pattern="^(WHITE|CLEAR|GREEN|AMBER|RED|white|clear|green|amber|red)$"),
+    ] = "AMBER",
     user: Annotated[dict[str, Any] | None, Depends(get_export_user)] = None,
 ) -> Response:
     """Export investigation findings as JSON, CSV, HTML, WARC, Custody, STIX 2.1, or MISP."""
@@ -44,6 +51,47 @@ async def export_investigation(
         content = export_html(record)
         media_type = "text/html; charset=utf-8"
         filename = f"opentrace-{investigation_id}.html"
+    elif fmt == "pdf":
+        from opentrace.reports.pdf_and_custody_zip import export_pdf, normalize_tlp
+
+        tlp_norm = normalize_tlp(tlp)
+        pdf_bytes = export_pdf(record, tlp=tlp_norm)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="opentrace-{investigation_id}-TLP-{tlp_norm}.pdf"'
+            },
+        )
+    elif fmt == "evidence_zip":
+        from opentrace.core.evidence_vault import get_evidence_vault
+        from opentrace.reports.pdf_and_custody_zip import export_evidence_zip, normalize_tlp
+
+        tlp_norm = normalize_tlp(tlp)
+        vault = get_evidence_vault()
+        warc_bytes = b""
+        custody_cert = None
+        try:
+            warc_bytes = vault.export_warc(investigation_id)
+        except Exception:
+            warc_bytes = b""
+        try:
+            custody_cert = vault.export_custody_certificate(investigation_id)
+        except Exception:
+            custody_cert = None
+        zip_bytes = export_evidence_zip(
+            record,
+            tlp=tlp_norm,
+            warc_bytes=warc_bytes,
+            custody_cert=custody_cert,
+        )
+        return Response(
+            content=zip_bytes,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="opentrace-{investigation_id}-evidence-TLP-{tlp_norm}.zip"'
+            },
+        )
     elif fmt == "warc":
         from opentrace.core.evidence_vault import get_evidence_vault
 

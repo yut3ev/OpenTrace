@@ -120,6 +120,10 @@ class InvestigationRequest(BaseModel):
         le=20000,
         description="Optional site limit ordered by popularity (0 = all eligible sites)",
     )
+    email_registration_enabled: bool = Field(
+        default=True,
+        description="Enable native 100+ service email registration check engine",
+    )
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:
@@ -240,6 +244,10 @@ class InvestigationResponse(BaseModel):
     maigret_execution: dict[str, Any] | None = Field(
         default=None,
         description="Granular Maigret single-engine accounting, overlap dedup, and extracted profile metadata summary",
+    )
+    email_registration_execution: dict[str, Any] | None = Field(
+        default=None,
+        description="Granular native email registration engine breakdown across checked services",
     )
 
     model_config = {"from_attributes": True}

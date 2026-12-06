@@ -152,4 +152,8 @@ class UnifiedIntelligenceProfile(BaseModel):
     media: list[ProfileMediaItem] = Field(default_factory=list)
     geo_points: list[dict[str, Any]] = Field(default_factory=list)
     cross_platform_correlations: list[dict[str, Any]] = Field(default_factory=list)
+    behavioral_analytics: dict[str, Any] | None = Field(
+        default=None,
+        description="24x7 UTC activity heatmap, sleep-trough timezone estimation, and temporal correlation",
+    )
     missing_or_restricted_fields: list[str] = Field(default_factory=list)

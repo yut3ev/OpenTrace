@@ -191,7 +191,19 @@ export const api = {
     ),
   exportInvestigation: async (
     id: string,
-    format: "json" | "csv" | "html" | "graphml" | "graph_json" | "warc" | "custody" | "stix" | "misp"
+    format:
+      | "json"
+      | "csv"
+      | "html"
+      | "pdf"
+      | "evidence_zip"
+      | "graphml"
+      | "graph_json"
+      | "warc"
+      | "custody"
+      | "stix"
+      | "misp",
+    tlp: "WHITE" | "GREEN" | "AMBER" | "RED" = "AMBER"
   ): Promise<void> => {
     const token = authStorage.getToken();
     const headers: Record<string, string> = {};
@@ -199,7 +211,7 @@ export const api = {
       headers["Authorization"] = `Bearer ${token}`;
     }
     const response = await fetch(
-      `${API_PREFIX}/investigations/${encodeURIComponent(id)}/export?format=${format}`,
+      `${API_PREFIX}/investigations/${encodeURIComponent(id)}/export?format=${format}&tlp=${tlp}`,
       { headers }
     );
     if (!response.ok) {
@@ -210,7 +222,14 @@ export const api = {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    const ext = format === "graph_json" ? "graph.json" : format;
+    const ext =
+      format === "graph_json"
+        ? "graph.json"
+        : format === "evidence_zip"
+          ? `evidence-TLP-${tlp}.zip`
+          : format === "pdf"
+            ? `TLP-${tlp}.pdf`
+            : format;
     a.download = `opentrace-${id}.${ext}`;
     document.body.appendChild(a);
     a.click();

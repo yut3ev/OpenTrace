@@ -5,6 +5,7 @@ import { GeoMapCanvas, type GeoPointData } from "../components/GeoMapCanvas";
 import { Icon } from "../components/Icons";
 import type {
   DirectSearchLink,
+  EmailRegistrationExecutionReport,
   Finding,
   Investigation,
   MaigretExecutionReport,
@@ -52,6 +53,8 @@ export function DossierPage({
   const [maigretStatusFilter, setMaigretStatusFilter] = useState<string>("all");
   const [maigretSiteSearch, setMaigretSiteSearch] = useState("");
   const [maigretPage, setMaigretPage] = useState(1);
+  const [emailRegExpanded, setEmailRegExpanded] = useState(false);
+  const [tlpLevel, setTlpLevel] = useState<"WHITE" | "GREEN" | "AMBER" | "RED">("AMBER");
   const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
 
   const targetDisplay = useMemo(() => {
@@ -102,12 +105,19 @@ export function DossierPage({
   }, [modules]);
 
   const handleExport = async (
-    format: "json" | "csv" | "html" | "graphml" | "graph_json"
+    format:
+      | "json"
+      | "csv"
+      | "html"
+      | "pdf"
+      | "evidence_zip"
+      | "graphml"
+      | "graph_json"
   ) => {
     if (!investigation) return;
     try {
-      await api.exportInvestigation(investigation.id, format);
-      onToast(`Exported ${format.toUpperCase()}`);
+      await api.exportInvestigation(investigation.id, format, tlpLevel);
+      onToast(`Exported ${format.toUpperCase()} (TLP:${tlpLevel})`);
     } catch (err) {
       onToast((err as Error).message || "Export failed");
     }
@@ -380,6 +390,14 @@ export function DossierPage({
     (safeMaigretPage - 1) * maigretPageSize,
     safeMaigretPage * maigretPageSize
   );
+  const emailRegExecution: EmailRegistrationExecutionReport | null =
+    investigation.email_registration_execution ??
+    ((investigation.source_executions?.find(
+      (se) => se.source_id === "email.registration_engine"
+    )?.response_metadata?.email_registration_execution as
+      | EmailRegistrationExecutionReport
+      | undefined) ??
+      null);
   const rawPageSize = 12;
   const rawTotalPages = Math.max(1, Math.ceil(rawRows.length / rawPageSize));
   const safeRawPage = Math.min(rawPage, rawTotalPages);
@@ -439,6 +457,34 @@ export function DossierPage({
             onClick={() => void handleExport("html")}
           >
             <Icon name="file" /> HTML Report
+          </button>
+          <select
+            className="inp"
+            style={{ width: 112, padding: "5px 8px", fontSize: 12 }}
+            value={tlpLevel}
+            onChange={(e) =>
+              setTlpLevel(e.target.value as "WHITE" | "GREEN" | "AMBER" | "RED")
+            }
+            aria-label="TLP classification marking"
+          >
+            <option value="WHITE">TLP:WHITE</option>
+            <option value="GREEN">TLP:GREEN</option>
+            <option value="AMBER">TLP:AMBER</option>
+            <option value="RED">TLP:RED</option>
+          </select>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void handleExport("pdf")}
+          >
+            <Icon name="download" /> PDF
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void handleExport("evidence_zip")}
+          >
+            <Icon name="download" /> Evidence ZIP
           </button>
         </div>
       </div>
@@ -803,34 +849,184 @@ export function DossierPage({
       )}
 
       {tab === "timeline" && (
-        <div className="pan">
-          <div className="ph">
-            <h3>Public Activity &amp; Relationship Timeline</h3>
-            <span className="tag ac">UTC Chronological</span>
-          </div>
-          <div className="pb">
-            <div className="tl2">
-              {timelineEvents.map((ev, idx) => {
-                const showYear =
-                  idx === 0 || timelineEvents[idx - 1].year !== ev.year;
-                return (
-                  <React.Fragment key={`${ev.ts}-${idx}`}>
-                    {showYear && <div className="y">{ev.year}</div>}
-                    <div className="e">
-                      <time>{formatUtcTimestamp(ev.ts)}</time>
+        <div style={{ display: "grid", gap: 22 }}>
+          {investigation.unified_profile?.behavioral_analytics && (
+            <div className="pan">
+              <div className="ph">
+                <div>
+                  <h3>Behavioral 24×7 Activity Heatmap &amp; Timezone Inference</h3>
+                  <span className="mut" style={{ fontSize: 12 }}>
+                    {investigation.unified_profile.behavioral_analytics.has_sufficient_data
+                      ? `${investigation.unified_profile.behavioral_analytics.total_events} real timestamped events analyzed`
+                      : "Insufficient public timestamp events (< 4) for circadian timezone estimation"}
+                  </span>
+                </div>
+                {investigation.unified_profile.behavioral_analytics.timezone_estimation && (
+                  <span className="tag ac">
+                    {
+                      investigation.unified_profile.behavioral_analytics
+                        .timezone_estimation.utc_offset_label
+                    }{" "}
+                    (inferred ·{" "}
+                    {
+                      investigation.unified_profile.behavioral_analytics
+                        .timezone_estimation.confidence
+                    }
+                    )
+                  </span>
+                )}
+              </div>
+              {investigation.unified_profile.behavioral_analytics.has_sufficient_data && (
+                <div className="pb" style={{ display: "grid", gap: 14 }}>
+                  {investigation.unified_profile.behavioral_analytics.timezone_estimation && (
+                    <div className="sum" style={{ border: 0 }}>
                       <div>
-                        <b>{ev.title}</b>
-                        <div className="mut" style={{ fontSize: 13 }}>
-                          {ev.desc}
-                        </div>
+                        <span className="lbl">Estimated Timezone</span>
+                        <b>
+                          {
+                            investigation.unified_profile.behavioral_analytics
+                              .timezone_estimation.utc_offset_label
+                          }
+                        </b>
                       </div>
-                      <span className="tag">
-                        {ev.source} · {ev.kind}
-                      </span>
+                      <div>
+                        <span className="lbl">Sleep Trough (UTC)</span>
+                        <b>
+                          {
+                            investigation.unified_profile.behavioral_analytics
+                              .timezone_estimation.sleep_trough_utc
+                          }
+                        </b>
+                      </div>
+                      <div>
+                        <span className="lbl">Active Window (UTC)</span>
+                        <b>
+                          {
+                            investigation.unified_profile.behavioral_analytics
+                              .timezone_estimation.active_window_utc
+                          }
+                        </b>
+                      </div>
+                      <div>
+                        <span className="lbl">Peak Activity Hour</span>
+                        <b>
+                          {investigation.unified_profile.behavioral_analytics
+                            .peak_hour_utc ?? "—"}
+                          :00 UTC
+                        </b>
+                      </div>
                     </div>
-                  </React.Fragment>
-                );
-              })}
+                  )}
+                  <div style={{ overflowX: "auto" }}>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "44px repeat(24, minmax(18px, 1fr))",
+                        gap: 3,
+                        fontSize: 10,
+                        alignItems: "center",
+                      }}
+                    >
+                      <span className="mut">UTC</span>
+                      {Array.from({ length: 24 }, (_, h) => (
+                        <span
+                          key={h}
+                          className="m mut"
+                          style={{ textAlign: "center", fontSize: 9 }}
+                        >
+                          {h.toString().padStart(2, "0")}
+                        </span>
+                      ))}
+                      {investigation.unified_profile.behavioral_analytics.matrix_7x24.map(
+                        (row) => {
+                          const maxCell = Math.max(
+                            1,
+                            ...investigation.unified_profile!.behavioral_analytics!.matrix_7x24.flatMap(
+                              (r) => r.hours
+                            )
+                          );
+                          return (
+                            <React.Fragment key={row.day}>
+                              <span className="m mut" style={{ fontSize: 11 }}>
+                                {row.day}
+                              </span>
+                              {row.hours.map((cnt, hIdx) => {
+                                const alpha =
+                                  cnt === 0 ? 0.06 : 0.22 + 0.78 * (cnt / maxCell);
+                                return (
+                                  <div
+                                    key={hIdx}
+                                    title={`${row.day} ${hIdx.toString().padStart(2, "0")}:00 UTC — ${cnt} events`}
+                                    style={{
+                                      height: 16,
+                                      borderRadius: 3,
+                                      background:
+                                        cnt === 0
+                                          ? "rgba(255,255,255,0.05)"
+                                          : `rgba(56, 189, 248, ${alpha.toFixed(2)})`,
+                                      border: "1px solid rgba(255,255,255,0.06)",
+                                    }}
+                                  />
+                                );
+                              })}
+                            </React.Fragment>
+                          );
+                        }
+                      )}
+                    </div>
+                  </div>
+                  {investigation.unified_profile.behavioral_analytics
+                    .cross_platform_temporal_correlations.length > 0 && (
+                    <div>
+                      <span className="lbl" style={{ display: "block", marginBottom: 6 }}>
+                        Cross-Platform Schedule Similarity
+                      </span>
+                      <div className="chips">
+                        {investigation.unified_profile.behavioral_analytics.cross_platform_temporal_correlations.map(
+                          (cp, idx) => (
+                            <span key={idx} className="tag">
+                              {cp.platform_a} ↔ {cp.platform_b}:{" "}
+                              {Math.round(cp.cosine_similarity * 100)}% ({cp.interpretation})
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="pan">
+            <div className="ph">
+              <h3>Public Activity &amp; Relationship Timeline</h3>
+              <span className="tag ac">UTC Chronological</span>
+            </div>
+            <div className="pb">
+              <div className="tl2">
+                {timelineEvents.map((ev, idx) => {
+                  const showYear =
+                    idx === 0 || timelineEvents[idx - 1].year !== ev.year;
+                  return (
+                    <React.Fragment key={`${ev.ts}-${idx}`}>
+                      {showYear && <div className="y">{ev.year}</div>}
+                      <div className="e">
+                        <time>{formatUtcTimestamp(ev.ts)}</time>
+                        <div>
+                          <b>{ev.title}</b>
+                          <div className="mut" style={{ fontSize: 13 }}>
+                            {ev.desc}
+                          </div>
+                        </div>
+                        <span className="tag">
+                          {ev.source} · {ev.kind}
+                        </span>
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -1517,6 +1713,103 @@ export function DossierPage({
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {emailRegExecution && (
+            <div className="pan">
+              <div className="ph">
+                <div>
+                  <h3>Native Email Service Registration Engine</h3>
+                  <span className="mut" style={{ fontSize: 12 }}>
+                    {emailRegExecution.total_catalog_services} services in catalog ·{" "}
+                    {emailRegExecution.attempted} probed for {emailRegExecution.email}
+                  </span>
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="tag ac">
+                    {emailRegExecution.registered} registered
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={() => setEmailRegExpanded((v) => !v)}
+                  >
+                    {emailRegExpanded ? "Collapse service checks" : "Inspect service breakdown"}
+                  </button>
+                </div>
+              </div>
+              <div className="sum" style={{ border: 0 }}>
+                <div>
+                  <span className="lbl">Registered</span>
+                  <b style={{ color: "var(--ok)" }}>{emailRegExecution.registered}</b>
+                </div>
+                <div>
+                  <span className="lbl">Unregistered</span>
+                  <b className="mut">{emailRegExecution.unregistered}</b>
+                </div>
+                <div>
+                  <span className="lbl">CAPTCHA Blocked</span>
+                  <b style={{ color: "var(--warn)" }}>{emailRegExecution.captcha_blocked}</b>
+                </div>
+                <div>
+                  <span className="lbl">Rate-Limited</span>
+                  <b style={{ color: "var(--bad)" }}>{emailRegExecution.rate_limited}</b>
+                </div>
+                <div>
+                  <span className="lbl">Unavailable / Error</span>
+                  <b className="mut">
+                    {emailRegExecution.unavailable + emailRegExecution.error}
+                  </b>
+                </div>
+                <div>
+                  <span className="lbl">Duration</span>
+                  <b>{(emailRegExecution.duration_ms / 1000).toFixed(2)}s</b>
+                </div>
+              </div>
+              {emailRegExpanded && (
+                <div className="tw" style={{ borderTop: "1px solid var(--bd)", paddingTop: 12 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Service</th>
+                        <th>Category</th>
+                        <th>Status</th>
+                        <th>HTTP</th>
+                        <th>Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {emailRegExecution.service_results.slice(0, 60).map((s) => (
+                        <tr key={s.service_id}>
+                          <td>
+                            <b>{s.service_name}</b>
+                            <div className="m mut" style={{ fontSize: 11 }}>{s.domain}</div>
+                          </td>
+                          <td>{s.category}</td>
+                          <td>
+                            <span
+                              className={`st ${
+                                s.status === "registered"
+                                  ? "ok"
+                                  : s.status === "unregistered"
+                                    ? "nm"
+                                    : s.status === "captcha_blocked"
+                                      ? "warn"
+                                      : "bad"
+                              }`}
+                            >
+                              {s.status}
+                            </span>
+                          </td>
+                          <td className="m">{s.http_status ?? "—"}</td>
+                          <td className="mut" style={{ fontSize: 11 }}>{s.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>

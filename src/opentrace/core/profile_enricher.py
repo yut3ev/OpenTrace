@@ -619,6 +619,10 @@ class ProfileEnricher:
             "platforms": [a.platform for a in accounts],
         }
 
+        from opentrace.core.behavioral_analytics import build_behavioral_analytics
+
+        behavioral = build_behavioral_analytics(findings)
+
         return UnifiedIntelligenceProfile(
             target_query=target_query,
             target_type=target_type,
@@ -637,6 +641,7 @@ class ProfileEnricher:
             media=media,
             geo_points=geo_points,
             cross_platform_correlations=correlations,
+            behavioral_analytics=behavioral,
             missing_or_restricted_fields=["phone_number", "private_email"]
             if target_type == TargetType.username
             else [],

@@ -25,6 +25,7 @@ from opentrace.modules.email.free_osint import (
 from opentrace.modules.email.gravatar import GravatarEmailModule, HashtrayGravatarUsernameModule
 from opentrace.modules.email.hibp import HaveIBeenPwnedEmailModule
 from opentrace.modules.email.mailaccess_discovery import MailAccessDiscoveryModule
+from opentrace.modules.email.registration_engine import EmailRegistrationEngineModule
 from opentrace.modules.email.security import EmailSecurityModule
 from opentrace.modules.email.syntax import EmailSyntaxModule
 from opentrace.modules.email.xposedornot import XposedOrNotEmailModule
@@ -84,6 +85,11 @@ from opentrace.modules.phone.free_phone import (
 from opentrace.modules.phone.numbering import PhoneNumberingModule
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
 from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
+from opentrace.modules.security.threat_leak_intel import (
+    OpenSanctionsModule,
+    PublicPasteLeakSearchModule,
+    RansomwareLeaksModule,
+)
 from opentrace.modules.telegram.orchestrator import TelegramIntelligenceModule
 from opentrace.modules.usernames.blackbird_and_userscanner import (
     load_blackbird_and_userscanner_adapters,
@@ -256,6 +262,7 @@ from opentrace.modules.web.archives_and_corporate import (
 )
 from opentrace.modules.web.doc_metadata import WebAnalyticsFaviconModule, WebPdfMetadataModule
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
+from opentrace.modules.web.passive_dns_origin import PassiveDnsOriginModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
 logger = logging.getLogger("opentrace.modules.registry")
@@ -563,6 +570,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(EmailCertificateTransparencyModule())
         reg.register(ProtonVerificationEmailModule())
         reg.register(MicrosoftTenantEmailModule())
+        reg.register(EmailRegistrationEngineModule())
 
         # ------------------------------------------------------------------
         # PHONE ADAPTERS (Core & Extended)
@@ -630,6 +638,14 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WebSecurityTxtModule())
         reg.register(WebRobotsSitemapModule())
         reg.register(WebTlsProtocolAuditModule())
+        reg.register(PassiveDnsOriginModule())
+
+        # ------------------------------------------------------------------
+        # SANCTIONS, RANSOMWARE LEAKS & PUBLIC PASTE INTELLIGENCE
+        # ------------------------------------------------------------------
+        reg.register(OpenSanctionsModule())
+        reg.register(RansomwareLeaksModule())
+        reg.register(PublicPasteLeakSearchModule())
 
         # ------------------------------------------------------------------
         # IP INFRASTRUCTURE & NETWORK INTELLIGENCE ADAPTERS
