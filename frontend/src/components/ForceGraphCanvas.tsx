@@ -12,7 +12,7 @@ type StatusBucket = "found" | "unknown" | "error" | "not_found";
 
 interface GraphNode {
   id: string;
-  type: "t" | "h" | "l" | "a" | "u";
+  type: "t" | "h" | "l" | "a" | "u" | "c";
   label: string;
   color: string;
   r: number;
@@ -27,6 +27,9 @@ interface GraphNode {
   finding?: Finding;
   bucket?: StatusBucket;
   cat?: string;
+  notes?: string;
+  customKind?: string;
+  isCustom?: boolean;
 }
 
 interface GraphLink {
@@ -37,6 +40,35 @@ interface GraphLink {
   w: number;
   color: string;
   al: number;
+  relation?: string;
+  isCustom?: boolean;
+}
+
+interface CustomNodeData {
+  id: string;
+  label: string;
+  kind: string;
+  notes: string;
+  color: string;
+}
+
+interface CustomLinkData {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  relation: string;
+}
+
+interface NodeOverrideData {
+  label?: string;
+  notes?: string;
+  color?: string;
+}
+
+interface GraphEditsStore {
+  customNodes: CustomNodeData[];
+  customLinks: CustomLinkData[];
+  overrides: Record<string, NodeOverrideData>;
 }
 
 interface CorrelationGroup {
@@ -172,9 +204,10 @@ class ForceSimulation {
   resize() {
     const p = this.cv.parentElement;
     if (!p) return;
+    const rect = p.getBoundingClientRect();
     const d = Math.min(2, window.devicePixelRatio || 1);
-    this.W = Math.max(300, p.clientWidth);
-    this.H = Math.max(300, p.clientHeight);
+    this.W = Math.max(300, p.clientWidth || Math.round(rect.width) || 800);
+    this.H = Math.max(300, p.clientHeight || Math.round(rect.height) || 560);
     this.cv.width = Math.floor(this.W * d);
     this.cv.height = Math.floor(this.H * d);
     this.d = d;
@@ -194,13 +227,13 @@ class ForceSimulation {
         let dy = p.y - q.y;
         let d2 = dx * dx + dy * dy;
         if (d2 > 250000) continue;
-        if (d2 < 1) {
-          dx = Math.random() - 0.5;
-          dy = Math.random() - 0.5;
-          d2 = 1;
+        if (d2 < 4) {
+          dx = (Math.random() - 0.5) * 4;
+          dy = (Math.random() - 0.5) * 4;
+          d2 = Math.max(4, dx * dx + dy * dy);
         }
         const d = Math.sqrt(d2);
-        const f = ((R * p.m * q.m) / d2) * a;
+        const f = Math.min(((R * p.m * q.m) / d2) * a, 45);
         const fx = (dx / d) * f;
         const fy = (dy / d) * f;
         p.vx += fx;
@@ -210,7 +243,7 @@ class ForceSimulation {
 
         const mn = p.r + q.r + 4;
         if (d < mn) {
-          const pu = (mn - d) * 0.06;
+          const pu = Math.min((mn - d) * 0.06, 12);
           p.vx += (dx / d) * pu;
           p.vy += (dy / d) * pu;
           q.vx -= (dx / d) * pu;
@@ -223,7 +256,7 @@ class ForceSimulation {
       const dx = l.b.x - l.a.x;
       const dy = l.b.y - l.a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const f = (d - l.len * cfg.dist) * l.str * a;
+      const f = Math.max(-45, Math.min(45, (d - l.len * cfg.dist) * l.str * a));
       const fx = (dx / d) * f;
       const fy = (dy / d) * f;
       l.a.vx += fx;
@@ -240,10 +273,16 @@ class ForceSimulation {
         p.vy = 0;
         return;
       }
-      p.vx *= 0.78;
-      p.vy *= 0.78;
+      p.vx = Math.max(-35, Math.min(35, p.vx * 0.78));
+      p.vy = Math.max(-35, Math.min(35, p.vy * 0.78));
       p.x += p.vx;
       p.y += p.vy;
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+        p.x = (Math.random() - 0.5) * 120;
+        p.y = (Math.random() - 0.5) * 120;
+        p.vx = 0;
+        p.vy = 0;
+      }
     });
 
     this.alpha *= 0.992;
@@ -258,14 +297,23 @@ class ForceSimulation {
     let x1 = -1e9;
     let y1 = -1e9;
     N.forEach((n) => {
+      if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) return;
       x0 = Math.min(x0, n.x);
       y0 = Math.min(y0, n.y);
       x1 = Math.max(x1, n.x);
       y1 = Math.max(y1, n.y);
     });
-    const bw = x1 - x0 + 140;
-    const bh = y1 - y0 + 140;
-    this.k = Math.min(this.W / bw, this.H / bh, 1.8);
+    if (x0 > x1 || y0 > y1) {
+      this.k = 1;
+      this.px = this.W / 2;
+      this.py = this.H / 2;
+      this.dirty = true;
+      return;
+    }
+    const bw = Math.max(180, x1 - x0 + 140);
+    const bh = Math.max(180, y1 - y0 + 140);
+    const nextK = Math.max(0.12, Math.min(this.W / bw, this.H / bh, 1.8));
+    this.k = Number.isFinite(nextK) ? nextK : 1;
     this.px = this.W / 2 - ((x0 + x1) / 2) * this.k;
     this.py = this.H / 2 - ((y0 + y1) / 2) * this.k;
     this.dirty = true;
@@ -433,6 +481,8 @@ class ForceSimulation {
       sub = "profile url";
     } else if (n.type === "a") {
       sub = "username variant";
+    } else if (n.type === "c") {
+      sub = n.customKind || "custom entity";
     }
     this.onTooltip({
       x: e.clientX - r.left,
@@ -536,10 +586,21 @@ class ForceSimulation {
       c.globalAlpha = on ? l.al : 0.05;
       c.strokeStyle = l.color;
       c.lineWidth = (l.w + (on && f ? 0.6 : 0)) / Math.max(0.6, this.k * 0.7);
+      if (l.isCustom) c.setLineDash([5, 3]);
       c.beginPath();
       c.moveTo(l.a.x, l.a.y);
       c.lineTo(l.b.x, l.b.y);
       c.stroke();
+      if (l.isCustom) c.setLineDash([]);
+      if (l.relation && on && cfg.labels) {
+        const mx = (l.a.x + l.b.x) / 2;
+        const my = (l.a.y + l.b.y) / 2;
+        c.globalAlpha = 0.88;
+        c.fillStyle = "#c4b5fd";
+        c.font = `500 ${10 / Math.max(0.7, this.k)}px Inter,sans-serif`;
+        c.textAlign = "center";
+        c.fillText(l.relation, mx, my - 3 / Math.max(0.7, this.k));
+      }
     });
 
     this.corr.forEach((q) => {
@@ -561,6 +622,7 @@ class ForceSimulation {
       l: 0,
       u: 0,
       a: 1,
+      c: 2,
       h: 2,
       t: 3,
     };
@@ -608,6 +670,21 @@ class ForceSimulation {
       } else if (n.type === "u") {
         c.fillStyle = n.color;
         c.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+      } else if (n.type === "c") {
+        c.shadowColor = n.color;
+        c.shadowBlur = 14;
+        c.fillStyle = "#0c0d12";
+        c.beginPath();
+        c.moveTo(n.x, n.y - n.r);
+        c.lineTo(n.x + n.r, n.y);
+        c.lineTo(n.x, n.y + n.r);
+        c.lineTo(n.x - n.r, n.y);
+        c.closePath();
+        c.fill();
+        c.shadowBlur = 0;
+        c.lineWidth = 2.2;
+        c.strokeStyle = n.color;
+        c.stroke();
       } else {
         if (n.bucket === "found") {
           c.globalAlpha *= 0.25;
@@ -771,6 +848,46 @@ export function ForceGraphCanvas({
 }: ForceGraphCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const simRef = useRef<ForceSimulation | null>(null);
+  const storageKey = `opentrace_graph_edits_${investigation.id}`;
+
+  const [edits, setEdits] = useState<GraphEditsStore>(() => {
+    try {
+      const raw = localStorage.getItem(`opentrace_graph_edits_${investigation.id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<GraphEditsStore>;
+        return {
+          customNodes: Array.isArray(parsed.customNodes) ? parsed.customNodes : [],
+          customLinks: Array.isArray(parsed.customLinks) ? parsed.customLinks : [],
+          overrides: parsed.overrides && typeof parsed.overrides === "object" ? parsed.overrides : {},
+        };
+      }
+    } catch {
+      // ignore invalid localStorage JSON
+    }
+    return { customNodes: [], customLinks: [], overrides: {} };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(edits));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [edits, storageKey]);
+
+  const [showAddNode, setShowAddNode] = useState(false);
+  const [newLabel, setNewLabel] = useState("");
+  const [newKind, setNewKind] = useState("Person");
+  const [newNotes, setNewNotes] = useState("");
+  const [newColor, setNewColor] = useState("#38bdf8");
+  const [newLinkTarget, setNewLinkTarget] = useState("t");
+  const [newLinkRel, setNewLinkRel] = useState("related_to");
+
+  const [editLabel, setEditLabel] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editColor, setEditColor] = useState("#38bdf8");
+  const [connectTarget, setConnectTarget] = useState("");
+  const [connectRel, setConnectRel] = useState("linked_to");
 
   const [cfg, setCfg] = useState<GraphStateConfig>({
     st: { found: true, unknown: true, error: true, not_found: false },
@@ -1035,17 +1152,118 @@ export function ForceGraphCanvas({
         }
       });
 
+      // Auto-correlate discovered accounts by shared attributes (email, name, avatar, location, website)
+      const attrBuckets = new Map<string, { k: string; v: string; members: Set<GraphNode> }>();
+      const addAttr = (kind: string, rawVal: unknown, nd: GraphNode) => {
+        if (!rawVal || typeof rawVal !== "string") return;
+        const clean = rawVal.trim();
+        if (clean.length < 3) return;
+        const norm = clean.toLowerCase();
+        if (norm === targetLabel.toLowerCase() && kind === "shared username") return;
+        const key = `${kind}:${norm}`;
+        const bucket = attrBuckets.get(key) || { k: kind, v: clean.slice(0, 48), members: new Set<GraphNode>() };
+        bucket.members.add(nd);
+        attrBuckets.set(key, bucket);
+      };
+
+      nodes.forEach((nd) => {
+        if (nd.type !== "l" || !nd.finding || nd.bucket !== "found") return;
+        const d = (nd.finding.data || {}) as Record<string, unknown>;
+        addAttr("shared name", d.display_name || d.name, nd);
+        addAttr("shared avatar", d.avatar_url, nd);
+        addAttr("shared location", d.location, nd);
+        addAttr("shared website", d.website || d.blog, nd);
+        addAttr("shared email", d.email, nd);
+        if (Array.isArray(d.commit_emails)) {
+          d.commit_emails.forEach((em) => {
+            if (typeof em === "string") addAttr("shared email", em, nd);
+            else if (em && typeof em === "object" && "email" in em) {
+              addAttr("shared email", (em as { email?: unknown }).email, nd);
+            }
+          });
+        }
+      });
+
+      attrBuckets.forEach((b, key) => {
+        if (b.members.size >= 2 && !grouped.has(key)) {
+          grouped.set(key, b);
+        }
+      });
+
       let idx = 0;
       grouped.forEach((g) => {
         const list = Array.from(g.members);
         if (list.length >= 2) {
           corr.push({ i: idx++, k: g.k, v: g.v, members: list });
+          for (let i = 1; i < list.length; i++) {
+            links.push({
+              a: list[0],
+              b: list[i],
+              len: 95,
+              str: 0.03,
+              w: 1.1,
+              color: "#a78bfa",
+              al: 0.38,
+              relation: g.k,
+            });
+          }
         }
       });
     }
 
+    // Apply node overrides (analyst edits)
+    nodes.forEach((n) => {
+      const ov = edits.overrides[n.id];
+      if (!ov) return;
+      if (ov.label) n.label = ov.label;
+      if (ov.notes !== undefined) n.notes = ov.notes;
+      if (ov.color) n.color = ov.color;
+    });
+
+    // Append analyst-created custom nodes
+    const nodeById = new Map<string, GraphNode>(nodes.map((n) => [n.id, n]));
+    edits.customNodes.forEach((cn, idx) => {
+      const ang = idx * 1.3 + 0.4;
+      const node: GraphNode = {
+        id: cn.id,
+        type: "c",
+        label: cn.label,
+        color: cn.color || "#38bdf8",
+        r: 13,
+        m: 2.2,
+        x: Math.cos(ang) * 140,
+        y: Math.sin(ang) * 140,
+        vx: 0,
+        vy: 0,
+        notes: cn.notes,
+        customKind: cn.kind,
+        isCustom: true,
+      };
+      nodes.push(node);
+      nodeById.set(node.id, node);
+    });
+
+    // Append analyst-created custom links
+    edits.customLinks.forEach((cl) => {
+      const a = nodeById.get(cl.sourceId);
+      const b = nodeById.get(cl.targetId);
+      if (a && b && a !== b) {
+        links.push({
+          a,
+          b,
+          len: 90,
+          str: 0.08,
+          w: 1.8,
+          color: "#38bdf8",
+          al: 0.85,
+          relation: cl.relation || "linked_to",
+          isCustom: true,
+        });
+      }
+    });
+
     return { nodes, links, corr };
-  }, [investigation, targetLabel, cfg.st, cfg.ent, cfg.corr]);
+  }, [investigation, targetLabel, cfg.st, cfg.ent, cfg.corr, edits]);
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -1077,6 +1295,107 @@ export function ForceGraphCanvas({
     () => graphBuilt.nodes.find((n) => n.id === selectedNodeId) || null,
     [graphBuilt.nodes, selectedNodeId]
   );
+
+  useEffect(() => {
+    if (!selectedNode) return;
+    setEditLabel(selectedNode.label);
+    setEditNotes(selectedNode.notes || "");
+    setEditColor(selectedNode.color);
+    const other = graphBuilt.nodes.find((n) => n.id !== selectedNode.id);
+    setConnectTarget(other ? other.id : "");
+  }, [selectedNode, graphBuilt.nodes]);
+
+  const handleAddNode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newLabel.trim();
+    if (!label) {
+      onToast("Enter a node label");
+      return;
+    }
+    const id = `c:${Date.now().toString(36)}`;
+    const newNode: CustomNodeData = {
+      id,
+      label,
+      kind: newKind,
+      notes: newNotes.trim(),
+      color: newColor,
+    };
+    const nextLinks = [...edits.customLinks];
+    if (newLinkTarget) {
+      nextLinks.push({
+        id: `cl:${Date.now().toString(36)}`,
+        sourceId: id,
+        targetId: newLinkTarget,
+        relation: newLinkRel.trim() || "related_to",
+      });
+    }
+    setEdits((prev) => ({
+      ...prev,
+      customNodes: [...prev.customNodes, newNode],
+      customLinks: nextLinks,
+    }));
+    setNewLabel("");
+    setNewNotes("");
+    setShowAddNode(false);
+    onToast(`Added "${label}" to graph`);
+  };
+
+  const handleSaveNodeEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedNode) return;
+    const label = editLabel.trim() || selectedNode.label;
+    if (selectedNode.isCustom) {
+      setEdits((prev) => ({
+        ...prev,
+        customNodes: prev.customNodes.map((cn) =>
+          cn.id === selectedNode.id
+            ? { ...cn, label, notes: editNotes, color: editColor }
+            : cn
+        ),
+      }));
+    } else {
+      setEdits((prev) => ({
+        ...prev,
+        overrides: {
+          ...prev.overrides,
+          [selectedNode.id]: { label, notes: editNotes, color: editColor },
+        },
+      }));
+    }
+    onToast(`Updated "${label}"`);
+  };
+
+  const handleDeleteCustomNode = (nodeId: string) => {
+    setEdits((prev) => ({
+      ...prev,
+      customNodes: prev.customNodes.filter((cn) => cn.id !== nodeId),
+      customLinks: prev.customLinks.filter(
+        (cl) => cl.sourceId !== nodeId && cl.targetId !== nodeId
+      ),
+    }));
+    setSelectedNodeId(null);
+    onToast("Removed custom node");
+  };
+
+  const handleAddCustomLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedNode || !connectTarget || connectTarget === selectedNode.id) return;
+    const cl: CustomLinkData = {
+      id: `cl:${Date.now().toString(36)}`,
+      sourceId: selectedNode.id,
+      targetId: connectTarget,
+      relation: connectRel.trim() || "linked_to",
+    };
+    setEdits((prev) => ({ ...prev, customLinks: [...prev.customLinks, cl] }));
+    onToast(`Linked "${selectedNode.label}" (${cl.relation})`);
+  };
+
+  const handleDeleteCustomLink = (linkId: string) => {
+    setEdits((prev) => ({
+      ...prev,
+      customLinks: prev.customLinks.filter((cl) => cl.id !== linkId),
+    }));
+  };
 
   const selectedNeighbors = useMemo(() => {
     if (!selectedNode) return [];
@@ -1158,6 +1477,13 @@ export function ForceGraphCanvas({
           </span>
         </div>
         <div className="row">
+          <button
+            className={`btn sm ${showAddNode ? "pri" : ""}`}
+            onClick={() => setShowAddNode((v) => !v)}
+            type="button"
+          >
+            <Icon name="plus" /> Add Node
+          </button>
           <button
             className="btn sm"
             onClick={() => simRef.current?.exportPng()}
@@ -1330,6 +1656,80 @@ export function ForceGraphCanvas({
           </div>
 
           <div style={{ display: "grid", gap: 22, alignContent: "start" }}>
+            {showAddNode && (
+              <div className="pan">
+                <div className="ph">
+                  <h3>Add Entity to Graph</h3>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => setShowAddNode(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <form className="pb" onSubmit={handleAddNode} style={{ display: "grid", gap: 10 }}>
+                  <input
+                    className="in"
+                    placeholder="Label (e.g. John Doe, mail@domain.com)"
+                    value={newLabel}
+                    onChange={(e) => setNewLabel(e.target.value)}
+                    required
+                  />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8 }}>
+                    <select
+                      className="in"
+                      value={newKind}
+                      onChange={(e) => setNewKind(e.target.value)}
+                    >
+                      <option value="Person">Person</option>
+                      <option value="Email">Email</option>
+                      <option value="Username">Username</option>
+                      <option value="Phone">Phone</option>
+                      <option value="Domain">Domain / IP</option>
+                      <option value="Note">Intel Note</option>
+                    </select>
+                    <input
+                      type="color"
+                      value={newColor}
+                      onChange={(e) => setNewColor(e.target.value)}
+                      title="Node color"
+                      style={{ width: 40, height: 36, padding: 2, background: "transparent", border: "1px solid var(--line)", borderRadius: 6 }}
+                    />
+                  </div>
+                  <textarea
+                    className="in"
+                    rows={2}
+                    placeholder="Notes / details (optional)"
+                    value={newNotes}
+                    onChange={(e) => setNewNotes(e.target.value)}
+                  />
+                  <select
+                    className="in"
+                    value={newLinkTarget}
+                    onChange={(e) => setNewLinkTarget(e.target.value)}
+                  >
+                    <option value="">No initial link</option>
+                    {graphBuilt.nodes.slice(0, 120).map((nd) => (
+                      <option key={nd.id} value={nd.id}>
+                        Link to: {nd.label}
+                      </option>
+                    ))}
+                  </select>
+                  {newLinkTarget && (
+                    <input
+                      className="in"
+                      placeholder="Relation (e.g. owns, uses, alias_of)"
+                      value={newLinkRel}
+                      onChange={(e) => setNewLinkRel(e.target.value)}
+                    />
+                  )}
+                  <button type="submit" className="btn pri sm">
+                    Add &amp; Link Node
+                  </button>
+                </form>
+              </div>
+            )}
             <div className="pan">
               {!selectedNode ? (
                 <>
@@ -1462,7 +1862,139 @@ export function ForceGraphCanvas({
                           </dd>
                         </>
                       )}
+                      {selectedNode.type === "c" && (
+                        <>
+                          <dt>Entity Type</dt>
+                          <dd>{selectedNode.customKind || "Custom"}</dd>
+                          {selectedNode.notes && (
+                            <>
+                              <dt>Notes</dt>
+                              <dd>{selectedNode.notes}</dd>
+                            </>
+                          )}
+                        </>
+                      )}
                     </dl>
+                    <form
+                      onSubmit={handleSaveNodeEdit}
+                      style={{
+                        display: "grid",
+                        gap: 8,
+                        marginTop: 14,
+                        paddingTop: 12,
+                        borderTop: "1px solid var(--line2)",
+                      }}
+                    >
+                      <span className="lbl">Edit Node</span>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8 }}>
+                        <input
+                          className="in"
+                          value={editLabel}
+                          onChange={(e) => setEditLabel(e.target.value)}
+                          placeholder="Node label"
+                        />
+                        <input
+                          type="color"
+                          value={editColor}
+                          onChange={(e) => setEditColor(e.target.value)}
+                          title="Node color"
+                          style={{ width: 38, height: 34, padding: 2, background: "transparent", border: "1px solid var(--line)", borderRadius: 6 }}
+                        />
+                      </div>
+                      <textarea
+                        className="in"
+                        rows={2}
+                        value={editNotes}
+                        onChange={(e) => setEditNotes(e.target.value)}
+                        placeholder="Analyst notes..."
+                      />
+                      <div className="row">
+                        <button type="submit" className="btn sm pri">
+                          Save Edit
+                        </button>
+                        {selectedNode.isCustom && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            onClick={() => handleDeleteCustomNode(selectedNode.id)}
+                          >
+                            Delete Node
+                          </button>
+                        )}
+                      </div>
+                    </form>
+                    <form
+                      onSubmit={handleAddCustomLink}
+                      style={{
+                        display: "grid",
+                        gap: 8,
+                        marginTop: 12,
+                        paddingTop: 12,
+                        borderTop: "1px solid var(--line2)",
+                      }}
+                    >
+                      <span className="lbl">Connect to Node</span>
+                      <select
+                        className="in"
+                        value={connectTarget}
+                        onChange={(e) => setConnectTarget(e.target.value)}
+                      >
+                        {graphBuilt.nodes
+                          .filter((n) => n.id !== selectedNode.id)
+                          .slice(0, 120)
+                          .map((n) => (
+                            <option key={n.id} value={n.id}>
+                              {n.label}
+                            </option>
+                          ))}
+                      </select>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8 }}>
+                        <input
+                          className="in"
+                          value={connectRel}
+                          onChange={(e) => setConnectRel(e.target.value)}
+                          placeholder="Relation (owns, uses...)"
+                        />
+                        <button type="submit" className="btn sm">
+                          Link
+                        </button>
+                      </div>
+                    </form>
+                    {edits.customLinks.some(
+                      (cl) => cl.sourceId === selectedNode.id || cl.targetId === selectedNode.id
+                    ) && (
+                      <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+                        <span className="lbl">Custom Links</span>
+                        {edits.customLinks
+                          .filter(
+                            (cl) =>
+                              cl.sourceId === selectedNode.id || cl.targetId === selectedNode.id
+                          )
+                          .map((cl) => {
+                            const otherId =
+                              cl.sourceId === selectedNode.id ? cl.targetId : cl.sourceId;
+                            const other = graphBuilt.nodes.find((n) => n.id === otherId);
+                            return (
+                              <div
+                                key={cl.id}
+                                className="row"
+                                style={{ justifyContent: "space-between", fontSize: 12 }}
+                              >
+                                <span className="mut">
+                                  {cl.relation} → <b style={{ color: "var(--ink)" }}>{other?.label || otherId}</b>
+                                </span>
+                                <button
+                                  type="button"
+                                  className="btn sm"
+                                  onClick={() => handleDeleteCustomLink(cl.id)}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
                     {selectedNeighbors.length > 0 && (
                       <>
                         <div className="lbl" style={{ marginTop: 16 }}>
