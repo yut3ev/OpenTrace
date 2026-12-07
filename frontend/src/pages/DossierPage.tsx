@@ -75,6 +75,33 @@ export function DossierPage({
   } | null>(null);
   const [rawEmailHeaders, setRawEmailHeaders] = useState("");
   const [showWorkbenches, setShowWorkbenches] = useState(false);
+  const [socPlat, setSocPlat] = useState<"facebook" | "instagram" | "telegram">("telegram");
+  const [socHandle, setSocHandle] = useState("");
+  const [socFollowers, setSocFollowers] = useState("");
+  const [socFollowing, setSocFollowing] = useState("");
+  const [socPosts, setSocPosts] = useState("");
+  const [socAvgLikes, setSocAvgLikes] = useState("");
+  const [socBusy, setSocBusy] = useState(false);
+  const [socRes, setSocRes] = useState<{
+    platform: string;
+    handle: string;
+    access_status: string;
+    entity_kind: string;
+    verified: boolean;
+    display_name: string | null;
+    bio: string;
+    avatar_reverse_search: Record<string, string>;
+    metrics: { followers_or_subscribers: number | null; following: number | null; posts: number | null };
+    authenticity: {
+      authenticity_score: number;
+      verdict: string;
+      engagement_rate_pct: number | null;
+      red_flags: string[];
+      positive_signals: string[];
+    };
+    relationships: { mentioned_handles: string[]; forwarded_channels: string[]; outbound_links: string[] };
+    recent_public_posts: string[];
+  } | null>(null);
   const [graphMode, setGraphMode] = useState<"force" | "whiteboard">("whiteboard");
   const [immPlatform, setImmPlatform] = useState("github");
   const [immUserId, setImmUserId] = useState("");
@@ -1461,7 +1488,7 @@ export function DossierPage({
                 className="btn sm"
                 onClick={() => setShowWorkbenches((v) => !v)}
               >
-                {showWorkbenches ? "Hide Workbenches" : "Open Workbenches (Name · Email Headers · Immutable ID)"}
+                {showWorkbenches ? "Hide Workbenches" : "Open Workbenches (Social Intel · Name · Email Headers · Immutable ID)"}
               </button>
             </div>
           </div>
@@ -1626,6 +1653,140 @@ export function DossierPage({
                     </>
                   )}
                   {immRes.note && ` · ${immRes.note}`}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="pan" style={{ marginTop: 14 }}>
+            <div className="ph">
+              <h3>Social Profile Deep Intel (Facebook · Instagram · Telegram)</h3>
+              <span className="tag">Authenticity · Fake Followers · Channel Relationships</span>
+            </div>
+            <div className="pb" style={{ display: "grid", gap: 10 }}>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                {(["facebook", "instagram", "telegram"] as const).map((pl) => (
+                  <button
+                    key={pl}
+                    type="button"
+                    className={`btn sm ${socPlat === pl ? "pri" : ""}`}
+                    onClick={() => setSocPlat(pl)}
+                  >
+                    {pl.charAt(0).toUpperCase() + pl.slice(1)}
+                  </button>
+                ))}
+                <input
+                  className="in"
+                  style={{ flex: 1, minWidth: 200 }}
+                  placeholder={`@${socPlat} handle or profile URL...`}
+                  value={socHandle}
+                  onChange={(e) => setSocHandle(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn sm pri"
+                  disabled={socBusy}
+                  onClick={() => {
+                    if (!socHandle.trim()) return;
+                    setSocBusy(true);
+                    api.analytics
+                      .socialAnalyze({
+                        platform: socPlat,
+                        handle_or_url: socHandle,
+                        followers: socFollowers ? Number(socFollowers) : undefined,
+                        following: socFollowing ? Number(socFollowing) : undefined,
+                        posts: socPosts ? Number(socPosts) : undefined,
+                        avg_likes: socAvgLikes ? Number(socAvgLikes) : undefined,
+                      })
+                      .then((r) => setSocRes(r))
+                      .catch((err) => onToast((err as Error).message))
+                      .finally(() => setSocBusy(false));
+                  }}
+                >
+                  {socBusy ? "Analyzing..." : `Analyze ${socPlat}`}
+                </button>
+              </div>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <input
+                  className="in"
+                  style={{ width: 130 }}
+                  placeholder="Followers (opt)"
+                  value={socFollowers}
+                  onChange={(e) => setSocFollowers(e.target.value)}
+                />
+                <input
+                  className="in"
+                  style={{ width: 130 }}
+                  placeholder="Following (opt)"
+                  value={socFollowing}
+                  onChange={(e) => setSocFollowing(e.target.value)}
+                />
+                <input
+                  className="in"
+                  style={{ width: 120 }}
+                  placeholder="Posts (opt)"
+                  value={socPosts}
+                  onChange={(e) => setSocPosts(e.target.value)}
+                />
+                <input
+                  className="in"
+                  style={{ width: 135 }}
+                  placeholder="Avg Likes (opt)"
+                  value={socAvgLikes}
+                  onChange={(e) => setSocAvgLikes(e.target.value)}
+                />
+              </div>
+              {socRes && (
+                <div className="card" style={{ padding: 12, display: "grid", gap: 8, fontSize: 12.5 }}>
+                  <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                    <div>
+                      <b>{socRes.display_name || `@${socRes.handle}`}</b>{" "}
+                      <span className="tag">{socRes.entity_kind}</span>{" "}
+                      <span className="tag">{socRes.access_status}</span>
+                    </div>
+                    <span
+                      className={`tag ${
+                        socRes.authenticity.verdict === "likely_authentic" ? "ok" : "warn"
+                      }`}
+                    >
+                      Authenticity: {socRes.authenticity.authenticity_score}/100 ({socRes.authenticity.verdict})
+                    </span>
+                  </div>
+                  {socRes.bio && <div className="mut">{socRes.bio}</div>}
+                  <div className="mut" style={{ fontSize: 12 }}>
+                    Followers/Subs: <b>{socRes.metrics.followers_or_subscribers ?? "—"}</b> · Following:{" "}
+                    <b>{socRes.metrics.following ?? "—"}</b> · Posts: <b>{socRes.metrics.posts ?? "—"}</b>
+                    {socRes.authenticity.engagement_rate_pct !== null &&
+                      ` · Engagement: ${socRes.authenticity.engagement_rate_pct}%`}
+                  </div>
+                  {socRes.authenticity.red_flags.length > 0 && (
+                    <div style={{ display: "grid", gap: 4 }}>
+                      {socRes.authenticity.red_flags.map((rf, idx) => (
+                        <span key={idx} className="tag warn">
+                          {rf}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {socRes.relationships.mentioned_handles.length > 0 && (
+                    <div style={{ fontSize: 12 }}>
+                      Mentioned Handles: <b>{socRes.relationships.mentioned_handles.map((h) => `@${h}`).join(", ")}</b>
+                    </div>
+                  )}
+                  {Object.keys(socRes.avatar_reverse_search || {}).length > 0 && (
+                    <div className="row" style={{ gap: 10, fontSize: 12 }}>
+                      <span>Verify Photo:</span>
+                      <a href={socRes.avatar_reverse_search.google_lens} target="_blank" rel="noreferrer">
+                        Google Lens
+                      </a>
+                      <a href={socRes.avatar_reverse_search.yandex_images} target="_blank" rel="noreferrer">
+                        Yandex
+                      </a>
+                      <a href={socRes.avatar_reverse_search.tineye} target="_blank" rel="noreferrer">
+                        TinEye
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

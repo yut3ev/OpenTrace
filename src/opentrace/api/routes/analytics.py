@@ -13,6 +13,7 @@ from opentrace.core.email_forensics import (
     parse_email_headers,
 )
 from opentrace.core.name_intel import generate_name_variants
+from opentrace.core.social_intel import analyze_social_account
 from opentrace.core.stylometry import compare_stylometry, generate_username_permutations
 from opentrace.core.visual_osint import (
     build_reverse_image_links,
@@ -187,3 +188,34 @@ async def resolve_immutable_id_endpoint(payload: ImmutableIdResolveRequest) -> d
         payload.user_id,
         previous_handle=payload.previous_handle,
     )
+
+
+class SocialAnalyzeRequest(BaseModel):
+    """Request for public Facebook, Instagram, or Telegram authenticity & relationship intel."""
+
+    platform: str = Field(..., pattern="^(facebook|instagram|telegram)$")
+    handle_or_url: str = Field(..., min_length=2, max_length=300)
+    followers: int | None = Field(default=None, ge=0)
+    following: int | None = Field(default=None, ge=0)
+    posts: int | None = Field(default=None, ge=0)
+    avg_likes: int | None = Field(default=None, ge=0)
+    account_age_days: int | None = Field(default=None, ge=0)
+    bio_override: str | None = Field(default=None, max_length=2000)
+
+
+@router.post("/social-analyze")
+async def analyze_social_profile_endpoint(payload: SocialAnalyzeRequest) -> dict[str, Any]:
+    """Analyze public Facebook, Instagram, or Telegram accounts for fake/clone signals & relationships."""
+    try:
+        return await analyze_social_account(
+            payload.platform,
+            payload.handle_or_url,
+            followers=payload.followers,
+            following=payload.following,
+            posts=payload.posts,
+            avg_likes=payload.avg_likes,
+            account_age_days=payload.account_age_days,
+            bio_override=payload.bio_override,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

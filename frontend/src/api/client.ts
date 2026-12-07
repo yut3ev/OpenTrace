@@ -665,6 +665,52 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ platform, user_id, previous_handle }),
       }),
+    socialAnalyze: (payload: {
+      platform: "facebook" | "instagram" | "telegram";
+      handle_or_url: string;
+      followers?: number;
+      following?: number;
+      posts?: number;
+      avg_likes?: number;
+      account_age_days?: number;
+      bio_override?: string;
+    }) =>
+      request<{
+        platform: string;
+        handle: string;
+        profile_url: string;
+        access_status: string;
+        entity_kind: string;
+        verified: boolean;
+        display_name: string | null;
+        bio: string;
+        avatar_url: string | null;
+        avatar_reverse_search: Record<string, string>;
+        metrics: {
+          followers_or_subscribers: number | null;
+          following: number | null;
+          posts: number | null;
+          avg_likes: number | null;
+          account_age_days: number | null;
+        };
+        authenticity: {
+          authenticity_score: number;
+          risk_score: number;
+          verdict: string;
+          engagement_rate_pct: number | null;
+          red_flags: string[];
+          positive_signals: string[];
+        };
+        relationships: {
+          mentioned_handles: string[];
+          forwarded_channels: string[];
+          outbound_links: string[];
+        };
+        recent_public_posts: string[];
+      }>("/analytics/social-analyze", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
   },
   customSources: {
     list: () =>
