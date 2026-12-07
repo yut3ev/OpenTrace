@@ -352,6 +352,24 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                     seen_values.add(c_key)
                     entities.append(Entity(type="email", value=canon, display_label=canon))
 
+        if module_id == "username.immutable_id_pivot":
+            for rec in data.get("immutable_ids") or []:
+                if not isinstance(rec, dict):
+                    continue
+                plat = str(rec.get("platform") or "").strip().lower()
+                uid = str(rec.get("immutable_id") or "").strip()
+                if plat and uid:
+                    key_val = f"{plat}:{uid}"
+                    if f"external_id:{key_val}" not in seen_values:
+                        seen_values.add(f"external_id:{key_val}")
+                        entities.append(
+                            Entity(
+                                type="external_id",
+                                value=key_val,
+                                display_label=f"{plat.title()} ID: {uid}",
+                            )
+                        )
+
         # Extract entities from Link-in-Bio, Phone Exposure Timeline, Cert SAN Cluster & Verified Identity Tags
         if module_id == "username.link_in_bio_extractor":
             for em in data.get("discovered_emails") or []:
@@ -626,6 +644,7 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
     profile_url_entities = {e.value: e for e in entities if e.type == "profile_url"}
     domain_entities_all = {e.value.lower(): e for e in entities if e.type in ("domain", "web")}
     name_entities_all = {e.value.lower(): e for e in entities if e.type == "name"}
+    external_id_entities = {e.value: e for e in entities if e.type == "external_id"}
 
     for finding in findings:
         mid = str(finding.get("module_id") or "")
@@ -633,7 +652,32 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
         ts = str(finding.get("observed_at") or "")
         fid = str(finding.get("id") or "")
 
-        if mid == "username.link_in_bio_extractor":
+        if mid == "username.immutable_id_pivot":
+            u_val = str(data.get("username") or finding.get("matched_identifier") or "").lower()
+            u_ent = username_entities.get(u_val)
+            if u_ent:
+                for rec in data.get("immutable_ids") or []:
+                    if not isinstance(rec, dict):
+                        continue
+                    plat = str(rec.get("platform") or "").strip().lower()
+                    uid = str(rec.get("immutable_id") or "").strip()
+                    ext_ent = external_id_entities.get(f"{plat}:{uid}")
+                    if ext_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=u_ent.id,
+                                dest_entity_id=ext_ent.id,
+                                relation="has_immutable_id",
+                                basis=f"Permanent {plat} {rec.get('id_type', 'id')} ({uid})",
+                                confidence="confirmed",
+                                evidence_ids=[fid],
+                                label="confirmed",
+                                provenance_source="Immutable User-ID Pivot",
+                                timestamp=ts,
+                            )
+                        )
+
+        elif mid == "username.link_in_bio_extractor":
             u_val = str(data.get("username") or finding.get("matched_identifier") or "").lower()
             u_ent = username_entities.get(u_val)
             if u_ent:

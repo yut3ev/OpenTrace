@@ -73,6 +73,19 @@ export function DossierPage({
     variants: string[];
   } | null>(null);
   const [rawEmailHeaders, setRawEmailHeaders] = useState("");
+  const [immPlatform, setImmPlatform] = useState("github");
+  const [immUserId, setImmUserId] = useState("");
+  const [immPrevHandle, setImmPrevHandle] = useState("");
+  const [immBusy, setImmBusy] = useState(false);
+  const [immRes, setImmRes] = useState<{
+    status: string;
+    platform: string;
+    immutable_id: string;
+    current_handle: string | null;
+    handle_changed?: boolean | null;
+    profile_url?: string | null;
+    note?: string;
+  } | null>(null);
   const [emailHeaderRes, setEmailHeaderRes] = useState<{
     from_address: string | null;
     return_path: string | null;
@@ -1281,6 +1294,85 @@ export function DossierPage({
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="pan" style={{ marginTop: 22 }}>
+            <div className="ph">
+              <h3>Immutable User-ID Pivot (Track Renamed Accounts)</h3>
+              <span className="tag">GitHub · GitLab · Reddit · Bluesky DID · Mastodon · Steam · Telegram</span>
+            </div>
+            <div className="pb" style={{ display: "grid", gap: 10 }}>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <select
+                  className="in"
+                  style={{ width: 150 }}
+                  value={immPlatform}
+                  onChange={(e) => setImmPlatform(e.target.value)}
+                >
+                  <option value="github">GitHub ID</option>
+                  <option value="gitlab">GitLab ID</option>
+                  <option value="reddit">Reddit t2_ID</option>
+                  <option value="bluesky">Bluesky DID</option>
+                  <option value="mastodon">Mastodon ID</option>
+                  <option value="steam">SteamID64</option>
+                  <option value="telegram">Telegram ID</option>
+                </select>
+                <input
+                  className="in"
+                  style={{ flex: 1, minWidth: 180 }}
+                  placeholder="Permanent ID (e.g. 583231, did:plc:..., 76561198...)"
+                  value={immUserId}
+                  onChange={(e) => setImmUserId(e.target.value)}
+                />
+                <input
+                  className="in"
+                  style={{ width: 180 }}
+                  placeholder="Previous handle (optional)"
+                  value={immPrevHandle}
+                  onChange={(e) => setImmPrevHandle(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn sm pri"
+                  disabled={immBusy}
+                  onClick={() => {
+                    if (!immUserId.trim()) return;
+                    setImmBusy(true);
+                    api.analytics
+                      .immutableIdResolve(immPlatform, immUserId, immPrevHandle.trim() || undefined)
+                      .then((r) => setImmRes(r))
+                      .catch((err) => onToast((err as Error).message))
+                      .finally(() => setImmBusy(false));
+                  }}
+                >
+                  {immBusy ? "Resolving..." : "Resolve Current Handle"}
+                </button>
+              </div>
+              {immRes && (
+                <div className="m" style={{ fontSize: 12 }}>
+                  Status: <b>{immRes.status}</b>
+                  {immRes.current_handle && (
+                    <>
+                      {" "}· Current Handle: <b>@{immRes.current_handle}</b>
+                    </>
+                  )}
+                  {immRes.handle_changed && (
+                    <span className="tag warn" style={{ marginLeft: 8 }}>
+                      Handle Renamed!
+                    </span>
+                  )}
+                  {immRes.profile_url && (
+                    <>
+                      {" "}·{" "}
+                      <a href={immRes.profile_url} target="_blank" rel="noreferrer">
+                        Open Profile
+                      </a>
+                    </>
+                  )}
+                  {immRes.note && ` · ${immRes.note}`}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -610,5 +610,20 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ raw_headers }),
       }),
+    immutableIdResolve: (platform: string, user_id: string, previous_handle?: string) =>
+      request<{
+        status: string;
+        platform: string;
+        immutable_id: string;
+        current_handle: string | null;
+        previous_handle?: string | null;
+        handle_changed?: boolean | null;
+        display_name?: string | null;
+        profile_url?: string | null;
+        note?: string;
+      }>("/analytics/immutable-id-resolve", {
+        method: "POST",
+        body: JSON.stringify({ platform, user_id, previous_handle }),
+      }),
   },
 };

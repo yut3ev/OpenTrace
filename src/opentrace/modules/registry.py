@@ -172,6 +172,7 @@ from opentrace.modules.usernames.gosearch_provider import (
     GoSearchProvider,
     load_gosearch_site_adapters,
 )
+from opentrace.modules.usernames.immutable_id_pivot import UsernameImmutableIdModule
 from opentrace.modules.usernames.link_in_bio import UsernameLinkInBioExtractorModule
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.maigret_engine_provider import MaigretEngineModule
@@ -745,6 +746,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(UsernameSocialGraphModule())
         reg.register(UsernameForumArchivePivotModule())
         reg.register(UsernameLinkInBioExtractorModule())
+        reg.register(UsernameImmutableIdModule())
 
         _default_registry = reg
     return _default_registry

@@ -20,6 +20,7 @@ from opentrace.core.visual_osint import (
     extract_visual_metadata_from_bytes,
     serpapi_reverse_image_search,
 )
+from opentrace.modules.usernames.immutable_id_pivot import resolve_immutable_user_id
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -168,3 +169,21 @@ async def build_corporate_email_patterns(payload: EmailPatternsRequest) -> dict[
 async def inspect_email_alias(payload: EmailAliasRequest) -> dict[str, Any]:
     """Detect Gmail dot-tricks, +tag subaddresses, canonical email, and privacy relays."""
     return analyze_email_alias_and_relay(payload.email)
+
+
+class ImmutableIdResolveRequest(BaseModel):
+    """Request to resolve an immutable numeric/DID platform ID to the account's current handle."""
+
+    platform: str = Field(..., min_length=2, max_length=32)
+    user_id: str = Field(..., min_length=1, max_length=128)
+    previous_handle: str | None = Field(default=None, max_length=100)
+
+
+@router.post("/immutable-id-resolve")
+async def resolve_immutable_id_endpoint(payload: ImmutableIdResolveRequest) -> dict[str, Any]:
+    """Track renamed accounts by resolving permanent platform IDs back to current live handles."""
+    return await resolve_immutable_user_id(
+        payload.platform,
+        payload.user_id,
+        previous_handle=payload.previous_handle,
+    )
