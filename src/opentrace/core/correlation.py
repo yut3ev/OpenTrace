@@ -343,6 +343,15 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                             )
                         )
 
+        # Extract canonical email from Gmail dot-trick / +tag alias detector
+        if module_id == "email.alias_relay_detector" and data.get("differs_from_canonical"):
+            canon = str(data.get("canonical_email") or "").strip().lower()
+            if canon and "@" in canon:
+                c_key = f"email:{canon}"
+                if c_key not in seen_values:
+                    seen_values.add(c_key)
+                    entities.append(Entity(type="email", value=canon, display_label=canon))
+
         # Extract messaging/Caller-ID handles and names discovered from phone bridge
         if module_id == "phone.messaging_caller_id":
             tg_handle = data.get("telegram_username")
@@ -537,6 +546,32 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                                 timestamp=str(finding.get("observed_at") or ""),
                             )
                         )
+
+    # Link email alias (+tag / Gmail dot-trick) to canonical email entity
+    for finding in findings:
+        if finding.get("module_id") != "email.alias_relay_detector":
+            continue
+        data = finding.get("data") or {}
+        if not data.get("differs_from_canonical"):
+            continue
+        src_em = (
+            str(data.get("input_email") or finding.get("matched_identifier") or "").strip().lower()
+        )
+        dst_em = str(data.get("canonical_email") or "").strip().lower()
+        if src_em in email_entities and dst_em in email_entities and src_em != dst_em:
+            edges.append(
+                Edge(
+                    source_entity_id=email_entities[src_em].id,
+                    dest_entity_id=email_entities[dst_em].id,
+                    relation="canonical_email_alias",
+                    basis="Gmail dot-trick / +subaddress canonicalization",
+                    confidence="confirmed",
+                    evidence_ids=[finding.get("id", "")],
+                    label="confirmed",
+                    provenance_source="Email Alias & Relay Detector",
+                    timestamp=str(finding.get("observed_at") or ""),
+                )
+            )
 
     # Link phone entities directly to discovered Messaging accounts and Caller-ID names
     for finding in findings:

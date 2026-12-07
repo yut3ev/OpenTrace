@@ -9,6 +9,11 @@ from opentrace.core.errors import ModuleError
 from opentrace.modules.base import OSINTModule
 from opentrace.modules.email.disposable import DisposableEmailModule
 from opentrace.modules.email.dns import EmailDNSModule
+from opentrace.modules.email.email_osint_pack import (
+    EmailAliasRelayDetectorModule,
+    EmailCorporatePatternModule,
+    EmailGravatarWkdPgpModule,
+)
 from opentrace.modules.email.extended_email import (
     CrossrefAuthorEmailModule,
     GitHubCommitsEmailModule,
@@ -84,6 +89,11 @@ from opentrace.modules.phone.free_phone import (
 )
 from opentrace.modules.phone.messaging_bridge import PhoneMessagingCallerIdModule
 from opentrace.modules.phone.numbering import PhoneNumberingModule
+from opentrace.modules.phone.phone_osint_pack import (
+    PhoneHlrPortingIntelModule,
+    PhoneMultiFormatDorkPivotModule,
+    PhonePublicPaymentHintsModule,
+)
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
 from opentrace.modules.security.cloud_secret_scanner import CloudSecretExposureModule
 from opentrace.modules.security.infostealer_intel import InfoStealerBreachMetadataModule
@@ -242,6 +252,10 @@ from opentrace.modules.usernames.social import (
     MastodonUsernameModule,
     RedditUsernameModule,
 )
+from opentrace.modules.usernames.social_forum_modules import (
+    UsernameForumArchivePivotModule,
+    UsernameSocialGraphModule,
+)
 from opentrace.modules.usernames.social_osint import (
     GitHubGistsUsernameModule,
     MemoryLOLUsernameModule,
@@ -265,6 +279,7 @@ from opentrace.modules.web.archives_and_corporate import (
     WebUrlscanIntelligenceModule,
 )
 from opentrace.modules.web.doc_metadata import WebAnalyticsFaviconModule, WebPdfMetadataModule
+from opentrace.modules.web.document_metadata import WebDocumentMetadataCrawlerModule
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
 from opentrace.modules.web.passive_dns_origin import PassiveDnsOriginModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
@@ -575,6 +590,9 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(ProtonVerificationEmailModule())
         reg.register(MicrosoftTenantEmailModule())
         reg.register(EmailRegistrationEngineModule())
+        reg.register(EmailAliasRelayDetectorModule())
+        reg.register(EmailCorporatePatternModule())
+        reg.register(EmailGravatarWkdPgpModule())
 
         # ------------------------------------------------------------------
         # PHONE ADAPTERS (Core & Extended)
@@ -595,6 +613,9 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneVoipClecRiskModule())
         reg.register(PhoneNumverifyMetadataModule())
         reg.register(PhoneMessagingCallerIdModule())
+        reg.register(PhoneHlrPortingIntelModule())
+        reg.register(PhoneMultiFormatDorkPivotModule())
+        reg.register(PhonePublicPaymentHintsModule())
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)
@@ -644,6 +665,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WebRobotsSitemapModule())
         reg.register(WebTlsProtocolAuditModule())
         reg.register(PassiveDnsOriginModule())
+        reg.register(WebDocumentMetadataCrawlerModule())
 
         # ------------------------------------------------------------------
         # SANCTIONS, RANSOMWARE LEAKS & PUBLIC PASTE INTELLIGENCE
@@ -707,6 +729,8 @@ def get_default_registry() -> ModuleRegistry:
         # ------------------------------------------------------------------
         reg.register(MaigretEngineModule())
         reg.register(UsernamePermutationModule())
+        reg.register(UsernameSocialGraphModule())
+        reg.register(UsernameForumArchivePivotModule())
 
         _default_registry = reg
     return _default_registry

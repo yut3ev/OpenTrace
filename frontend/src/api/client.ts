@@ -584,5 +584,31 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ image_url, run_serpapi }),
       }),
+    nameVariants: (name: string, max_variants = 20) =>
+      request<{
+        input_name: string;
+        latin_transliteration: string;
+        soundex: string[];
+        metaphone: string[];
+        variants: string[];
+      }>("/analytics/name-variants", {
+        method: "POST",
+        body: JSON.stringify({ name, max_variants }),
+      }),
+    emailHeaders: (raw_headers: string) =>
+      request<{
+        from_address: string | null;
+        from_domain: string | null;
+        return_path: string | null;
+        originating_ip: string | null;
+        hop_count: number;
+        hops: Array<{ hop: number; from_host: string | null; by_host: string | null; ips: string[]; timestamp_raw: string }>;
+        authentication_results: Record<string, string>;
+        spoofing_signals: string[];
+        alignment_risk: string;
+      }>("/analytics/email-headers", {
+        method: "POST",
+        body: JSON.stringify({ raw_headers }),
+      }),
   },
 };

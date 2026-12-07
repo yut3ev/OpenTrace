@@ -888,6 +888,42 @@ export interface UnifiedIntelligenceProfile {
       reverse_search_links: Record<string, string>;
     }>;
   } | null;
+  handle_age_analysis?: {
+    accounts_with_creation_date: number;
+    earliest_platform: string | null;
+    earliest_created_at: string | null;
+    latest_platform: string | null;
+    latest_created_at: string | null;
+    adoption_span_years: number;
+    timeline: Array<{
+      platform: string;
+      username?: string;
+      created_at: string;
+      year: number;
+      profile_url?: string;
+    }>;
+    squatting_alerts: Array<{
+      platform: string;
+      username?: string;
+      created_at: string;
+      gap_years_from_earliest: number;
+      risk: string;
+      reason: string;
+    }>;
+  } | null;
+  person_clusters?: {
+    total_records_clustered: number;
+    distinct_person_clusters: number;
+    clusters: Array<{
+      cluster_id: string;
+      label: string;
+      member_count: number;
+      platforms: string[];
+      locations: string[];
+      organizations: string[];
+      top_topics: string[];
+    }>;
+  } | null;
   missing_or_restricted_fields: string[];
 }
 

@@ -164,4 +164,12 @@ class UnifiedIntelligenceProfile(BaseModel):
         default=None,
         description="Discovered profile avatars, reverse-image search links, and visual OSINT metadata",
     )
+    handle_age_analysis: dict[str, Any] | None = Field(
+        default=None,
+        description="Cross-platform handle creation timeline and potential handle-squatting alerts",
+    )
+    person_clusters: dict[str, Any] | None = Field(
+        default=None,
+        description="Name disambiguation clusters grouping multi-source findings into distinct candidate persons",
+    )
     missing_or_restricted_fields: list[str] = Field(default_factory=list)

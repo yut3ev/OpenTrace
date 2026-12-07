@@ -40,6 +40,14 @@ SUPPORTED_BYOK_KEYS: list[dict[str, str]] = [
     {"name": "INTELX_API_KEY", "label": "IntelligenceX", "scope": "Leaks & Darkweb Search"},
     {"name": "GITHUB_TOKEN", "label": "GitHub Personal Token", "scope": "Code Search Rate Limit"},
     {"name": "SERPAPI_API_KEY", "label": "SerpAPI Google Lens", "scope": "Reverse Image Search"},
+    {"name": "TWILIO_ACCOUNT_SID", "label": "Twilio Account SID", "scope": "Phone HLR Lookup v2"},
+    {"name": "TWILIO_AUTH_TOKEN", "label": "Twilio Auth Token", "scope": "Phone HLR Lookup v2"},
+    {"name": "VONAGE_API_KEY", "label": "Vonage API Key", "scope": "Phone MNP Number Insight"},
+    {
+        "name": "VONAGE_API_SECRET",
+        "label": "Vonage API Secret",
+        "scope": "Phone MNP Number Insight",
+    },
 ]
 
 _ALLOWED_KEY_NAMES = {item["name"] for item in SUPPORTED_BYOK_KEYS}

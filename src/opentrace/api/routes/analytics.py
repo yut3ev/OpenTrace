@@ -7,6 +7,12 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from opentrace.core.email_forensics import (
+    analyze_email_alias_and_relay,
+    generate_corporate_email_patterns,
+    parse_email_headers,
+)
+from opentrace.core.name_intel import generate_name_variants
 from opentrace.core.stylometry import compare_stylometry, generate_username_permutations
 from opentrace.core.visual_osint import (
     build_reverse_image_links,
@@ -111,3 +117,54 @@ async def reverse_image_lookup(payload: ReverseImageRequest) -> dict[str, Any]:
         "reverse_search_links": links,
         "serpapi": serpapi_res,
     }
+
+
+class NameVariantsRequest(BaseModel):
+    """Request to generate Arabic/English transliterations and phonetic keys."""
+
+    name: str = Field(..., min_length=2, max_length=120)
+    max_variants: int = Field(default=20, ge=1, le=40)
+
+
+class EmailHeadersRequest(BaseModel):
+    """Request to analyze raw RFC 5322 email headers or .eml content."""
+
+    raw_headers: str = Field(..., min_length=10, max_length=200000)
+
+
+class EmailPatternsRequest(BaseModel):
+    """Request to generate corporate email patterns for a domain and optional full name."""
+
+    domain: str = Field(..., min_length=3, max_length=120)
+    full_name: str | None = Field(default=None, max_length=120)
+
+
+class EmailAliasRequest(BaseModel):
+    """Request to decompose +subaddress tags, Gmail dot-tricks, and privacy relays."""
+
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+@router.post("/name-variants")
+async def create_name_variants(payload: NameVariantsRequest) -> dict[str, Any]:
+    """Generate phonetic Soundex/Metaphone keys and Arabic/English spelling variants."""
+    return generate_name_variants(payload.name, max_variants=payload.max_variants)
+
+
+@router.post("/email-headers")
+async def analyze_raw_email_headers(payload: EmailHeadersRequest) -> dict[str, Any]:
+    """Trace Received hops, SPF/DKIM/DMARC authentication, and spoofing alignment from headers."""
+    return parse_email_headers(payload.raw_headers)
+
+
+@router.post("/email-patterns")
+async def build_corporate_email_patterns(payload: EmailPatternsRequest) -> dict[str, Any]:
+    """Generate corporate email address patterns for a domain."""
+    patterns = generate_corporate_email_patterns(payload.domain, full_name=payload.full_name)
+    return {"domain": payload.domain.strip().lower(), "patterns": patterns}
+
+
+@router.post("/email-alias")
+async def inspect_email_alias(payload: EmailAliasRequest) -> dict[str, Any]:
+    """Detect Gmail dot-tricks, +tag subaddresses, canonical email, and privacy relays."""
+    return analyze_email_alias_and_relay(payload.email)

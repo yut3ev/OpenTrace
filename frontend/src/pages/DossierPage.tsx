@@ -65,6 +65,23 @@ export function DossierPage({
     verdict: string;
   } | null>(null);
   const [visualClusterBusy, setVisualClusterBusy] = useState(false);
+  const [nameVarInput, setNameVarInput] = useState("");
+  const [nameVarRes, setNameVarRes] = useState<{
+    latin_transliteration: string;
+    soundex: string[];
+    metaphone: string[];
+    variants: string[];
+  } | null>(null);
+  const [rawEmailHeaders, setRawEmailHeaders] = useState("");
+  const [emailHeaderRes, setEmailHeaderRes] = useState<{
+    from_address: string | null;
+    return_path: string | null;
+    originating_ip: string | null;
+    hop_count: number;
+    authentication_results: Record<string, string>;
+    spoofing_signals: string[];
+    alignment_risk: string;
+  } | null>(null);
   const [visualClusters, setVisualClusters] = useState<{
     analyzed_count: number;
     cluster_count: number;
@@ -1133,6 +1150,139 @@ export function DossierPage({
               </div>
             </div>
           )}
+
+          {(investigation.unified_profile?.handle_age_analysis?.accounts_with_creation_date ?? 0) >
+            0 && (
+            <div className="pan" style={{ marginTop: 22 }}>
+              <div className="ph">
+                <h3>Handle Age Timeline &amp; Squatting Detector</h3>
+                <span className="tag">
+                  Span: {investigation.unified_profile?.handle_age_analysis?.adoption_span_years ?? 0} yrs
+                </span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 10, fontSize: 12.5 }}>
+                <div>
+                  Earliest:{" "}
+                  <b>{investigation.unified_profile?.handle_age_analysis?.earliest_platform}</b> (
+                  {investigation.unified_profile?.handle_age_analysis?.earliest_created_at?.slice(0, 10)}) ·
+                  Latest:{" "}
+                  <b>{investigation.unified_profile?.handle_age_analysis?.latest_platform}</b> (
+                  {investigation.unified_profile?.handle_age_analysis?.latest_created_at?.slice(0, 10)})
+                </div>
+                {(investigation.unified_profile?.handle_age_analysis?.squatting_alerts || []).map(
+                  (al, idx) => (
+                    <div key={`${al.platform}-${idx}`} className="tag warn">
+                      {al.platform}: {al.reason}
+                    </div>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+
+          {(investigation.unified_profile?.person_clusters?.distinct_person_clusters ?? 0) > 1 && (
+            <div className="pan" style={{ marginTop: 22 }}>
+              <div className="ph">
+                <h3>Name Disambiguation &amp; Candidate Person Clusters</h3>
+                <span className="tag">
+                  {investigation.unified_profile?.person_clusters?.distinct_person_clusters} distinct candidates
+                </span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 8, fontSize: 12.5 }}>
+                {(investigation.unified_profile?.person_clusters?.clusters || []).map((cl) => (
+                  <div key={cl.cluster_id} className="card" style={{ padding: 10 }}>
+                    <b>{cl.label}</b> ({cl.member_count} signals · {cl.platforms.join(", ")})
+                    {cl.locations.length > 0 && ` · Locations: ${cl.locations.join(", ")}`}
+                    {cl.organizations.length > 0 && ` · Orgs: ${cl.organizations.join(", ")}`}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="g2" style={{ marginTop: 22 }}>
+            <div className="pan">
+              <div className="ph">
+                <h3>Name Transliteration &amp; Phonetic Matcher</h3>
+                <span className="tag">Soundex / Metaphone</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 8 }}>
+                <div className="row" style={{ gap: 8 }}>
+                  <input
+                    className="in"
+                    style={{ flex: 1 }}
+                    placeholder="e.g. محمد يوسف or Mohamed Youssef"
+                    value={nameVarInput}
+                    onChange={(e) => setNameVarInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn sm pri"
+                    onClick={() => {
+                      if (!nameVarInput.trim()) return;
+                      api.analytics
+                        .nameVariants(nameVarInput)
+                        .then((r) => setNameVarRes(r))
+                        .catch((err) => onToast((err as Error).message));
+                    }}
+                  >
+                    Generate
+                  </button>
+                </div>
+                {nameVarRes && (
+                  <div className="m" style={{ fontSize: 12, display: "grid", gap: 4 }}>
+                    <div>
+                      Latin: <b>{nameVarRes.latin_transliteration}</b> · Soundex:{" "}
+                      <code>{nameVarRes.soundex.join(" ")}</code> · Metaphone:{" "}
+                      <code>{nameVarRes.metaphone.join(" ")}</code>
+                    </div>
+                    <div>Variants: {nameVarRes.variants.slice(0, 8).join(" · ")}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pan">
+              <div className="ph">
+                <h3>Email Header &amp; .eml Forensics</h3>
+                <span className="tag">SPF / DKIM / Hops</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 8 }}>
+                <textarea
+                  className="in"
+                  rows={3}
+                  placeholder="Paste raw RFC 5322 email headers (Received, From, Return-Path, Authentication-Results)..."
+                  value={rawEmailHeaders}
+                  onChange={(e) => setRawEmailHeaders(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn sm pri"
+                  onClick={() => {
+                    if (!rawEmailHeaders.trim()) return;
+                    api.analytics
+                      .emailHeaders(rawEmailHeaders)
+                      .then((r) => setEmailHeaderRes(r))
+                      .catch((err) => onToast((err as Error).message));
+                  }}
+                >
+                  Analyze Headers
+                </button>
+                {emailHeaderRes && (
+                  <div className="m" style={{ fontSize: 12, display: "grid", gap: 4 }}>
+                    <div>
+                      Risk: <b>{emailHeaderRes.alignment_risk.toUpperCase()}</b> · Hops:{" "}
+                      <b>{emailHeaderRes.hop_count}</b> · Originating IP:{" "}
+                      <code>{emailHeaderRes.originating_ip || "—"}</code>
+                    </div>
+                    {emailHeaderRes.spoofing_signals.length > 0 && (
+                      <div className="tag warn">{emailHeaderRes.spoofing_signals.join(" | ")}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
