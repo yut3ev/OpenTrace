@@ -1164,6 +1164,53 @@ export function DossierPage({
             </div>
           )}
 
+          {(investigation.unified_profile?.pivot_trace?.total_pivoted_entities ?? 0) > 0 && (
+            <div className="pan" style={{ marginTop: 22 }}>
+              <div className="ph">
+                <h3>Multi-Hop Recursive Pivot Chain</h3>
+                <span className="tag ok">
+                  Depth {investigation.unified_profile?.pivot_trace?.max_hop_reached ?? 0} ·{" "}
+                  {investigation.unified_profile?.pivot_trace?.total_pivoted_entities ?? 0} pivoted entities ·{" "}
+                  {investigation.unified_profile?.pivot_trace?.total_pivot_findings ?? 0} findings
+                </span>
+              </div>
+              <div className="tw">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Hop</th>
+                      <th>Source</th>
+                      <th>Pivoted Target</th>
+                      <th>Type</th>
+                      <th>Reason / Discovery Module</th>
+                      <th>Findings</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(investigation.unified_profile?.pivot_trace?.hops || []).map((h, idx) => (
+                      <tr key={`${h.hop}-${h.target_type}-${h.target_value}-${idx}`}>
+                        <td>
+                          <span className="tag">Hop {h.hop}</span>
+                        </td>
+                        <td className="m">{h.from_value || "Root"}</td>
+                        <td className="m">
+                          <b>{h.target_value}</b>
+                        </td>
+                        <td>
+                          <span className="tag">{h.target_type}</span>
+                        </td>
+                        <td style={{ fontSize: 12 }}>{h.reason}</td>
+                        <td>
+                          <span className="st st-found">{h.findings_discovered}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {(investigation.unified_profile?.handle_age_analysis?.accounts_with_creation_date ?? 0) >
             0 && (
             <div className="pan" style={{ marginTop: 22 }}>

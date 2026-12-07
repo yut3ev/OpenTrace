@@ -41,9 +41,9 @@ class InvestigationRequest(BaseModel):
     )
     max_pivot_depth: int = Field(
         default=1,
-        ge=1,
+        ge=0,
         le=3,
-        description="Maximum recursive exploration depth (1-3)",
+        description="Maximum recursive exploration depth (0-3)",
     )
     max_pivot_budget: int = Field(
         default=5,

@@ -72,7 +72,8 @@ export function ConsolePage({
   const [selectedCats, setSelectedCats] = useState<Set<string>>(
     () => new Set(REFERENCE_CATEGORIES.map((c) => c.id))
   );
-  const [pivotDepth, setPivotDepth] = useState<number>(1);
+  const [pivotDepth, setPivotDepth] = useState<number>(2);
+  const [pivotBudget, setPivotBudget] = useState<number>(6);
   const [includeCliTools, setIncludeCliTools] = useState(false);
   const [enablePermutations, setEnablePermutations] = useState(false);
   const [concurrency, setConcurrency] = useState<number>(10);
@@ -211,6 +212,7 @@ export function ConsolePage({
       include_cli_tools: includeCliTools,
       enable_username_permutations: enablePermutations,
       max_pivot_depth: enablePivot ? pivotDepth : 0,
+      max_pivot_budget: pivotBudget,
       concurrency,
       case_name: caseName.trim() || undefined,
       tags: tags.length > 0 ? tags : undefined,
@@ -901,8 +903,21 @@ export function ConsolePage({
                   onChange={(e) => setPivotDepth(Number(e.target.value))}
                 >
                   <option value={0}>0 · Off</option>
-                  <option value={1}>1 · Direct links</option>
-                  <option value={2}>2 · Second layer</option>
+                  <option value={1}>1 · Direct links (Email / Domain / Phone)</option>
+                  <option value={2}>2 · 2-Hop Recursive Chain</option>
+                  <option value={3}>3 · Deep 3-Hop Multi-Entity Chain</option>
+                </select>
+              </div>
+              <div className="field">
+                <span className="lbl">Pivot budget / hop</span>
+                <select
+                  className="in"
+                  value={pivotBudget}
+                  onChange={(e) => setPivotBudget(Number(e.target.value))}
+                >
+                  <option value={3}>3 entities / hop (Fast)</option>
+                  <option value={6}>6 entities / hop (Balanced)</option>
+                  <option value={12}>12 entities / hop (Deep)</option>
                 </select>
               </div>
               <div className="field">

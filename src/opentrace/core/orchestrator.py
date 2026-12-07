@@ -849,81 +849,67 @@ class InvestigationOrchestrator:
             elapsed_after_primary = time.perf_counter() - start_time
             primary_timed_out = warnings and any("runtime limit" in w for w in warnings)
 
+            pivot_hops_trace: list[dict[str, Any]] = []
             if req.enable_pivot and req.max_pivot_depth > 0:
                 if primary_timed_out or elapsed_after_primary >= max_runtime:
                     warnings.append(
                         "Recursive pivoting skipped: global execution budget exhausted by primary targets."
                     )
                 else:
+                    from opentrace.core.pivot_engine import (
+                        extract_pivot_candidates,
+                        select_high_signal_pivot_modules,
+                    )
+
                     current_depth = 0
                     while current_depth < req.max_pivot_depth:
                         current_depth += 1
-                        # Extract entities from confirmed findings
-                        confirmed_findings = [
-                            f for f in all_findings if f.get("status") in ("found", "info")
-                        ]
-                        discovered_entities = extract_entities(confirmed_findings)
-
-                        # Find new candidate targets not yet searched
-                        new_targets: list[tuple[TargetType, str, str]] = []
-                        for entity in discovered_entities:
-                            if entity.type == "email":
-                                key = ("email", entity.value.lower())
-                                if key not in searched_targets:
-                                    searched_targets.add(key)
-                                    new_targets.append(
-                                        (TargetType.email, entity.value.lower(), entity.id)
-                                    )
-                            elif entity.type == "username":
-                                u_val = entity.value.lower().strip()
-                                # Strict pivot guard: reject infrastructure handles and invalid username formats
-                                if (
-                                    any(c in u_val for c in ["@", ".", "/", "\\", " "])
-                                    or "_domain_" in u_val
-                                    or "-vrsn" in u_val
-                                    or len(u_val) < 2
-                                    or len(u_val) > 40
-                                ):
-                                    continue
-                                key = ("username", u_val)
-                                if key not in searched_targets:
-                                    searched_targets.add(key)
-                                    new_targets.append((TargetType.username, u_val, entity.id))
-                            elif entity.type == "phone":
-                                key = ("phone", entity.value)
-                                if key not in searched_targets:
-                                    searched_targets.add(key)
-                                    new_targets.append((TargetType.phone, entity.value, entity.id))
-
-                        if not new_targets:
+                        candidates = extract_pivot_candidates(
+                            all_findings,
+                            searched_targets,
+                            source_hop=current_depth - 1,
+                            max_candidates=req.max_pivot_budget,
+                        )
+                        if not candidates:
                             break
 
-                        # Constrain to pivot budget limit
-                        budgeted_targets = new_targets[: req.max_pivot_budget]
+                        pivot_tasks: list[tuple[Any, str, dict[str, Any]]] = []
+                        hop_candidate_meta: list[tuple[Any, int]] = []
+                        for cand in candidates:
+                            key = (
+                                cand.target_type.value,
+                                cand.value
+                                if cand.target_type == TargetType.phone
+                                else cand.value.lower(),
+                            )
+                            searched_targets.add(key)
 
-                        # Select modules for new targets
-                        pivot_tasks = []
-                        for t_type, t_val, origin_id in budgeted_targets:
-                            mods_for_type = self.registry.list_for_target(t_type)
-                            if req.modules:
-                                mods_for_type = [
-                                    m for m in mods_for_type if m.metadata.id in req.modules
-                                ]
+                            mods_for_type = select_high_signal_pivot_modules(
+                                self.registry,
+                                cand.target_type,
+                                allowed_module_ids=req.modules,
+                            )
+                            if not mods_for_type:
+                                continue
 
+                            hop_candidate_meta.append((cand, len(mods_for_type)))
                             for mod in mods_for_type:
                                 pivot_ctx: dict[str, Any] = {
                                     "investigation_id": inv_id,
-                                    "target_type": t_type.value,
+                                    "target_type": cand.target_type.value,
                                     "observed_at": datetime.now(UTC).isoformat(),
                                     "pivot_depth": current_depth,
-                                    "pivoted_from_entity": origin_id,
+                                    "pivot_from": cand.parent_value,
+                                    "pivot_reason": cand.reason,
+                                    "pivoted_from_entity": cand.discovered_via_finding_id,
                                 }
-                                pivot_tasks.append((mod, t_val, pivot_ctx))
-                                module_pairs.append((mod, t_type))
+                                pivot_tasks.append((mod, cand.value, pivot_ctx))
+                                module_pairs.append((mod, cand.target_type))
 
                         if not pivot_tasks:
                             break
 
+                        before_count = len(all_findings)
                         try:
                             elapsed = time.perf_counter() - start_time
                             remaining_runtime = max(5.0, max_runtime - elapsed)
@@ -936,6 +922,39 @@ class InvestigationOrchestrator:
                                 f"Investigation hit global runtime limit during pivot layer {current_depth}."
                             )
                             break
+
+                        # Annotate newly added findings from this hop with pivot provenance
+                        hop_new_findings = all_findings[before_count:]
+                        cand_by_val = {c.value.lower(): c for c, _ in hop_candidate_meta}
+                        findings_per_cand: dict[str, int] = {}
+                        for nf in hop_new_findings:
+                            mid_val = str(nf.get("matched_identifier") or "").lower()
+                            matched_cand = cand_by_val.get(mid_val)
+                            if isinstance(nf.get("data"), dict):
+                                nf["data"]["pivot_depth"] = current_depth
+                                if matched_cand is not None:
+                                    nf["data"]["pivot_from"] = matched_cand.parent_value
+                                    nf["data"]["pivot_reason"] = matched_cand.reason
+                            if matched_cand is not None:
+                                findings_per_cand[matched_cand.value.lower()] = (
+                                    findings_per_cand.get(matched_cand.value.lower(), 0) + 1
+                                )
+
+                        for cand, mod_cnt in hop_candidate_meta:
+                            pivot_hops_trace.append(
+                                {
+                                    "hop": current_depth,
+                                    "target_type": cand.target_type.value,
+                                    "target_value": cand.value,
+                                    "from_value": cand.parent_value,
+                                    "via_module": cand.discovered_via_module,
+                                    "reason": cand.reason,
+                                    "modules_executed": mod_cnt,
+                                    "findings_discovered": findings_per_cand.get(
+                                        cand.value.lower(), 0
+                                    ),
+                                }
+                            )
 
             # Auto-Pivoting Engine: run bounded fast sub-lookups on newly discovered emails, personal domains, and phones
             try:
@@ -1278,6 +1297,14 @@ class InvestigationOrchestrator:
                     "organization": req.organization,
                     "profession": req.profession,
                 },
+            )
+
+            from opentrace.core.pivot_engine import build_pivot_trace_summary
+
+            unified_profile.pivot_trace = build_pivot_trace_summary(
+                pivot_hops_trace,
+                max_depth=req.max_pivot_depth if req.enable_pivot else 0,
+                budget_per_hop=req.max_pivot_budget,
             )
 
             # Perceptual Hash (dHash) avatar correlation across discovered platforms

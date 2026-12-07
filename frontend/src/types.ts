@@ -924,6 +924,25 @@ export interface UnifiedIntelligenceProfile {
       top_topics: string[];
     }>;
   } | null;
+  pivot_trace?: {
+    enabled: boolean;
+    max_depth_configured: number;
+    max_hop_reached: number;
+    budget_per_hop: number;
+    total_pivoted_entities: number;
+    total_pivot_findings: number;
+    pivots_by_type: Record<string, number>;
+    hops: Array<{
+      hop: number;
+      target_type: string;
+      target_value: string;
+      from_value: string;
+      via_module: string;
+      reason: string;
+      modules_executed: number;
+      findings_discovered: number;
+    }>;
+  } | null;
   missing_or_restricted_fields: string[];
 }
 
