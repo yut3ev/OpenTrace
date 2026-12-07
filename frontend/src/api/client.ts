@@ -737,4 +737,36 @@ export const api = {
         body: JSON.stringify({ spec, sample_target }),
       }),
   },
+  transforms: {
+    catalog: () =>
+      request<{
+        catalog: Record<
+          string,
+          Array<{
+            module_id: string;
+            name: string;
+            category: string;
+            description: string;
+          }>
+        >;
+      }>("/transforms/catalog"),
+    run: (entity_type: string, value: string, module_id: string) =>
+      request<{
+        module_id: string;
+        module_name: string;
+        source_entity: { type: string; value: string };
+        elapsed_ms: number;
+        findings_count: number;
+        discovered_nodes: Array<{
+          type: string;
+          value: string;
+          label: string;
+          relation: string;
+        }>;
+        findings: Array<Record<string, unknown>>;
+      }>("/transforms/run", {
+        method: "POST",
+        body: JSON.stringify({ entity_type, value, module_id }),
+      }),
+  },
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { ForceGraphCanvas } from "../components/ForceGraphCanvas";
+import { PivotCanvasWhiteboard } from "../components/PivotCanvasWhiteboard";
 import { GeoMapCanvas, type GeoPointData } from "../components/GeoMapCanvas";
 import { Icon } from "../components/Icons";
 import type {
@@ -74,6 +75,7 @@ export function DossierPage({
   } | null>(null);
   const [rawEmailHeaders, setRawEmailHeaders] = useState("");
   const [showWorkbenches, setShowWorkbenches] = useState(false);
+  const [graphMode, setGraphMode] = useState<"force" | "whiteboard">("whiteboard");
   const [immPlatform, setImmPlatform] = useState("github");
   const [immUserId, setImmUserId] = useState("");
   const [immPrevHandle, setImmPrevHandle] = useState("");
@@ -1891,13 +1893,38 @@ export function DossierPage({
       )}
 
       {tab === "graph" && (
-        <ForceGraphCanvas
-          investigation={liveInv && liveInv.id === investigation.id ? liveInv : investigation}
-          onSelectFinding={onSelectFinding}
-          onExport={(fmt) => void handleExport(fmt)}
-          onToast={onToast}
-          onInvestigationUpdated={(next) => setLiveInv(next)}
-        />
+        <div style={{ display: "grid", gap: 14 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className={`btn sm ${graphMode === "whiteboard" ? "pri" : ""}`}
+              onClick={() => setGraphMode("whiteboard")}
+            >
+              Interactive Pivot-Canvas Whiteboard (Transforms)
+            </button>
+            <button
+              type="button"
+              className={`btn sm ${graphMode === "force" ? "pri" : ""}`}
+              onClick={() => setGraphMode("force")}
+            >
+              Auto Force Graph
+            </button>
+          </div>
+          {graphMode === "whiteboard" ? (
+            <PivotCanvasWhiteboard
+              investigation={liveInv && liveInv.id === investigation.id ? liveInv : investigation}
+              onToast={onToast}
+            />
+          ) : (
+            <ForceGraphCanvas
+              investigation={liveInv && liveInv.id === investigation.id ? liveInv : investigation}
+              onSelectFinding={onSelectFinding}
+              onExport={(fmt) => void handleExport(fmt)}
+              onToast={onToast}
+              onInvestigationUpdated={(next) => setLiveInv(next)}
+            />
+          )}
+        </div>
       )}
 
       {tab === "geo" && (
