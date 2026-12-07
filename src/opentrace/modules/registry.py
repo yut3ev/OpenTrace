@@ -85,6 +85,8 @@ from opentrace.modules.phone.free_phone import (
 from opentrace.modules.phone.messaging_bridge import PhoneMessagingCallerIdModule
 from opentrace.modules.phone.numbering import PhoneNumberingModule
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
+from opentrace.modules.security.cloud_secret_scanner import CloudSecretExposureModule
+from opentrace.modules.security.infostealer_intel import InfoStealerBreachMetadataModule
 from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
 from opentrace.modules.security.threat_leak_intel import (
     OpenSanctionsModule,
@@ -649,6 +651,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(OpenSanctionsModule())
         reg.register(RansomwareLeaksModule())
         reg.register(PublicPasteLeakSearchModule())
+        reg.register(InfoStealerBreachMetadataModule())
+        reg.register(CloudSecretExposureModule())
 
         # ------------------------------------------------------------------
         # IP INFRASTRUCTURE & NETWORK INTELLIGENCE ADAPTERS

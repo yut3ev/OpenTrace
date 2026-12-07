@@ -64,6 +64,20 @@ export function DossierPage({
     shared_tokens: string[];
     verdict: string;
   } | null>(null);
+  const [visualClusterBusy, setVisualClusterBusy] = useState(false);
+  const [visualClusters, setVisualClusters] = useState<{
+    analyzed_count: number;
+    cluster_count: number;
+    cross_platform_matches: number;
+    clusters: Array<{
+      cluster_id: string;
+      representative_dhash: string;
+      representative_url?: string;
+      platforms: string[];
+      member_count: number;
+      reverse_search_links: Record<string, string>;
+    }>;
+  } | null>(null);
   const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
 
   const targetDisplay = useMemo(() => {
@@ -986,6 +1000,106 @@ export function DossierPage({
               </div>
             </div>
           </div>
+
+          {(investigation.unified_profile?.visual_osint?.avatar_count ?? 0) > 0 && (
+            <div className="pan" style={{ marginTop: 22 }}>
+              <div className="ph">
+                <h3>Visual OSINT &amp; Avatar pHash Clustering</h3>
+                <div className="row" style={{ gap: 8 }}>
+                  <span className="tag">
+                    {investigation.unified_profile?.visual_osint?.avatar_count ?? 0} avatars
+                  </span>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={visualClusterBusy}
+                    onClick={() => {
+                      const avatars =
+                        investigation.unified_profile?.visual_osint?.avatars || [];
+                      if (!avatars.length) return;
+                      setVisualClusterBusy(true);
+                      api.analytics
+                        .visualCluster(
+                          avatars.map((a) => ({ platform: a.platform, url: a.url })),
+                        )
+                        .then((res) => setVisualClusters(res))
+                        .catch((err) => onToast((err as Error).message))
+                        .finally(() => setVisualClusterBusy(false));
+                    }}
+                  >
+                    {visualClusterBusy ? "Clustering..." : "Cluster Avatars (dHash)"}
+                  </button>
+                </div>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 12 }}>
+                {visualClusters && (
+                  <div className="m" style={{ fontSize: 12 }}>
+                    Analyzed <b>{visualClusters.analyzed_count}</b> avatars into{" "}
+                    <b>{visualClusters.cluster_count}</b> visual cluster(s) (
+                    <b>{visualClusters.cross_platform_matches}</b> cross-platform pHash match(es))
+                    <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+                      {visualClusters.clusters.map((cl) => (
+                        <div key={cl.cluster_id} style={{ fontSize: 12 }}>
+                          <span className="tag">{cl.member_count}x</span>{" "}
+                          <b>{cl.platforms.join(", ")}</b> · dHash{" "}
+                          <code>{cl.representative_dhash}</code>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                  {(investigation.unified_profile?.visual_osint?.avatars || [])
+                    .slice(0, 8)
+                    .map((av) => (
+                      <div
+                        key={av.url}
+                        className="card"
+                        style={{
+                          padding: 10,
+                          minWidth: 200,
+                          display: "grid",
+                          gap: 6,
+                          fontSize: 12,
+                        }}
+                      >
+                        <b>{av.platform}</b>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <a
+                            href={av.reverse_search_links.yandex_images}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Yandex
+                          </a>
+                          <a
+                            href={av.reverse_search_links.google_lens}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Google Lens
+                          </a>
+                          <a
+                            href={av.reverse_search_links.bing_visual}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Bing
+                          </a>
+                          <a
+                            href={av.reverse_search_links.tineye}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            TinEye
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -160,4 +160,8 @@ class UnifiedIntelligenceProfile(BaseModel):
         default=None,
         description="Linguistic stylometry fingerprints and cross-platform similarity comparisons",
     )
+    visual_osint: dict[str, Any] | None = Field(
+        default=None,
+        description="Discovered profile avatars, reverse-image search links, and visual OSINT metadata",
+    )
     missing_or_restricted_fields: list[str] = Field(default_factory=list)

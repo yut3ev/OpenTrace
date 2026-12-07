@@ -879,6 +879,15 @@ export interface UnifiedIntelligenceProfile {
       verdict: string;
     }>;
   } | null;
+  visual_osint?: {
+    avatar_count: number;
+    serpapi_configured?: boolean;
+    avatars: Array<{
+      platform: string;
+      url: string;
+      reverse_search_links: Record<string, string>;
+    }>;
+  } | null;
   missing_or_restricted_fields: string[];
 }
 

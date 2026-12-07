@@ -483,5 +483,48 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ text_a, text_b, label_a, label_b }),
       }),
+    visualCluster: (avatars: Array<{ platform: string; url: string }>, max_distance = 10) =>
+      request<{
+        analyzed_count: number;
+        cluster_count: number;
+        cross_platform_matches: number;
+        clusters: Array<{
+          cluster_id: string;
+          representative_dhash: string;
+          representative_url?: string;
+          platforms: string[];
+          member_count: number;
+          reverse_search_links: Record<string, string>;
+          members: Array<{
+            platform: string;
+            url: string;
+            dhash: string;
+            ahash: string;
+            similarity: number;
+            distance_to_rep: number;
+          }>;
+        }>;
+        errors: Array<{ url: string; error: string }>;
+      }>("/analytics/visual-cluster", {
+        method: "POST",
+        body: JSON.stringify({ avatars, max_distance }),
+      }),
+    reverseImageSearch: (image_url: string, run_serpapi = false) =>
+      request<{
+        image_url: string;
+        reverse_search_links: Record<string, string>;
+        serpapi?: {
+          configured: boolean;
+          visual_matches: Array<{
+            title?: string;
+            source?: string;
+            link?: string;
+            thumbnail?: string;
+          }>;
+        } | null;
+      }>("/analytics/reverse-image-search", {
+        method: "POST",
+        body: JSON.stringify({ image_url, run_serpapi }),
+      }),
   },
 };

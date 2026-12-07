@@ -34,8 +34,12 @@ SUPPORTED_BYOK_KEYS: list[dict[str, str]] = [
         "scope": "Caller ID & Spam Lookup",
     },
     {"name": "TELEGRAM_BOT_TOKEN", "label": "Telegram Bot API", "scope": "Authorized Telegram"},
-    {"name": "LEAKCHECK_API_KEY", "label": "LeakCheck", "scope": "Breach Intelligence"},
-    {"name": "DEHASHED_API_KEY", "label": "DeHashed", "scope": "Breach Intelligence"},
+    {"name": "LEAKCHECK_API_KEY", "label": "LeakCheck", "scope": "Breach & Stealer Intel"},
+    {"name": "DEHASHED_API_KEY", "label": "DeHashed API Key", "scope": "Breach & Stealer Intel"},
+    {"name": "DEHASHED_EMAIL", "label": "DeHashed Account Email", "scope": "DeHashed Basic Auth"},
+    {"name": "INTELX_API_KEY", "label": "IntelligenceX", "scope": "Leaks & Darkweb Search"},
+    {"name": "GITHUB_TOKEN", "label": "GitHub Personal Token", "scope": "Code Search Rate Limit"},
+    {"name": "SERPAPI_API_KEY", "label": "SerpAPI Google Lens", "scope": "Reverse Image Search"},
 ]
 
 _ALLOWED_KEY_NAMES = {item["name"] for item in SUPPORTED_BYOK_KEYS}

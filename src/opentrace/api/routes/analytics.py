@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from opentrace.core.stylometry import compare_stylometry, generate_username_permutations
+from opentrace.core.visual_osint import (
+    build_reverse_image_links,
+    cluster_remote_avatars,
+    extract_visual_metadata_from_bytes,
+    serpapi_reverse_image_search,
+)
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -51,3 +57,57 @@ async def compare_texts_stylometry(payload: StylometryCompareRequest) -> dict[st
         label_a=payload.label_a,
         label_b=payload.label_b,
     )
+
+
+class AvatarEntry(BaseModel):
+    """Avatar URL paired with its discovered platform name."""
+
+    platform: str = Field(..., min_length=1, max_length=100)
+    url: str = Field(..., min_length=8, max_length=2048)
+
+
+class VisualClusterRequest(BaseModel):
+    """Request to download & cluster profile avatars by perceptual dHash similarity."""
+
+    avatars: list[AvatarEntry] = Field(..., min_length=1, max_length=15)
+    max_distance: int = Field(default=10, ge=0, le=32)
+
+
+class ReverseImageRequest(BaseModel):
+    """Request for reverse-image links and optional SerpAPI Google Lens lookup."""
+
+    image_url: str = Field(..., min_length=8, max_length=2048)
+    run_serpapi: bool = Field(default=False)
+
+
+@router.post("/visual-cluster")
+async def cluster_visual_avatars(payload: VisualClusterRequest) -> dict[str, Any]:
+    """Fetch public avatars safely, compute dHash/aHash, and cluster matching identities."""
+    entries = [{"platform": a.platform, "url": a.url} for a in payload.avatars]
+    return await cluster_remote_avatars(entries, max_distance=payload.max_distance)
+
+
+@router.post("/image-inspect")
+async def inspect_uploaded_image(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Compute perceptual hashes (dHash/aHash), SHA-256, dimensions, and optional OCR text."""
+    raw = await file.read()
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image must be non-empty and under 10 MB.")
+    try:
+        return extract_visual_metadata_from_bytes(raw)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
+
+
+@router.post("/reverse-image-search")
+async def reverse_image_lookup(payload: ReverseImageRequest) -> dict[str, Any]:
+    """Generate reverse-image search URLs and optionally query BYOK SerpAPI Google Lens."""
+    links = build_reverse_image_links(payload.image_url)
+    serpapi_res: dict[str, Any] | None = None
+    if payload.run_serpapi:
+        serpapi_res = await serpapi_reverse_image_search(payload.image_url)
+    return {
+        "image_url": payload.image_url,
+        "reverse_search_links": links,
+        "serpapi": serpapi_res,
+    }
