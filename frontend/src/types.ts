@@ -974,6 +974,24 @@ export interface UnifiedIntelligenceProfile {
       immutable_ids: string[];
     };
   } | null;
+  opsec_assessment?: {
+    target_query: string;
+    target_type: string;
+    exposure_score: number;
+    opsec_grade: string;
+    risk_level: string;
+    exposures_detected: number;
+    category_scores: Record<string, number>;
+    remediation_plan: Array<{
+      step: number;
+      priority: string;
+      category: string;
+      impact_points: number;
+      title: string;
+      evidence_summary: string;
+      action_steps: string[];
+    }>;
+  } | null;
   missing_or_restricted_fields: string[];
 }
 

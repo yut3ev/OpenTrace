@@ -180,4 +180,8 @@ class UnifiedIntelligenceProfile(BaseModel):
         default=None,
         description="Signal-to-noise scoring, top golden highlights, risk alerts, and verified identity anchors",
     )
+    opsec_assessment: dict[str, Any] | None = Field(
+        default=None,
+        description="Defensive OPSEC exposure score (0-100), grade (A-F), and prioritized P0-P3 remediation playbook",
+    )
     missing_or_restricted_fields: list[str] = Field(default_factory=list)

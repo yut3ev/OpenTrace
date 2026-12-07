@@ -621,6 +621,7 @@ class ProfileEnricher:
 
         from opentrace.core.behavioral_analytics import build_behavioral_analytics
         from opentrace.core.name_intel import disambiguate_person_findings
+        from opentrace.core.opsec_advisor import build_opsec_assessment
         from opentrace.core.signal_synthesis import build_executive_synthesis
         from opentrace.core.stylometry import analyze_profile_stylometry
         from opentrace.core.username_intel import analyze_handle_age_and_squatting
@@ -635,6 +636,15 @@ class ProfileEnricher:
             findings,
             target_query=target_query,
             target_type=target_type.value,
+            handle_age_analysis=handle_age,
+        )
+        opsec_assessment = build_opsec_assessment(
+            findings,
+            target_query=target_query,
+            target_type=target_type.value,
+            stylometry_analysis=stylometry,
+            behavioral_analytics=behavioral,
+            visual_osint=visual_osint,
             handle_age_analysis=handle_age,
         )
 
@@ -662,6 +672,7 @@ class ProfileEnricher:
             handle_age_analysis=handle_age,
             person_clusters=person_clusters,
             executive_synthesis=executive_synthesis,
+            opsec_assessment=opsec_assessment,
             missing_or_restricted_fields=["phone_number", "private_email"]
             if target_type == TargetType.username
             else [],

@@ -727,6 +727,61 @@ export function DossierPage({
             </div>
           )}
 
+          {(investigation.unified_profile?.opsec_assessment?.exposures_detected ?? 0) > 0 && (
+            <div className="pan" style={{ marginBottom: 22 }}>
+              <div className="ph">
+                <h3>Defensive OPSEC &amp; Exposure Remediation Plan</h3>
+                <div className="row" style={{ gap: 8 }}>
+                  <span
+                    className={`tag ${
+                      ["D", "F"].includes(
+                        investigation.unified_profile?.opsec_assessment?.opsec_grade || "",
+                      )
+                        ? "warn"
+                        : "ok"
+                    }`}
+                  >
+                    OPSEC Grade: {investigation.unified_profile?.opsec_assessment?.opsec_grade}
+                  </span>
+                  <span className="tag">
+                    Exposure: {investigation.unified_profile?.opsec_assessment?.exposure_score}/100
+                  </span>
+                </div>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 10 }}>
+                {(investigation.unified_profile?.opsec_assessment?.remediation_plan || []).map(
+                  (item) => (
+                    <div
+                      key={`opsec-${item.step}`}
+                      className="card"
+                      style={{ padding: 12, display: "grid", gap: 6, fontSize: 12.5 }}
+                    >
+                      <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+                        <b>
+                          #{item.step}. {item.title}
+                        </b>
+                        <div className="row" style={{ gap: 6 }}>
+                          <span
+                            className={`tag ${item.priority === "P0" || item.priority === "P1" ? "warn" : ""}`}
+                          >
+                            {item.priority}
+                          </span>
+                          <span className="tag">{item.category}</span>
+                        </div>
+                      </div>
+                      <div className="mut">{item.evidence_summary}</div>
+                      <ul style={{ margin: "2px 0 0 18px", padding: 0, display: "grid", gap: 3 }}>
+                        {item.action_steps.map((act, idx) => (
+                          <li key={idx}>{act}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="pan" style={{ marginBottom: 22 }}>
             <div className="sum sum4" style={{ border: 0 }}>
               <div>
