@@ -192,10 +192,18 @@ export function DossierPage({
   } | null>(null);
   const [elaResult, setElaResult] = useState<{
     filename: string;
+    verdict?: string;
+    risk_flags?: string[];
     indicator?: string;
     mean_diff?: number;
     max_diff?: number;
     preview_data_url?: string;
+    dhash?: string;
+    jpeg_origin?: string;
+    jpeg_quality?: number | null;
+    copy_move_risk?: string;
+    copy_move_pairs?: number;
+    chrono_consistent?: boolean;
     gps?: { latitude?: number; longitude?: number } | null;
   } | null>(null);
   const [chronoDate, setChronoDate] = useState("2025-06-21");
@@ -1935,8 +1943,8 @@ export function DossierPage({
 
             <div className="pan">
               <div className="ph">
-                <h3>Image EXIF &amp; ELA Tamper Check</h3>
-                <span className="tag">Pillow ELA</span>
+                <h3>Advanced Media Forensics Lab</h3>
+                <span className="tag">ELA · JPEG Quant · Copy-Move · Solar Check</span>
               </div>
               <div className="pb" style={{ display: "grid", gap: 10 }}>
                 <input
@@ -1947,7 +1955,7 @@ export function DossierPage({
                     const file = e.target.files?.[0];
                     if (!file) return;
                     try {
-                      const res = await api.geoint.uploadExif(file);
+                      const res = await api.geoint.mediaForensics(file);
                       const tel = res.telemetry as { latitude?: number; longitude?: number };
                       if (typeof tel?.latitude === "number" && typeof tel?.longitude === "number") {
                         setGeoLat(String(tel.latitude));
@@ -1955,16 +1963,24 @@ export function DossierPage({
                       }
                       setElaResult({
                         filename: res.filename,
+                        verdict: res.authenticity_verdict,
+                        risk_flags: res.risk_flags || [],
                         indicator: res.ela?.indicator,
                         mean_diff: res.ela?.mean_diff,
                         max_diff: res.ela?.max_diff,
                         preview_data_url: res.ela?.preview_data_url,
+                        dhash: res.visual_hashes?.dhash,
+                        jpeg_origin: res.jpeg_quantization?.likely_origin,
+                        jpeg_quality: res.jpeg_quantization?.estimated_jpeg_quality,
+                        copy_move_risk: res.copy_move?.tamper_risk,
+                        copy_move_pairs: res.copy_move?.matched_block_pairs,
+                        chrono_consistent: res.exif_chronolocation_check?.consistent,
                         gps:
                           typeof tel?.latitude === "number"
                             ? { latitude: tel.latitude, longitude: tel.longitude }
                             : null,
                       });
-                      onToast(`Analyzed ${res.filename}`);
+                      onToast(`Forensics complete: ${res.filename}`);
                     } catch (err) {
                       onToast(err instanceof Error ? err.message : "Image analysis failed");
                     }
@@ -1974,12 +1990,27 @@ export function DossierPage({
                   <div style={{ display: "grid", gap: 8 }}>
                     <div className="row" style={{ justifyContent: "space-between", fontSize: 12.5 }}>
                       <span>{elaResult.filename}</span>
-                      <span className="tag ok">{elaResult.indicator || "analyzed"}</span>
+                      <span
+                        className={`tag ${elaResult.verdict === "high_tamper_risk" ? "warn" : "ok"}`}
+                      >
+                        {elaResult.verdict || elaResult.indicator || "analyzed"}
+                      </span>
                     </div>
                     <div className="mut" style={{ fontSize: 12 }}>
-                      Mean diff: {elaResult.mean_diff ?? "—"} · Max diff: {elaResult.max_diff ?? "—"}
+                      JPEG Origin: <b>{elaResult.jpeg_origin || "—"}</b>
+                      {elaResult.jpeg_quality ? ` (Q~${elaResult.jpeg_quality})` : ""} · Copy-Move:{" "}
+                      <b>{elaResult.copy_move_risk || "low"}</b> ({elaResult.copy_move_pairs ?? 0}{" "}
+                      pairs) · EXIF/Solar:{" "}
+                      <b>{elaResult.chrono_consistent === false ? "CONTRADICTION" : "Consistent"}</b>
+                    </div>
+                    <div className="mut" style={{ fontSize: 12 }}>
+                      ELA Mean: {elaResult.mean_diff ?? "—"} · Max: {elaResult.max_diff ?? "—"}
+                      {elaResult.dhash ? ` · dHash: ${elaResult.dhash}` : ""}
                       {elaResult.gps ? ` · GPS: ${elaResult.gps.latitude}, ${elaResult.gps.longitude}` : ""}
                     </div>
+                    {(elaResult.risk_flags || []).length > 0 && (
+                      <div className="tag warn">{(elaResult.risk_flags || []).join(" | ")}</div>
+                    )}
                     {elaResult.preview_data_url && (
                       <img
                         src={elaResult.preview_data_url}

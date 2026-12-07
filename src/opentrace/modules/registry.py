@@ -290,6 +290,7 @@ from opentrace.modules.web.domain_osint_pack import (
     WebRdapTransferTimelineModule,
     WebVerifiedIdentityTagsModule,
 )
+from opentrace.modules.web.infra_fingerprint import WebInfraFingerprintModule
 from opentrace.modules.web.passive_dns_origin import PassiveDnsOriginModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
@@ -680,6 +681,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WebCertSanClusterModule())
         reg.register(WebRdapTransferTimelineModule())
         reg.register(WebVerifiedIdentityTagsModule())
+        reg.register(WebInfraFingerprintModule())
 
         # ------------------------------------------------------------------
         # SANCTIONS, RANSOMWARE LEAKS & PUBLIC PASTE INTELLIGENCE

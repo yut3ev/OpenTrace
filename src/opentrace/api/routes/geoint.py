@@ -15,6 +15,7 @@ from opentrace.core.chronolocation import fetch_historical_weather, run_chronolo
 from opentrace.core.ela import compute_ela, compute_sun_position
 from opentrace.core.exif_engine import ExifEngine, generate_satellite_urls
 from opentrace.core.geoint import GeoPoint, detect_spatial_contradictions
+from opentrace.core.media_forensics import analyze_media_forensics
 from opentrace.core.ssrf import create_safe_client, validate_safe_url
 
 router = APIRouter(prefix="/geoint", tags=["GEOINT"])
@@ -205,3 +206,23 @@ async def get_chronolocation_weather(
 ) -> dict[str, Any]:
     """Fetch 24h historical weather timeline for a coordinate and date from Open-Meteo."""
     return await fetch_historical_weather(latitude, longitude, date)
+
+
+@router.post("/media-forensics")
+async def run_media_forensics_lab(
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+    file: Annotated[UploadFile, File(...)],
+) -> dict[str, Any]:
+    """Run full Media Forensics Lab (JPEG Quantization, Copy-Move Clone, ELA, dHash, EXIF-Solar)."""
+    content = await file.read()
+    if not content or len(content) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File must be non-empty and under 25MB")
+    try:
+        report = analyze_media_forensics(content)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
+    return {
+        "filename": file.filename,
+        "content_type": file.content_type,
+        **report,
+    }

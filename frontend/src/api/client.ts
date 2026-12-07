@@ -517,6 +517,46 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+    mediaForensics: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const token = authStorage.getToken();
+      const res = await fetch(`${API_PREFIX}/geoint/media-forensics`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: form,
+      });
+      if (!res.ok) throw new Error(`Media forensics failed (${res.status})`);
+      return (await res.json()) as {
+        filename: string;
+        authenticity_verdict: string;
+        risk_flags: string[];
+        telemetry: Record<string, unknown>;
+        ela?: {
+          mean_diff?: number;
+          max_diff?: number;
+          indicator?: string;
+          preview_data_url?: string;
+        };
+        visual_hashes?: { dhash?: string; ahash?: string };
+        jpeg_quantization?: {
+          likely_origin: string;
+          estimated_jpeg_quality?: number | null;
+          editors_detected?: string[];
+          ai_markers_detected?: string[];
+        };
+        copy_move?: {
+          clone_suspected: boolean;
+          matched_block_pairs: number;
+          tamper_risk: string;
+        };
+        exif_chronolocation_check?: {
+          consistent: boolean;
+          mean_luminance_0_255: number;
+          anomalies: string[];
+        };
+      };
+    },
   },
   analytics: {
     permutations: (username: string, max_variants = 18) =>

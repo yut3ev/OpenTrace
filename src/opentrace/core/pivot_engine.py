@@ -112,6 +112,7 @@ _HIGH_SIGNAL_PIVOT_MODULES: dict[TargetType, tuple[str, ...]] = {
         "web.rdap_transfer_timeline",
         "web.document_metadata_crawler",
         "web.passive_dns_origin",
+        "web.infra_deep_fingerprint",
         "security.cloud_secret_scanner",
         "security.infostealer_intel",
         "security.ransomware_leaks",

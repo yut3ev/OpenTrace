@@ -395,6 +395,13 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                     seen_values.add(f"name:{nm_c.lower()}")
                     entities.append(Entity(type="name", value=nm_c, display_label=nm_c))
 
+        if module_id == "web.infra_deep_fingerprint":
+            for ip_s in (data.get("shodan_co_hosted_ips") or [])[:15]:
+                ip_c = str(ip_s).strip()
+                if ip_c and f"ip:{ip_c}" not in seen_values:
+                    seen_values.add(f"ip:{ip_c}")
+                    entities.append(Entity(type="ip", value=ip_c, display_label=ip_c))
+
         if module_id == "web.cert_san_cluster":
             for ext_dom in (data.get("co_hosted_external_domains") or [])[:15]:
                 d_c = str(ext_dom).strip().lower()
@@ -747,6 +754,28 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                                 evidence_ids=[fid],
                                 label="probable",
                                 provenance_source="Phone Exposure Timeline",
+                                timestamp=ts,
+                            )
+                        )
+
+        elif mid == "web.infra_deep_fingerprint":
+            d_val = str(data.get("domain") or finding.get("matched_identifier") or "").lower()
+            d_ent = domain_entities_all.get(d_val)
+            ip_entities_all = {e.value: e for e in entities if e.type == "ip"}
+            if d_ent:
+                for ip_s in (data.get("shodan_co_hosted_ips") or [])[:15]:
+                    ip_ent = ip_entities_all.get(str(ip_s).strip())
+                    if ip_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=d_ent.id,
+                                dest_entity_id=ip_ent.id,
+                                relation="shared_favicon_infrastructure",
+                                basis="Co-hosted IP sharing identical Favicon MurmurHash3 on Shodan",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Deep Infrastructure Fingerprint",
                                 timestamp=ts,
                             )
                         )
