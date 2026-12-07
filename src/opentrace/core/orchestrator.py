@@ -769,6 +769,9 @@ class InvestigationOrchestrator:
                     "maigret_dedup_overlaps": getattr(req, "maigret_dedup_overlaps", True),
                     "maigret_max_sites": getattr(req, "maigret_max_sites", None),
                     "email_registration_enabled": getattr(req, "email_registration_enabled", True),
+                    "enable_username_permutations": getattr(
+                        req, "enable_username_permutations", False
+                    ),
                 }
                 if mod.metadata.id == "username.sherlock_engine":
                     sherlock_contexts.append(ctx)

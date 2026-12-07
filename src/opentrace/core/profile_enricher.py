@@ -620,8 +620,10 @@ class ProfileEnricher:
         }
 
         from opentrace.core.behavioral_analytics import build_behavioral_analytics
+        from opentrace.core.stylometry import analyze_profile_stylometry
 
         behavioral = build_behavioral_analytics(findings)
+        stylometry = analyze_profile_stylometry(findings)
 
         return UnifiedIntelligenceProfile(
             target_query=target_query,
@@ -642,6 +644,7 @@ class ProfileEnricher:
             geo_points=geo_points,
             cross_platform_correlations=correlations,
             behavioral_analytics=behavioral,
+            stylometry_analysis=stylometry,
             missing_or_restricted_fields=["phone_number", "private_email"]
             if target_type == TargetType.username
             else [],

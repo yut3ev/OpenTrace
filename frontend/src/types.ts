@@ -47,6 +47,7 @@ export interface InvestigationRequest {
   maigret_dedup_overlaps?: boolean;
   maigret_max_sites?: number;
   email_registration_enabled?: boolean;
+  enable_username_permutations?: boolean;
 }
 
 export interface Finding {
@@ -853,6 +854,29 @@ export interface UnifiedIntelligenceProfile {
       platform_b: string;
       cosine_similarity: number;
       interpretation: string;
+    }>;
+  } | null;
+  stylometry_analysis?: {
+    platforms_analyzed: number;
+    fingerprints: Array<{
+      platform: string;
+      char_count: number;
+      word_count: number;
+      emoji_count: number;
+      emoji_ratio: number;
+      avg_word_length: number;
+      vocabulary_richness_ttr: number;
+      scripts: string[];
+      top_tokens: string[];
+    }>;
+    pairwise_comparisons: Array<{
+      platform_a: string;
+      platform_b: string;
+      composite_similarity: number;
+      char_3gram_cosine: number;
+      token_jaccard: number;
+      shared_tokens: string[];
+      verdict: string;
     }>;
   } | null;
   missing_or_restricted_fields: string[];

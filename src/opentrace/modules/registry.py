@@ -82,6 +82,7 @@ from opentrace.modules.phone.free_phone import (
     PhoneTimezoneModule,
     PhoneValidationRulesModule,
 )
+from opentrace.modules.phone.messaging_bridge import PhoneMessagingCallerIdModule
 from opentrace.modules.phone.numbering import PhoneNumberingModule
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
 from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
@@ -160,6 +161,7 @@ from opentrace.modules.usernames.gosearch_provider import (
 )
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.maigret_engine_provider import MaigretEngineModule
+from opentrace.modules.usernames.permutator import UsernamePermutationModule
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
     BloggerUsernameModule,
@@ -590,6 +592,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneEmergencyTollFreeModule())
         reg.register(PhoneVoipClecRiskModule())
         reg.register(PhoneNumverifyMetadataModule())
+        reg.register(PhoneMessagingCallerIdModule())
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)
@@ -699,6 +702,7 @@ def get_default_registry() -> ModuleRegistry:
         # UNIFIED MAIGRET SITE DATABASE ENGINE (MIT, 16k+ sites in 1 engine)
         # ------------------------------------------------------------------
         reg.register(MaigretEngineModule())
+        reg.register(UsernamePermutationModule())
 
         _default_registry = reg
     return _default_registry

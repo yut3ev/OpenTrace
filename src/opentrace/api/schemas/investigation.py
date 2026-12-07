@@ -124,6 +124,10 @@ class InvestigationRequest(BaseModel):
         default=True,
         description="Enable native 100+ service email registration check engine",
     )
+    enable_username_permutations: bool = Field(
+        default=False,
+        description="Generate smart username variants and probe high-signal platforms",
+    )
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:

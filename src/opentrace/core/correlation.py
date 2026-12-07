@@ -343,6 +343,25 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                             )
                         )
 
+        # Extract messaging/Caller-ID handles and names discovered from phone bridge
+        if module_id == "phone.messaging_caller_id":
+            tg_handle = data.get("telegram_username")
+            if isinstance(tg_handle, str) and tg_handle.strip():
+                h_clean = tg_handle.strip().lstrip("@").lower()
+                h_key = f"username:{h_clean}"
+                if h_key not in seen_values:
+                    seen_values.add(h_key)
+                    entities.append(
+                        Entity(type="username", value=h_clean, display_label=f"@{h_clean}")
+                    )
+            disc_name = data.get("discovered_name")
+            if isinstance(disc_name, str) and len(disc_name.strip()) >= 2:
+                n_clean = disc_name.strip()
+                n_key = f"name:{n_clean.lower()}"
+                if n_key not in seen_values:
+                    seen_values.add(n_key)
+                    entities.append(Entity(type="name", value=n_clean, display_label=n_clean))
+
         # Extract platform entity from module only for genuine account findings
         if is_account and "." in module_id:
             platform = module_id.split(".", 1)[1]
@@ -407,6 +426,8 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
     public_key_entities = {e.value: e for e in entities if e.type == "public_key"}
     username_entities = {e.value: e for e in entities if e.type == "username"}
     domain_entities = {e.value: e for e in entities if e.type == "domain"}
+    phone_entities = {e.value: e for e in entities if e.type == "phone"}
+    name_entities = {e.value.lower(): e for e in entities if e.type == "name"}
 
     for profile in profile_entities:
         matching_findings = [f for f in findings if f.get("source_url") == profile.value]
@@ -516,6 +537,52 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                                 timestamp=str(finding.get("observed_at") or ""),
                             )
                         )
+
+    # Link phone entities directly to discovered Messaging accounts and Caller-ID names
+    for finding in findings:
+        if finding.get("module_id") != "phone.messaging_caller_id":
+            continue
+        data = finding.get("data") or {}
+        phone_val = str(data.get("e164") or finding.get("matched_identifier") or "").strip()
+        phone_ent = phone_entities.get(phone_val)
+        if not phone_ent:
+            continue
+        ts = str(finding.get("observed_at") or "")
+        tg_handle = data.get("telegram_username")
+        if (
+            isinstance(tg_handle, str)
+            and tg_handle.strip().lstrip("@").lower() in username_entities
+        ):
+            u_ent = username_entities[tg_handle.strip().lstrip("@").lower()]
+            edges.append(
+                Edge(
+                    source_entity_id=phone_ent.id,
+                    dest_entity_id=u_ent.id,
+                    relation="linked_messaging_account",
+                    basis="Public Telegram handle linked to phone number",
+                    confidence="high",
+                    evidence_ids=[str(finding.get("id") or "")],
+                    label="verified",
+                    provenance_source="Messaging Apps & Caller ID Bridge",
+                    timestamp=ts,
+                )
+            )
+        disc_name = data.get("discovered_name")
+        if isinstance(disc_name, str) and disc_name.strip().lower() in name_entities:
+            n_ent = name_entities[disc_name.strip().lower()]
+            edges.append(
+                Edge(
+                    source_entity_id=phone_ent.id,
+                    dest_entity_id=n_ent.id,
+                    relation="caller_id_registered_name",
+                    basis="Public WhatsApp/Telegram/Caller-ID display name associated with phone",
+                    confidence="medium",
+                    evidence_ids=[str(finding.get("id") or "")],
+                    label="candidate",
+                    provenance_source="Messaging Apps & Caller ID Bridge",
+                    timestamp=ts,
+                )
+            )
 
     return edges
 

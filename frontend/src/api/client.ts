@@ -460,4 +460,28 @@ export const api = {
       };
     },
   },
+  analytics: {
+    permutations: (username: string, max_variants = 18) =>
+      request<{
+        base_username: string;
+        count: number;
+        variants: Array<{ username: string; strategy: string; base: string }>;
+      }>("/analytics/username-permutations", {
+        method: "POST",
+        body: JSON.stringify({ username, max_variants }),
+      }),
+    stylometry: (text_a: string, text_b: string, label_a = "Account A", label_b = "Account B") =>
+      request<{
+        sufficient_text: boolean;
+        composite_similarity: number;
+        char_3gram_cosine: number;
+        token_jaccard: number;
+        punctuation_similarity: number;
+        shared_tokens: string[];
+        verdict: string;
+      }>("/analytics/stylometry", {
+        method: "POST",
+        body: JSON.stringify({ text_a, text_b, label_a, label_b }),
+      }),
+  },
 };

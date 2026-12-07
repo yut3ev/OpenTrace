@@ -22,6 +22,17 @@ SUPPORTED_BYOK_KEYS: list[dict[str, str]] = [
     {"name": "SECURITYTRAILS_API_KEY", "label": "SecurityTrails", "scope": "Passive DNS History"},
     {"name": "CENSYS_API_TOKEN", "label": "Censys", "scope": "Host & Certificate Origin Intel"},
     {"name": "OPENSANCTIONS_API_KEY", "label": "OpenSanctions", "scope": "Sanctions & PEP Search"},
+    {"name": "NUMVERIFY_API_KEY", "label": "Numverify", "scope": "Phone Carrier & Caller ID"},
+    {
+        "name": "ABSTRACT_PHONE_API_KEY",
+        "label": "AbstractAPI Phone",
+        "scope": "Phone Validation & Carrier",
+    },
+    {
+        "name": "TRUECALLER_API_KEY",
+        "label": "Truecaller Partner",
+        "scope": "Caller ID & Spam Lookup",
+    },
     {"name": "TELEGRAM_BOT_TOKEN", "label": "Telegram Bot API", "scope": "Authorized Telegram"},
     {"name": "LEAKCHECK_API_KEY", "label": "LeakCheck", "scope": "Breach Intelligence"},
     {"name": "DEHASHED_API_KEY", "label": "DeHashed", "scope": "Breach Intelligence"},

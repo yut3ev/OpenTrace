@@ -156,4 +156,8 @@ class UnifiedIntelligenceProfile(BaseModel):
         default=None,
         description="24x7 UTC activity heatmap, sleep-trough timezone estimation, and temporal correlation",
     )
+    stylometry_analysis: dict[str, Any] | None = Field(
+        default=None,
+        description="Linguistic stylometry fingerprints and cross-platform similarity comparisons",
+    )
     missing_or_restricted_fields: list[str] = Field(default_factory=list)

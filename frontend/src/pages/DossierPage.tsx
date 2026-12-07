@@ -55,6 +55,15 @@ export function DossierPage({
   const [maigretPage, setMaigretPage] = useState(1);
   const [emailRegExpanded, setEmailRegExpanded] = useState(false);
   const [tlpLevel, setTlpLevel] = useState<"WHITE" | "GREEN" | "AMBER" | "RED">("AMBER");
+  const [styTextA, setStyTextA] = useState("");
+  const [styTextB, setStyTextB] = useState("");
+  const [styCompareResult, setStyCompareResult] = useState<{
+    composite_similarity: number;
+    char_3gram_cosine: number;
+    token_jaccard: number;
+    shared_tokens: string[];
+    verdict: string;
+  } | null>(null);
   const [directLinks, setDirectLinks] = useState<DirectSearchLink[]>([]);
 
   const targetDisplay = useMemo(() => {
@@ -845,6 +854,138 @@ export function DossierPage({
               </div>
             </div>
           )}
+
+          {findings.some((f) => f.module_id === "phone.messaging_caller_id") && (
+            <div className="pan" style={{ marginTop: 22 }}>
+              <div className="ph">
+                <h3>Messaging Apps &amp; Caller ID Bridge</h3>
+                <span className="tag ac">Phone Intelligence</span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 10 }}>
+                {findings
+                  .filter((f) => f.module_id === "phone.messaging_caller_id")
+                  .map((f) => {
+                    const apps = (f.data?.messaging_apps || {}) as Record<
+                      string,
+                      { status?: string; url?: string; display_name?: string; username?: string }
+                    >;
+                    return (
+                      <div key={f.id} style={{ display: "grid", gap: 8 }}>
+                        <div className="m" style={{ fontSize: 12 }}>
+                          {f.evidence}
+                        </div>
+                        <div className="chips">
+                          {Object.entries(apps).map(([appName, info]) => (
+                            <a
+                              key={appName}
+                              href={info.url || "#"}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="chip on"
+                            >
+                              {appName}: {info.status}
+                              {info.username ? ` (@${info.username})` : ""}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          <div className="pan" style={{ marginTop: 22 }}>
+            <div className="ph">
+              <h3>Linguistic Stylometry &amp; Writing Style Correlation</h3>
+              <span className="tag">
+                {investigation.unified_profile?.stylometry_analysis?.platforms_analyzed ?? 0}{" "}
+                bio corpora analyzed
+              </span>
+            </div>
+            <div className="pb" style={{ display: "grid", gap: 14 }}>
+              {(investigation.unified_profile?.stylometry_analysis?.pairwise_comparisons || [])
+                .length > 0 && (
+                <div className="tw">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Account Pair</th>
+                        <th>Similarity</th>
+                        <th>3-Gram</th>
+                        <th>Shared Vocabulary</th>
+                        <th>Assessment</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(
+                        investigation.unified_profile?.stylometry_analysis
+                          ?.pairwise_comparisons || []
+                      ).map((cmp, idx) => (
+                        <tr key={idx}>
+                          <td>
+                            <b>{cmp.platform_a}</b> ↔ <b>{cmp.platform_b}</b>
+                          </td>
+                          <td className="m">{Math.round(cmp.composite_similarity * 100)}%</td>
+                          <td className="m">{Math.round(cmp.char_3gram_cosine * 100)}%</td>
+                          <td className="m mut" style={{ fontSize: 11 }}>
+                            {cmp.shared_tokens.join(", ") || "—"}
+                          </td>
+                          <td>
+                            <span className="tag">{cmp.verdict}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <div style={{ display: "grid", gap: 8 }}>
+                <span className="lbl">Interactive Stylometry Comparator (Any Two Bios / Posts)</span>
+                <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                  <input
+                    className="inp"
+                    style={{ flex: "1 1 220px" }}
+                    value={styTextA}
+                    onChange={(e) => setStyTextA(e.target.value)}
+                    placeholder="Account A bio or post text..."
+                  />
+                  <input
+                    className="inp"
+                    style={{ flex: "1 1 220px" }}
+                    value={styTextB}
+                    onChange={(e) => setStyTextB(e.target.value)}
+                    placeholder="Account B bio or post text..."
+                  />
+                  <button
+                    type="button"
+                    className="btn sm pri"
+                    onClick={() => {
+                      if (!styTextA.trim() || !styTextB.trim()) return;
+                      api.analytics
+                        .stylometry(styTextA, styTextB)
+                        .then((r) => setStyCompareResult(r))
+                        .catch((err) => onToast((err as Error).message));
+                    }}
+                  >
+                    Compare Style
+                  </button>
+                </div>
+                {styCompareResult && (
+                  <div className="m" style={{ fontSize: 12 }}>
+                    Score: <b>{Math.round(styCompareResult.composite_similarity * 100)}%</b> ·{" "}
+                    {styCompareResult.verdict} (3-gram:{" "}
+                    {Math.round(styCompareResult.char_3gram_cosine * 100)}%, token overlap:{" "}
+                    {Math.round(styCompareResult.token_jaccard * 100)}%
+                    {styCompareResult.shared_tokens.length > 0
+                      ? `, shared: ${styCompareResult.shared_tokens.join(", ")}`
+                      : ""}
+                    )
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

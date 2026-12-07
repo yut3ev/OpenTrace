@@ -74,6 +74,7 @@ export function ConsolePage({
   );
   const [pivotDepth, setPivotDepth] = useState<number>(1);
   const [includeCliTools, setIncludeCliTools] = useState(false);
+  const [enablePermutations, setEnablePermutations] = useState(false);
   const [concurrency, setConcurrency] = useState<number>(10);
   const [timeoutSec, setTimeoutSec] = useState<number>(12);
   const [tagsText, setTagsText] = useState("");
@@ -208,6 +209,7 @@ export function ConsolePage({
         preset === "quick" ? 120 : preset === "deep" ? 1200 : 900,
       enable_pivot: enablePivot && pivotDepth > 0,
       include_cli_tools: includeCliTools,
+      enable_username_permutations: enablePermutations,
       max_pivot_depth: enablePivot ? pivotDepth : 0,
       concurrency,
       case_name: caseName.trim() || undefined,
@@ -971,6 +973,22 @@ export function ConsolePage({
                     type="checkbox"
                     checked={includeCliTools}
                     onChange={(e) => setIncludeCliTools(e.target.checked)}
+                  />
+                  <i />
+                </label>
+              </div>
+              <div className="opt">
+                <div>
+                  <b>Username Permutator</b>
+                  <span>
+                    Generate &amp; check smart handle variants (_dev, .official, the..., 99)
+                  </span>
+                </div>
+                <label className="tog">
+                  <input
+                    type="checkbox"
+                    checked={enablePermutations}
+                    onChange={(e) => setEnablePermutations(e.target.checked)}
                   />
                   <i />
                 </label>
