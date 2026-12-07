@@ -38,6 +38,11 @@ SUPPORTED_BYOK_KEYS: list[dict[str, str]] = [
     {"name": "DEHASHED_API_KEY", "label": "DeHashed API Key", "scope": "Breach & Stealer Intel"},
     {"name": "DEHASHED_EMAIL", "label": "DeHashed Account Email", "scope": "DeHashed Basic Auth"},
     {"name": "INTELX_API_KEY", "label": "IntelligenceX", "scope": "Leaks & Darkweb Search"},
+    {
+        "name": "DARKEYE_API_KEY",
+        "label": "Dark Eye Threat Intel",
+        "scope": "Ransomware & Breach Directory",
+    },
     {"name": "GITHUB_TOKEN", "label": "GitHub Personal Token", "scope": "Code Search Rate Limit"},
     {"name": "SERPAPI_API_KEY", "label": "SerpAPI Google Lens", "scope": "Reverse Image Search"},
     {"name": "TWILIO_ACCOUNT_SID", "label": "Twilio Account SID", "scope": "Phone HLR Lookup v2"},

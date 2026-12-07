@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from opentrace.api.dependencies import get_investigation_user, get_storage
 from opentrace.core.cti import MITRE_ATTACK_RECON, ThreatIntelEngine
+from opentrace.core.threat_directory import (
+    lookup_threat_source,
+    search_threat_directory,
+)
 from opentrace.storage.interface import StorageBackend
 
 router = APIRouter(prefix="/cti", tags=["CTI"])
@@ -49,3 +53,22 @@ async def get_investigation_iocs(
             "hits": threat_hits,
         },
     }
+
+
+@router.get("/threat-directory")
+async def get_threat_directory(
+    kind: str = Query(default="all", description="Filter by source kind: all, ransomware, breach"),
+    q: str = Query(default="", description="Filter by source name or slug"),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> dict[str, Any]:
+    """Return the Threat-Intel Source Directory (56 ransomware groups, 92 breach channels, infostealer families)."""
+    return search_threat_directory(kind=kind, q=q, limit=limit)
+
+
+@router.get("/threat-directory/{slug}")
+async def get_threat_directory_source(slug: str) -> dict[str, Any]:
+    """Look up a single ransomware group or breach channel in the Threat-Intel Source Directory."""
+    source = lookup_threat_source(slug)
+    if not source:
+        raise HTTPException(status_code=404, detail=f"Threat source '{slug}' not found")
+    return source

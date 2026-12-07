@@ -815,4 +815,54 @@ export const api = {
         body: JSON.stringify({ entity_type, value, module_id }),
       }),
   },
+  cti: {
+    threatDirectory: (kind: "all" | "ransomware" | "breach" = "all", q = "", limit = 200) => {
+      const params = new URLSearchParams({ kind, limit: String(limit) });
+      if (q.trim()) params.set("q", q.trim());
+      return request<{
+        summary: {
+          catalog_name: string;
+          total_sources: number;
+          ransomware_groups: {
+            count: number;
+            leaks_indexed: number;
+            records_parsed: number;
+            countries: number;
+            latest_leak: string;
+          };
+          breach_channels: {
+            count: number;
+            datasets_indexed: number;
+            records_parsed: number;
+            countries: number;
+            latest_dataset: string;
+          };
+          infostealer_logs: {
+            infected_machines: number;
+            credentials_redacted: number;
+            telegram_sessions: number;
+            wallets: number;
+            families: Array<{
+              family: string;
+              focus: string;
+            }>;
+          };
+          transparency_note: string;
+        };
+        total_matched: number;
+        matched_count: number;
+        returned: number;
+        sources: Array<{
+          name: string;
+          slug: string;
+          kind: "ransomware" | "breach";
+          leaks_indexed: number;
+          records_parsed: number;
+          first_seen: string;
+          last_seen: string;
+          reference_url: string;
+        }>;
+      }>(`/cti/threat-directory?${params.toString()}`);
+    },
+  },
 };

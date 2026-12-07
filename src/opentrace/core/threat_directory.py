@@ -1,0 +1,418 @@
+"""Threat-Intel Source Directory: 56 Ransomware Leak Groups, 92 Breach Channels & Infostealer Families."""
+
+from __future__ import annotations
+
+from typing import Any
+
+# Tuple format: (name, slug, kind, leaks_count, records_parsed, first_seen, last_seen)
+_DIRECTORY_ROWS: tuple[tuple[str, str, str, int, int, str, str], ...] = (
+    ("DBs Backup", "dbs-backup", "breach", 8659, 21450139370, "2023-11-02", "2026-11-15"),
+    (
+        "Database World ROC",
+        "database-world-roc",
+        "breach",
+        4071,
+        19526358396,
+        "2025-03-26",
+        "2026-12-06",
+    ),
+    ("DBs w MTDT", "dbs-w-mtdt", "breach", 3800, 12163098117, "2024-03-25", "2026-01-28"),
+    (
+        "B F R e p o V 3 F i l e s",
+        "bfrepov3files",
+        "breach",
+        1861,
+        10448275429,
+        "2025-04-12",
+        "2026-09-23",
+    ),
+    ("Durov", "durov", "breach", 1072, 574851144, "2025-11-25", "2026-12-01"),
+    ("play", "play", "ransomware", 814, 688326209, "2023-03-28", "2026-11-16"),
+    (
+        "TheUnderground - Reborn",
+        "theunderground-reborn",
+        "breach",
+        584,
+        2242221237,
+        "2025-03-26",
+        "2026-12-06",
+    ),
+    ("tni.mil.id", "tni-mil-id", "breach", 447, 94317936, "2025-11-16", "2026-01-12"),
+    ("formaceft_db", "formaceft-db", "breach", 434, 3988488574, "2026-01-13", "2026-12-03"),
+    (
+        "Anonymous Russia БД",
+        "anonymous-russia-bd",
+        "breach",
+        389,
+        617988940,
+        "2025-04-04",
+        "2025-07-29",
+    ),
+    (
+        "STORM Чат | База Данных",
+        "storm-chat-baza-dannykh",
+        "breach",
+        309,
+        1937252669,
+        "2025-10-07",
+        "2026-12-01",
+    ),
+    ("akira", "akira", "ransomware", 280, 117757167, "2023-08-02", "2026-10-19"),
+    ("ddosecret", "ddosecret", "ransomware", 233, 350414448, "2025-02-25", "2026-11-23"),
+    ("medusa", "medusa", "ransomware", 221, 493217833, "2023-01-20", "2024-11-20"),
+    ("F1bases", "f1bases", "breach", 177, 886713752, "2025-10-27", "2026-12-06"),
+    ("LAC-Team", "lac-team", "breach", 162, 2763017015, "2025-09-18", "2026-01-17"),
+    ("clop", "clop", "ransomware", 161, 962664282, "2022-12-22", "2026-09-23"),
+    (
+        "Russia Belarus время провождение",
+        "russia-belarus-vremya-provozhdenie",
+        "breach",
+        124,
+        120444410,
+        "2025-04-06",
+        "2025-09-15",
+    ),
+    (
+        "SilentRansomGroup",
+        "silentransomgroup",
+        "ransomware",
+        119,
+        25884487,
+        "2025-05-06",
+        "2026-12-01",
+    ),
+    (
+        "Базы Директоров / ЛПР /",
+        "bazy-direktorov-lpr",
+        "breach",
+        109,
+        1430224,
+        "2025-04-25",
+        "2026-11-25",
+    ),
+    ("NEW MIX", "new-mix", "breach", 99, 358193874, "2025-09-16", "2026-11-30"),
+    ("CHAT BZD", "chat-bzd", "breach", 98, 439303042, "2025-12-10", "2026-11-27"),
+    ("shinyhunters", "shinyhunters", "ransomware", 95, 7762856423, "2025-10-03", "2026-09-13"),
+    ("Misha-z88 DB", "misha-z88-db", "breach", 94, 538867705, "2025-03-28", "2025-06-19"),
+    ("DataVortex.pro2", "datavortex-pro2", "breach", 91, 84272917, "2026-04-28", "2026-12-05"),
+    ("DataVista 巴茲德達特", "datavista", "breach", 76, 103982973, "2025-08-12", "2026-01-16"),
+    ("базы", "bazy", "breach", 76, 2723917, "2025-12-19", "2026-06-18"),
+    ("Umbrella Forum", "umbrella-forum", "breach", 70, 326883878, "2025-04-04", "2025-08-22"),
+    ("Formaceft db", "formaceft-db-2", "breach", 69, 378658147, "2025-06-29", "2025-08-01"),
+    ("Xex", "xex", "breach", 69, 4339485678, "2026-01-27", "2026-11-04"),
+    (
+        "LKnet reserve chat",
+        "lknet-reserve-chat",
+        "breach",
+        68,
+        1421709130,
+        "2025-03-28",
+        "2025-04-05",
+    ),
+    ("@mvddsp Reserv", "mvddsp-reserv", "breach", 66, 646861343, "2025-05-03", "2025-12-30"),
+    (
+        "Database World Cloud",
+        "database-world-cloud",
+        "breach",
+        62,
+        100707628,
+        "2025-12-20",
+        "2026-01-01",
+    ),
+    (
+        "sliv_mine | Сливы сборок и прочего кала",
+        "sliv-mine-slivy-sborok-i-prochego-kala",
+        "breach",
+        61,
+        23027896,
+        "2026-02-09",
+        "2026-10-16",
+    ),
+    (
+        "Интеллектуально о деревьях",
+        "intellektualno-o-derevyakh",
+        "breach",
+        51,
+        125658017,
+        "2025-07-26",
+        "2026-07-02",
+    ),
+    ("sarcoma", "sarcoma", "ransomware", 50, 76461650, "2024-10-09", "2026-01-23"),
+    ("БагСнап", "bagsnap", "breach", 40, 724959, "2025-11-19", "2026-06-07"),
+    ("Da | ta NeverDie", "da-ta-neverdie", "breach", 39, 56573017, "2025-11-17", "2026-11-24"),
+    ("STORM Dаtа Ваsе", "storm-data-vase", "breach", 38, 543266712, "2025-05-07", "2026-11-26"),
+    ("1555377160", "1555377160", "breach", 37, 33304678, "2025-04-08", "2025-05-13"),
+    (
+        "DL| Database catalog",
+        "dl-database-catalog",
+        "breach",
+        35,
+        66077855,
+        "2025-11-03",
+        "2025-12-15",
+    ),
+    ("444 pack", "444-pack", "breach", 32, 127601255, "2025-10-07", "2025-10-16"),
+    ("DataHeaven", "dataheaven", "breach", 32, 12600953, "2025-11-26", "2025-12-01"),
+    ("TheDataleak", "thedataleak", "breach", 31, 28217186, "2025-04-06", "2026-03-08"),
+    ("DataClub", "dataclub", "breach", 29, 4316648802, "2025-04-02", "2025-07-25"),
+    ("Database storage", "database-storage", "breach", 27, 667957357, "2025-03-31", "2025-12-09"),
+    ("B F R e p o V 3 C h a t", "bfrepov3chat", "breach", 25, 11223526, "2025-04-06", "2026-06-19"),
+    (
+        "Leaks Aggregator @sqan7",
+        "leaks-aggregator-sqan7",
+        "breach",
+        23,
+        562285666,
+        "2026-01-28",
+        "2026-10-27",
+    ),
+    ("Pma Dump", "pma-dump", "breach", 23, 126663433, "2025-06-27", "2025-08-02"),
+    (
+        "Sliv-ki | Рынок Баз (Official)",
+        "sliv-ki-rynok-baz-official",
+        "breach",
+        22,
+        15102274,
+        "2025-04-11",
+        "2026-11-16",
+    ),
+    ("Alexei Error504", "alexei-error504", "breach", 20, 45976536, "2025-03-28", "2025-05-05"),
+    ("interlock", "interlock", "ransomware", 17, 51230083, "2024-12-06", "2026-11-25"),
+    ("Базы HIKKEDSS", "bazy-hikkedss", "breach", 17, 10856246, "2026-05-17", "2026-08-12"),
+    ("apt73", "apt73", "ransomware", 16, 11064226, "2024-10-24", "2026-04-27"),
+    ("aurora", "aurora", "ransomware", 16, 57852539, "2026-04-29", "2026-10-21"),
+    (
+        "B1nd.net | $$$ Champagne Crypto 2.0",
+        "b1nd-net-champagne-crypto-2-0",
+        "breach",
+        16,
+        70046578,
+        "2025-04-02",
+        "2025-10-25",
+    ),
+    ("kairos", "kairos", "ransomware", 16, 10930809, "2026-02-12", "2026-09-29"),
+    ("Medusa Backup", "medusa-backup", "breach", 15, 87634, "2024-03-24", "2024-03-24"),
+    ("NovesomData ch", "novesomdata-ch", "breach", 14, 34916859, "2025-11-18", "2026-01-31"),
+    ("Passport Private", "passport-private", "breach", 14, 2356645, "2025-12-24", "2026-03-13"),
+    ("qilin", "qilin", "ransomware", 13, 5151523, "2024-08-28", "2025-10-04"),
+    ("Umbrella Резерв", "umbrella-rezerv", "breach", 13, 54, "2026-01-30", "2026-10-02"),
+    ("Bases.db Чат", "bases-db-chat", "breach", 12, 192067056, "2025-03-28", "2025-05-19"),
+    ("Doommageddon", "doommageddon", "ransomware", 11, 896792, "2026-07-06", "2026-10-26"),
+    ("Russia Chat", "russia-chat", "breach", 10, 6407055, "2025-04-15", "2025-07-11"),
+    ("SharkBases", "sharkbases", "breach", 9, 16473396, "2025-11-22", "2025-11-22"),
+    ("BYOD", "byod", "ransomware", 8, 1207293, "2026-10-05", "2026-12-03"),
+    ("Wallstreet", "wallstreet", "ransomware", 8, 7126339, "2026-07-04", "2026-09-25"),
+    ("Чат ДУБ", "chat-dub", "breach", 8, 2097047, "2025-10-31", "2026-08-30"),
+    (
+        "[@FSociety_tg] FSociety • Базы данных",
+        "fsociety-tg-fsociety-bazy-dannykh",
+        "breach",
+        7,
+        10722731,
+        "2025-11-11",
+        "2026-08-24",
+    ),
+    ("CuteNet", "cutenet", "breach", 7, 303119, "2025-11-22", "2025-12-07"),
+    ("Market", "market", "breach", 7, 4948, "2025-11-18", "2026-07-09"),
+    ("NEW diamond forum", "new-diamond-forum", "breach", 7, 2169, "2026-09-14", "2026-09-14"),
+    ("TheDataleak (new)", "thedataleak-new", "breach", 7, 4695896, "2025-11-04", "2025-11-29"),
+    ("Vexy Ransomware", "vexy-ransomware", "ransomware", 7, 5836382, "2026-09-19", "2026-11-12"),
+    ("Kedr | Forum", "kedr-forum", "breach", 6, 1011505916, "2025-10-24", "2025-12-14"),
+    ("everest", "everest", "ransomware", 5, 17868988, "2025-09-17", "2025-11-24"),
+    ("lynx", "lynx", "ransomware", 5, 7334301, "2024-07-29", "2026-06-18"),
+    ("insomnia", "insomnia", "ransomware", 4, 49250429, "2026-02-07", "2026-09-07"),
+    ("KonataIzumiLeaks", "konataizumileaks", "breach", 4, 172298, "2026-11-22", "2026-12-02"),
+    ("lockbit2", "lockbit2", "ransomware", 4, 67333, "2021-09-10", "2022-05-16"),
+    ("Sliv-ki | Чат", "sliv-ki-chat", "breach", 4, 366239171, "2025-05-30", "2025-09-09"),
+    ("awkxdata", "awkxdata", "breach", 3, 100586, "2026-01-23", "2026-01-23"),
+    ("DC8044 F33d", "dc8044-f33d", "breach", 3, 314091, "2026-05-09", "2026-08-24"),
+    (
+        "FEMBOYSec Intelligence",
+        "femboysec-intelligence",
+        "breach",
+        3,
+        870,
+        "2026-04-22",
+        "2026-04-22",
+    ),
+    ("IT ARMY OF RUSSIA", "it-army-of-russia", "breach", 3, 5661, "2025-05-23", "2025-06-28"),
+    ("Kingsman", "kingsman", "breach", 3, 54959348, "2025-04-15", "2025-05-13"),
+    ("lockbit3", "lockbit3", "breach", 3, 907207, "2022-09-05", "2023-04-04"),
+    ("MadCap _/°•", "madcap", "breach", 3, 261, "2025-08-12", "2025-08-12"),
+    ("RBase", "rbase", "breach", 3, 765766, "2025-08-01", "2025-08-01"),
+    ("1с funclub", "1s-funclub", "breach", 2, 60943, "2026-05-31", "2026-05-31"),
+    (
+        "Datavortex.pro_connector",
+        "datavortex-pro-connector",
+        "breach",
+        2,
+        160,
+        "2026-12-01",
+        "2026-12-01",
+    ),
+    ("direwolf", "direwolf", "ransomware", 2, 5865120, "2026-08-21", "2026-08-21"),
+    ("dispossessor", "dispossessor", "ransomware", 2, 2206208, "2024-04-19", "2024-04-19"),
+    ("EUROPE", "europe", "breach", 2, 102225250, "2026-09-15", "2026-09-15"),
+    ("fog", "fog", "ransomware", 2, 61557, "2024-10-16", "2024-12-20"),
+    ("hunters", "hunters", "ransomware", 2, 46535, "2024-07-16", "2024-12-26"),
+    ("MIXXX", "mixxx", "breach", 2, 650262, "2025-03-30", "2025-04-01"),
+    ("N0n", "n0n", "ransomware", 2, 20869188, "2026-09-18", "2026-09-20"),
+    ("Nbase", "nbase", "breach", 2, 559297, "2025-10-30", "2026-04-26"),
+    ("noescape", "noescape", "ransomware", 2, 163842, "2023-08-22", "2023-09-20"),
+    ("nova", "nova", "ransomware", 2, 102024, "2025-10-12", "2026-06-19"),
+    ("ransomexx", "ransomexx", "ransomware", 2, 1373, "2021-09-09", "2021-09-09"),
+    ("RUSSIAN DATABASE", "russian-database", "breach", 2, 0, "2026-08-27", "2026-08-27"),
+    ("stormous", "stormous", "ransomware", 2, 157423, "2024-11-17", "2026-06-19"),
+    ("The Underground _ Uwu", "the-underground-uwu", "breach", 2, 167, "2026-07-19", "2026-07-19"),
+    ("thegentlemen", "thegentlemen", "ransomware", 2, 35096, "2026-06-20", "2026-06-20"),
+    ("0x0xbase", "0x0xbase", "breach", 1, 51, "2025-05-22", "2025-05-22"),
+    ("1914359876", "1914359876", "breach", 1, 0, "2025-12-11", "2025-12-11"),
+    ("2146294679", "2146294679", "breach", 1, 872, "2025-11-10", "2025-11-10"),
+    ("8base", "8base", "ransomware", 1, 0, "2023-08-27", "2023-08-27"),
+    ("alphalocker", "alphalocker", "ransomware", 1, 44358, "2024-01-24", "2024-01-24"),
+    ("ARES PRIVATE CHANNEL", "ares-private-channel", "breach", 1, 0, "2025-12-21", "2025-12-21"),
+    ("babuk2", "babuk2", "ransomware", 1, 12175856, "2025-03-26", "2025-03-26"),
+    ("BazuDash", "bazudash", "breach", 1, 15496, "2025-05-09", "2025-05-09"),
+    ("bianlian", "bianlian", "ransomware", 1, 17105, "2024-04-18", "2024-04-18"),
+    ("cactus", "cactus", "ransomware", 1, 1194, "2023-12-11", "2023-12-11"),
+    ("cloudoldleaks", "cloudoldleaks", "breach", 1, 31, "2025-11-10", "2025-11-10"),
+    ("coinbasecartel", "coinbasecartel", "ransomware", 1, 728, "2025-09-15", "2025-09-15"),
+    ("dAn0n", "dan0n", "ransomware", 1, 119, "2024-04-25", "2024-04-25"),
+    ("FF-Chats", "ff-chats", "breach", 1, 500, "2026-09-07", "2026-09-07"),
+    ("FracturedDB", "fractureddb", "breach", 1, 1, "2026-10-30", "2026-10-30"),
+    ("funksec", "funksec", "ransomware", 1, 933305, "2024-12-31", "2024-12-31"),
+    ("incransom", "incransom", "ransomware", 1, 0, "2025-08-29", "2025-08-29"),
+    ("Jordan B oficce", "jordan-b-oficce", "breach", 1, 0, "2025-03-31", "2025-03-31"),
+    ("kraken", "kraken", "ransomware", 1, 0, "2025-02-20", "2025-02-20"),
+    ("LEAKNET", "leaknet", "breach", 1, 0, "2025-05-19", "2025-05-19"),
+    ("lockbit", "lockbit", "ransomware", 1, 133184, "2021-08-23", "2021-08-23"),
+    ("lockbit5", "lockbit5", "ransomware", 1, 12502, "2026-06-20", "2026-06-20"),
+    ("lorenz", "lorenz", "ransomware", 1, 35438, "2021-04-29", "2021-04-29"),
+    ("losttrust", "losttrust", "ransomware", 1, 190377, "2023-09-26", "2023-09-26"),
+    ("m3rx", "m3rx", "ransomware", 1, 0, "2026-09-29", "2026-09-29"),
+    ("Majestic Garden", "majestic-garden", "breach", 1, 33, "2025-06-16", "2025-06-16"),
+    ("meow", "meow", "ransomware", 1, 455423, "2024-10-23", "2024-10-23"),
+    ("Open Database", "open-database", "breach", 1, 793558, "2025-04-04", "2025-04-04"),
+    ("playboy", "playboy", "ransomware", 1, 2410, "2024-10-28", "2024-10-28"),
+    ("rhysida", "rhysida", "ransomware", 1, 268, "2023-10-04", "2023-10-04"),
+    ("ShellForce", "shellforce", "breach", 1, 0, "2026-02-25", "2026-02-25"),
+    ("siegedsec", "siegedsec", "ransomware", 1, 13079, "2023-12-08", "2023-12-08"),
+    ("sinobi", "sinobi", "ransomware", 1, 35415, "2025-11-25", "2025-11-25"),
+    ("Sliv-ki [ ]", "sliv-ki", "breach", 1, 47574229, "2026-03-27", "2026-03-27"),
+    ("Sliv-ki | PROбив", "sliv-ki-probiv", "breach", 1, 0, "2026-11-20", "2026-11-20"),
+    ("Smoking Area", "smoking-area", "breach", 1, 0, "2025-11-17", "2025-11-17"),
+    ("spacebears", "spacebears", "ransomware", 1, 33747, "2024-10-22", "2024-10-22"),
+    ("Storm", "storm", "ransomware", 1, 52906, "2026-09-03", "2026-09-03"),
+    ("threeam", "threeam", "ransomware", 1, 0, "2024-10-31", "2024-10-31"),
+    ("vect", "vect", "ransomware", 1, 204612, "2026-04-15", "2026-04-15"),
+    ("warlock", "warlock", "ransomware", 1, 0, "2025-09-08", "2025-09-08"),
+)
+
+INFOSTEALER_FAMILIES: tuple[dict[str, str], ...] = (
+    {"family": "RedLine", "focus": "Browsers, crypto wallets, VPN & FTP credentials"},
+    {"family": "LummaC2", "focus": "Browsers, 2FA extensions, crypto wallets & session cookies"},
+    {"family": "Raccoon", "focus": "Saved credentials, autofill & browser cookies"},
+    {"family": "Vidar", "focus": "Browsers, Telegram sessions, wallets & desktop files"},
+    {"family": "Stealc", "focus": "Chromium/Gecko credentials, extensions & messengers"},
+    {"family": "MetaStealer", "focus": "Corporate credentials, VPN configs & wallets"},
+    {"family": "RisePro", "focus": "Credential stores, crypto wallets & browser profiles"},
+    {"family": "Aurora", "focus": "Go-based stealer targeting wallets, FTP & RDP/VPN"},
+)
+
+
+def get_threat_directory_summary() -> dict[str, Any]:
+    """Return high-level directory coverage statistics across Ransomware, Breach Channels & Infostealers."""
+    ransomware_rows = [r for r in _DIRECTORY_ROWS if r[2] == "ransomware"]
+    breach_rows = [r for r in _DIRECTORY_ROWS if r[2] == "breach"]
+    note = (
+        "OpenTrace indexes this 148-source threat catalog for correlation and reference; "
+        "live victim/exposure checks run via authorized public APIs (ransomware.live, "
+        "Hudson Rock Cavalier) and optional BYOK keys (HIBP, LeakCheck, DeHashed, IntelligenceX, Dark Eye) "
+        "with raw passwords strictly redacted."
+    )
+    return {
+        "total_sources": len(_DIRECTORY_ROWS),
+        "ransomware_groups": {
+            "count": len(ransomware_rows),
+            "leaks_indexed": sum(r[3] for r in ransomware_rows),
+            "records_parsed": sum(r[4] for r in ransomware_rows),
+            "countries": 84,
+            "latest_leak": max((r[6] for r in ransomware_rows), default=""),
+        },
+        "breach_channels": {
+            "count": len(breach_rows),
+            "datasets_indexed": sum(r[3] for r in breach_rows),
+            "records_parsed": sum(r[4] for r in breach_rows),
+            "countries": 175,
+            "latest_dataset": max((r[6] for r in breach_rows), default=""),
+        },
+        "infostealer_logs": {
+            "infected_machines": 172_400_000,
+            "credentials_redacted": 402_500_000,
+            "telegram_sessions": 1_800_000,
+            "wallets": 131_891,
+            "families": list(INFOSTEALER_FAMILIES),
+        },
+        "infostealer_families": list(INFOSTEALER_FAMILIES),
+        "live_query_note": note,
+        "transparency_note": note,
+    }
+
+
+def search_threat_directory(
+    *,
+    kind: str = "all",
+    q: str = "",
+    limit: int = 200,
+) -> dict[str, Any]:
+    """Search and filter the 148-source Ransomware & Breach Channel directory."""
+    norm_kind = kind.strip().lower()
+    norm_q = q.strip().lower()
+
+    results: list[dict[str, Any]] = []
+    for name, slug, rkind, leaks, records, first_seen, last_seen in _DIRECTORY_ROWS:
+        if norm_kind in ("ransomware", "breach") and rkind != norm_kind:
+            continue
+        if norm_q and norm_q not in name.lower() and norm_q not in slug.lower():
+            continue
+        results.append(
+            {
+                "name": name,
+                "slug": slug,
+                "kind": rkind,
+                "leaks_indexed": leaks,
+                "records_parsed": records,
+                "first_seen": first_seen,
+                "last_seen": last_seen,
+                "reference_url": f"https://darkeye.io/sources/{slug}",
+            }
+        )
+
+    capped = results[: max(1, min(limit, 200))]
+    return {
+        "total_matched": len(results),
+        "matched_count": len(results),
+        "returned": len(capped),
+        "summary": get_threat_directory_summary(),
+        "sources": capped,
+    }
+
+
+def lookup_threat_source(name_or_slug: str) -> dict[str, Any] | None:
+    """Look up a specific ransomware group or breach channel by name or slug for finding enrichment."""
+    q = name_or_slug.strip().lower()
+    if not q:
+        return None
+    for name, slug, rkind, leaks, records, first_seen, last_seen in _DIRECTORY_ROWS:
+        if q == slug or q == name.lower():
+            return {
+                "name": name,
+                "slug": slug,
+                "kind": rkind,
+                "leaks_indexed": leaks,
+                "records_parsed": records,
+                "first_seen": first_seen,
+                "last_seen": last_seen,
+                "reference_url": f"https://darkeye.io/sources/{slug}",
+            }
+    return None

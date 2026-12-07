@@ -54,6 +54,16 @@ export function LeaksPage({ onToast }: LeaksPageProps) {
   );
   const [pwdLoading, setPwdLoading] = useState(false);
 
+  // Threat-Intel Source Directory (148 sources: 56 ransomware + 92 breach + infostealer families)
+  const [threatDir, setThreatDir] = useState<Awaited<
+    ReturnType<typeof api.cti.threatDirectory>
+  > | null>(null);
+  const [dirKind, setDirKind] = useState<"all" | "ransomware" | "breach">(
+    "all"
+  );
+  const [dirQuery, setDirQuery] = useState("");
+  const [dirShowAll, setDirShowAll] = useState(false);
+
   useEffect(() => {
     api.breach
       .providers()
@@ -72,7 +82,29 @@ export function LeaksPage({ onToast }: LeaksPageProps) {
       .catch(() => {
         // ignore
       });
+    api.cti
+      .threatDirectory("all", "", 200)
+      .then((data) => setThreatDir(data))
+      .catch(() => {
+        // ignore
+      });
   }, []);
+
+  const filteredDirectorySources = useMemo(() => {
+    if (!threatDir) return [];
+    const needle = dirQuery.trim().toLowerCase();
+    return threatDir.sources.filter((s) => {
+      if (dirKind !== "all" && s.kind !== dirKind) return false;
+      if (
+        needle &&
+        !s.name.toLowerCase().includes(needle) &&
+        !s.slug.toLowerCase().includes(needle)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [threatDir, dirKind, dirQuery]);
 
   const compatibleProviders = useMemo(
     () =>
@@ -862,6 +894,246 @@ export function LeaksPage({ onToast }: LeaksPageProps) {
                   <span className="tag">{s.status}</span>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {threatDir && (
+          <div className="pan mt">
+            <div className="ph">
+              <div>
+                <h3>Threat-Intel Source Directory</h3>
+                <span className="mut" style={{ fontSize: 12 }}>
+                  {threatDir.summary.total_sources} indexed sources ·{" "}
+                  {threatDir.summary.ransomware_groups.count} Ransomware groups ·{" "}
+                  {threatDir.summary.breach_channels.count} Breach channels ·{" "}
+                  {threatDir.summary.infostealer_logs.families.length}{" "}
+                  Infostealer families
+                </span>
+              </div>
+              <span className="tag ac">Reference &amp; Correlation Catalog</span>
+            </div>
+            <div className="pb">
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <div
+                  style={{
+                    border: "1px solid var(--bd)",
+                    borderRadius: 10,
+                    padding: 14,
+                    background: "var(--bg2)",
+                  }}
+                >
+                  <span className="lbl" style={{ color: "var(--bad)" }}>
+                    RANSOMWARE LEAK SITES
+                  </span>
+                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+                    {threatDir.summary.ransomware_groups.count} groups
+                  </div>
+                  <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>
+                    {threatDir.summary.ransomware_groups.leaks_indexed.toLocaleString()}{" "}
+                    leaks · 10.7B records ·{" "}
+                    {threatDir.summary.ransomware_groups.countries} countries
+                  </div>
+                </div>
+                <div
+                  style={{
+                    border: "1px solid var(--bd)",
+                    borderRadius: 10,
+                    padding: 14,
+                    background: "var(--bg2)",
+                  }}
+                >
+                  <span className="lbl" style={{ color: "var(--warn)" }}>
+                    BREACH CHANNELS
+                  </span>
+                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+                    {threatDir.summary.breach_channels.count} channels
+                  </div>
+                  <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>
+                    {threatDir.summary.breach_channels.datasets_indexed.toLocaleString()}{" "}
+                    datasets · 94.3B records ·{" "}
+                    {threatDir.summary.breach_channels.countries} countries
+                  </div>
+                </div>
+                <div
+                  style={{
+                    border: "1px solid var(--bd)",
+                    borderRadius: 10,
+                    padding: 14,
+                    background: "var(--bg2)",
+                  }}
+                >
+                  <span className="lbl" style={{ color: "var(--ac)" }}>
+                    INFOSTEALER LOGS (METADATA)
+                  </span>
+                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
+                    172.4M machines
+                  </div>
+                  <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>
+                    402.5M creds (redacted) · 1.8M TG sessions · 131,891 wallets
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 6,
+                  marginBottom: 14,
+                  alignItems: "center",
+                }}
+              >
+                <span className="lbl" style={{ marginRight: 6 }}>
+                  Infostealer Families:
+                </span>
+                {threatDir.summary.infostealer_logs.families.map((fam) => (
+                  <span
+                    key={fam.family}
+                    className="tag"
+                    title={fam.focus}
+                  >
+                    {fam.family}
+                  </span>
+                ))}
+              </div>
+
+              <div className="note" style={{ marginBottom: 14, fontSize: 12 }}>
+                {threatDir.summary.transparency_note}
+              </div>
+
+              <div
+                className="row"
+                style={{
+                  gap: 10,
+                  marginBottom: 12,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
+                <input
+                  className="in"
+                  style={{ flex: 1, minWidth: 200 }}
+                  value={dirQuery}
+                  onChange={(e) => {
+                    setDirQuery(e.target.value);
+                    setDirShowAll(false);
+                  }}
+                  placeholder="Filter 148 sources by name or slug (e.g. play, akira, lockbit, durov)..."
+                />
+                <div className="seg" style={{ display: "flex" }}>
+                  <button
+                    type="button"
+                    className={dirKind === "all" ? "on" : ""}
+                    onClick={() => {
+                      setDirKind("all");
+                      setDirShowAll(false);
+                    }}
+                  >
+                    All ({threatDir.summary.total_sources})
+                  </button>
+                  <button
+                    type="button"
+                    className={dirKind === "ransomware" ? "on" : ""}
+                    onClick={() => {
+                      setDirKind("ransomware");
+                      setDirShowAll(false);
+                    }}
+                  >
+                    Ransomware ({threatDir.summary.ransomware_groups.count})
+                  </button>
+                  <button
+                    type="button"
+                    className={dirKind === "breach" ? "on" : ""}
+                    onClick={() => {
+                      setDirKind("breach");
+                      setDirShowAll(false);
+                    }}
+                  >
+                    Breach ({threatDir.summary.breach_channels.count})
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ overflowX: "auto", maxHeight: 420, overflowY: "auto" }}>
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Source</th>
+                      <th>Kind</th>
+                      <th>Leaks / Datasets</th>
+                      <th>Records</th>
+                      <th>First seen</th>
+                      <th>Last seen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(dirShowAll
+                      ? filteredDirectorySources
+                      : filteredDirectorySources.slice(0, 25)
+                    ).map((src) => (
+                      <tr key={src.slug}>
+                        <td>
+                          <a
+                            href={src.reference_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ fontWeight: 600 }}
+                          >
+                            {src.name}
+                          </a>
+                        </td>
+                        <td>
+                          <span
+                            className={`tag ${src.kind === "ransomware" ? "bad" : "warn"}`}
+                          >
+                            {src.kind === "ransomware" ? "Ransomware" : "Breach"}
+                          </span>
+                        </td>
+                        <td className="m">{src.leaks_indexed.toLocaleString()}</td>
+                        <td className="m">{src.records_parsed.toLocaleString()}</td>
+                        <td className="m">{src.first_seen}</td>
+                        <td className="m">{src.last_seen}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {filteredDirectorySources.length > 25 && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <span className="mut" style={{ fontSize: 12 }}>
+                    Showing{" "}
+                    {dirShowAll
+                      ? filteredDirectorySources.length
+                      : Math.min(25, filteredDirectorySources.length)}{" "}
+                    of {filteredDirectorySources.length} matching sources
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => setDirShowAll((v) => !v)}
+                  >
+                    {dirShowAll
+                      ? "Show top 25"
+                      : `Show all ${filteredDirectorySources.length}`}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
