@@ -315,6 +315,15 @@ class ModuleRegistry:
         self._modules[meta.id] = module
         logger.debug("Registered module '%s' (%s)", meta.id, meta.name)
 
+    def upsert(self, module: OSINTModule) -> None:
+        """Register or replace an existing module (used for live custom no-code sources)."""
+        self._modules[module.metadata.id] = module
+
+    def unregister(self, module_id: str) -> bool:
+        """Remove a registered module by ID."""
+        self._enabled_overrides.pop(module_id, None)
+        return self._modules.pop(module_id, None) is not None
+
     def get(self, module_id: str) -> OSINTModule | None:
         """Retrieve a registered module by its ID."""
         return self._modules.get(module_id)
@@ -749,6 +758,19 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(UsernameForumArchivePivotModule())
         reg.register(UsernameLinkInBioExtractorModule())
         reg.register(UsernameImmutableIdModule())
+
+        # Load persisted analyst-defined no-code custom OSINT sources
+        try:
+            from opentrace.core.custom_sources import (
+                DynamicCustomSourceModule,
+                list_custom_sources,
+            )
+
+            for custom_spec in list_custom_sources():
+                reg.upsert(DynamicCustomSourceModule(custom_spec))
+                reg.set_enabled(custom_spec.id, custom_spec.enabled)
+        except Exception as exc:
+            logger.warning("Failed to load custom OSINT sources: %s", exc)
 
         _default_registry = reg
     return _default_registry

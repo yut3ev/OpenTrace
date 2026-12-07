@@ -666,4 +666,75 @@ export const api = {
         body: JSON.stringify({ platform, user_id, previous_handle }),
       }),
   },
+  customSources: {
+    list: () =>
+      request<{
+        count: number;
+        sources: Array<{
+          id: string;
+          name: string;
+          description: string;
+          target_type: string;
+          category: string;
+          url_template: string;
+          method: "GET" | "POST";
+          match_mode: "status_200" | "json_key" | "regex" | "text_contains";
+          match_expression: string;
+          absent_text: string;
+          extract_fields: Record<string, string>;
+          enabled: boolean;
+        }>;
+      }>("/custom-sources"),
+    save: (spec: {
+      id: string;
+      name: string;
+      description?: string;
+      target_type: string;
+      category?: string;
+      url_template: string;
+      method?: "GET" | "POST";
+      match_mode: "status_200" | "json_key" | "regex" | "text_contains";
+      match_expression?: string;
+      absent_text?: string;
+      extract_fields?: Record<string, string>;
+      enabled?: boolean;
+    }) =>
+      request<{ status: string; registered_in_engine: boolean; source: Record<string, unknown> }>(
+        "/custom-sources",
+        {
+          method: "POST",
+          body: JSON.stringify(spec),
+        },
+      ),
+    remove: (sourceId: string) =>
+      request<{ status: string; source_id: string }>(
+        `/custom-sources/${encodeURIComponent(sourceId)}`,
+        { method: "DELETE" },
+      ),
+    test: (
+      spec: {
+        id: string;
+        name: string;
+        target_type: string;
+        url_template: string;
+        method?: "GET" | "POST";
+        match_mode: "status_200" | "json_key" | "regex" | "text_contains";
+        match_expression?: string;
+        absent_text?: string;
+        extract_fields?: Record<string, string>;
+      },
+      sample_target: string,
+    ) =>
+      request<{
+        source_id: string;
+        sample_target: string;
+        url_tested: string;
+        matched: boolean;
+        elapsed_ms: number;
+        findings: Array<Record<string, unknown>>;
+      }>("/custom-sources/test", {
+        method: "POST",
+        body: JSON.stringify({ spec, sample_target }),
+      }),
+  },
 };

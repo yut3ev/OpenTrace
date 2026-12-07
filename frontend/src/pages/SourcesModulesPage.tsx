@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { Icon } from "../components/Icons";
 import type {
@@ -28,7 +28,64 @@ export function SourcesModulesPage({
   onRefresh,
   onToast,
 }: SourcesModulesPageProps) {
-  const [tab, setTab] = useState<"reg" | "mod" | "direct">("reg");
+  const [tab, setTab] = useState<"reg" | "mod" | "direct" | "custom">("reg");
+  const [customList, setCustomList] = useState<
+    Array<{
+      id: string;
+      name: string;
+      target_type: string;
+      url_template: string;
+      match_mode: "status_200" | "json_key" | "regex" | "text_contains";
+      match_expression: string;
+      absent_text: string;
+      extract_fields: Record<string, string>;
+      enabled: boolean;
+    }>
+  >([]);
+  const [csId, setCsId] = useState("hackernews_api");
+  const [csName, setCsName] = useState("HackerNews JSON Profile");
+  const [csTargetType, setCsTargetType] = useState("username");
+  const [csUrl, setCsUrl] = useState("https://hacker-news.firebaseio.com/v0/user/{target}.json");
+  const [csMatchMode, setCsMatchMode] = useState<
+    "status_200" | "json_key" | "regex" | "text_contains"
+  >("json_key");
+  const [csMatchExpr, setCsMatchExpr] = useState("id");
+  const [csAbsent, setCsAbsent] = useState("");
+  const [csExtract, setCsExtract] = useState("display_name=id, bio=about");
+  const [csSample, setCsSample] = useState("pg");
+  const [csBusy, setCsBusy] = useState(false);
+  const [csTestOut, setCsTestOut] = useState<{
+    matched: boolean;
+    elapsed_ms: number;
+    url_tested: string;
+    findings: Array<Record<string, unknown>>;
+  } | null>(null);
+
+  const loadCustomSources = async () => {
+    try {
+      const res = await api.customSources.list();
+      setCustomList(res.sources || []);
+    } catch {
+      setCustomList([]);
+    }
+  };
+
+  useEffect(() => {
+    void loadCustomSources();
+  }, []);
+
+  const parseExtractMap = (raw: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const part of raw.split(",")) {
+      const idx = part.indexOf("=");
+      if (idx > 0) {
+        const k = part.slice(0, idx).trim();
+        const v = part.slice(idx + 1).trim();
+        if (k && v) out[k] = v;
+      }
+    }
+    return out;
+  };
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -147,8 +204,258 @@ export function SourcesModulesPage({
         >
           Curated Direct Search <span className="n">{directSources.length}</span>
         </button>
+        <button
+          type="button"
+          className={tab === "custom" ? "on" : ""}
+          onClick={() => {
+            setTab("custom");
+            void loadCustomSources();
+          }}
+        >
+          No-Code Source Builder <span className="n">{customList.length}</span>
+        </button>
       </div>
 
+      {tab === "custom" ? (
+        <div style={{ display: "grid", gap: 18 }}>
+          <div className="pan">
+            <div className="ph">
+              <h3>No-Code Custom OSINT Source Builder</h3>
+              <span className="tag ok">SSRF-Protected · Live Sandbox</span>
+            </div>
+            <div className="pb" style={{ display: "grid", gap: 12 }}>
+              <div className="g3" style={{ gap: 10 }}>
+                <div className="field">
+                  <span className="lbl">Source ID Slug</span>
+                  <input className="in" value={csId} onChange={(e) => setCsId(e.target.value)} />
+                </div>
+                <div className="field">
+                  <span className="lbl">Display Name</span>
+                  <input className="in" value={csName} onChange={(e) => setCsName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <span className="lbl">Target Type</span>
+                  <select
+                    className="in"
+                    value={csTargetType}
+                    onChange={(e) => setCsTargetType(e.target.value)}
+                  >
+                    <option value="username">username</option>
+                    <option value="email">email</option>
+                    <option value="phone">phone</option>
+                    <option value="web">web (domain)</option>
+                    <option value="ip">ip</option>
+                    <option value="name">name</option>
+                  </select>
+                </div>
+              </div>
+              <div className="field">
+                <span className="lbl">URL Template (must include &#123;target&#125;)</span>
+                <input className="in" value={csUrl} onChange={(e) => setCsUrl(e.target.value)} />
+              </div>
+              <div className="g3" style={{ gap: 10 }}>
+                <div className="field">
+                  <span className="lbl">Match Mode</span>
+                  <select
+                    className="in"
+                    value={csMatchMode}
+                    onChange={(e) =>
+                      setCsMatchMode(
+                        e.target.value as "status_200" | "json_key" | "regex" | "text_contains",
+                      )
+                    }
+                  >
+                    <option value="json_key">JSON Key / Dot-Path</option>
+                    <option value="regex">Regex Match</option>
+                    <option value="text_contains">Text Contains</option>
+                    <option value="status_200">HTTP 200 Only</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <span className="lbl">Match Expression (JSON path / Regex / Text)</span>
+                  <input
+                    className="in"
+                    value={csMatchExpr}
+                    onChange={(e) => setCsMatchExpr(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <span className="lbl">Soft-404 Absent Text (optional)</span>
+                  <input
+                    className="in"
+                    placeholder="e.g. User not found"
+                    value={csAbsent}
+                    onChange={(e) => setCsAbsent(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="g2" style={{ gap: 10 }}>
+                <div className="field">
+                  <span className="lbl">Extract Fields (key=json.path or key=re:pattern)</span>
+                  <input
+                    className="in"
+                    value={csExtract}
+                    onChange={(e) => setCsExtract(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <span className="lbl">Sandbox Sample Target</span>
+                  <input
+                    className="in"
+                    value={csSample}
+                    onChange={(e) => setCsSample(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="row" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={csBusy}
+                  onClick={async () => {
+                    setCsBusy(true);
+                    try {
+                      const res = await api.customSources.test(
+                        {
+                          id: csId,
+                          name: csName,
+                          target_type: csTargetType,
+                          url_template: csUrl,
+                          match_mode: csMatchMode,
+                          match_expression: csMatchExpr,
+                          absent_text: csAbsent,
+                          extract_fields: parseExtractMap(csExtract),
+                        },
+                        csSample,
+                      );
+                      setCsTestOut(res);
+                      onToast(
+                        res.matched
+                          ? `Sandbox matched in ${res.elapsed_ms}ms`
+                          : `No match (${res.elapsed_ms}ms)`,
+                      );
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : "Test failed");
+                    } finally {
+                      setCsBusy(false);
+                    }
+                  }}
+                >
+                  Test Live
+                </button>
+                <button
+                  type="button"
+                  className="btn sm pri"
+                  disabled={csBusy}
+                  onClick={async () => {
+                    setCsBusy(true);
+                    try {
+                      await api.customSources.save({
+                        id: csId,
+                        name: csName,
+                        target_type: csTargetType,
+                        url_template: csUrl,
+                        match_mode: csMatchMode,
+                        match_expression: csMatchExpr,
+                        absent_text: csAbsent,
+                        extract_fields: parseExtractMap(csExtract),
+                        enabled: true,
+                      });
+                      await loadCustomSources();
+                      await onRefresh();
+                      onToast(`Saved & activated custom source '${csName}' in unified engine`);
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : "Save failed");
+                    } finally {
+                      setCsBusy(false);
+                    }
+                  }}
+                >
+                  Save &amp; Register in Engine
+                </button>
+              </div>
+              {csTestOut && (
+                <div className="card" style={{ padding: 10, fontSize: 12 }}>
+                  Result:{" "}
+                  <span className={`tag ${csTestOut.matched ? "ok" : "warn"}`}>
+                    {csTestOut.matched ? "MATCHED" : "NO MATCH"}
+                  </span>{" "}
+                  · {csTestOut.elapsed_ms}ms · <code>{csTestOut.url_tested}</code>
+                  {csTestOut.findings.length > 0 && (
+                    <pre style={{ marginTop: 8, overflow: "auto", maxHeight: 140 }}>
+                      {JSON.stringify(csTestOut.findings[0]?.data || {}, null, 2)}
+                    </pre>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="pan">
+            <div className="ph">
+              <h3>Saved Custom OSINT Sources</h3>
+              <span className="tag">{customList.length} active</span>
+            </div>
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Target</th>
+                    <th>Match Mode</th>
+                    <th>URL Template</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {customList.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="mut">
+                        No custom sources saved yet. Build and test one above to add it live to OpenTrace.
+                      </td>
+                    </tr>
+                  ) : (
+                    customList.map((cs) => (
+                      <tr key={cs.id}>
+                        <td className="m">{cs.id}</td>
+                        <td>
+                          <b>{cs.name}</b>
+                        </td>
+                        <td>
+                          <span className="tag">{cs.target_type}</span>
+                        </td>
+                        <td>{cs.match_mode}</td>
+                        <td className="m mut" style={{ fontSize: 12 }}>
+                          {cs.url_template}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn sm"
+                            onClick={async () => {
+                              try {
+                                await api.customSources.remove(cs.id);
+                                await loadCustomSources();
+                                await onRefresh();
+                                onToast(`Removed ${cs.id}`);
+                              } catch (err) {
+                                onToast(err instanceof Error ? err.message : "Delete failed");
+                              }
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="pan">
         <div className="fb">
           <input
@@ -427,6 +734,7 @@ export function SourcesModulesPage({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }
