@@ -167,6 +167,39 @@ export function DossierPage({
     preview_data_url?: string;
     gps?: { latitude?: number; longitude?: number } | null;
   } | null>(null);
+  const [chronoDate, setChronoDate] = useState("2025-06-21");
+  const [chronoShadowAz, setChronoShadowAz] = useState("115");
+  const [chronoShadowRatio, setChronoShadowRatio] = useState("");
+  const [chronoWeatherFilter, setChronoWeatherFilter] = useState("");
+  const [chronoBusy, setChronoBusy] = useState(false);
+  const [chronoResult, setChronoResult] = useState<{
+    solar_summary: {
+      sunrise_utc: string | null;
+      sunset_utc: string | null;
+      solar_noon_utc: string | null;
+      max_elevation_deg: number | null;
+      daylight_hours: number;
+    };
+    candidate_count: number;
+    candidates: Array<{
+      timestamp_utc: string;
+      elevation_deg: number;
+      shadow_azimuth_deg: number;
+      shadow_compass: string;
+      shadow_to_height_ratio: number | null;
+      solar_match_score: number;
+      weather?: {
+        condition: string;
+        temperature_c: number | null;
+        cloudcover_pct: number | null;
+      } | null;
+    }>;
+    terrain_context?: {
+      elevation_m: number | null;
+      address: string | null;
+      nearby_buildings_sampled: number;
+    } | null;
+  } | null>(null);
   useEffect(() => {
     setLiveInv(null);
   }, [investigation?.id]);
@@ -1523,6 +1556,132 @@ export function DossierPage({
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="pan">
+            <div className="ph">
+              <h3>Chronolocation &amp; Historical Weather Solver</h3>
+              <span className="tag">SunCalc + Open-Meteo + OSM Terrain</span>
+            </div>
+            <div className="pb" style={{ display: "grid", gap: 12 }}>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <input
+                  type="date"
+                  className="in"
+                  style={{ width: 150 }}
+                  value={chronoDate}
+                  onChange={(e) => setChronoDate(e.target.value)}
+                />
+                <input
+                  className="in"
+                  style={{ width: 165 }}
+                  placeholder="Shadow Azimuth (°)"
+                  value={chronoShadowAz}
+                  onChange={(e) => setChronoShadowAz(e.target.value)}
+                />
+                <input
+                  className="in"
+                  style={{ width: 165 }}
+                  placeholder="Shadow Ratio (e.g. 1.2)"
+                  value={chronoShadowRatio}
+                  onChange={(e) => setChronoShadowRatio(e.target.value)}
+                />
+                <select
+                  className="in"
+                  style={{ width: 155 }}
+                  value={chronoWeatherFilter}
+                  onChange={(e) => setChronoWeatherFilter(e.target.value)}
+                >
+                  <option value="">Any Weather</option>
+                  <option value="clear">Clear Sky</option>
+                  <option value="cloudy">Cloudy</option>
+                  <option value="rain">Rain</option>
+                  <option value="fog">Fog</option>
+                  <option value="snow">Snow</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn sm pri"
+                  disabled={chronoBusy}
+                  onClick={async () => {
+                    const lat = Number(geoLat);
+                    const lon = Number(geoLon);
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+                    setChronoBusy(true);
+                    try {
+                      const azNum = chronoShadowAz.trim() ? Number(chronoShadowAz) : undefined;
+                      const ratioNum = chronoShadowRatio.trim() ? Number(chronoShadowRatio) : undefined;
+                      const res = await api.geoint.chronolocationSolve({
+                        latitude: lat,
+                        longitude: lon,
+                        date: chronoDate,
+                        observed_shadow_azimuth: Number.isFinite(azNum) ? azNum : undefined,
+                        observed_shadow_ratio: Number.isFinite(ratioNum) ? ratioNum : undefined,
+                        weather_filter: chronoWeatherFilter || undefined,
+                      });
+                      setChronoResult(res);
+                      onToast(`Chronolocation found ${res.candidate_count} matching time window(s)`);
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : "Chronolocation failed");
+                    } finally {
+                      setChronoBusy(false);
+                    }
+                  }}
+                >
+                  {chronoBusy ? "Solving..." : "Solve Capture Window"}
+                </button>
+              </div>
+              {chronoResult && (
+                <div style={{ display: "grid", gap: 10 }}>
+                  <div className="mut" style={{ fontSize: 12.5 }}>
+                    Sunrise: <b>{chronoResult.solar_summary.sunrise_utc?.slice(11, 16) || "—"} UTC</b> ·
+                    Solar Noon: <b>{chronoResult.solar_summary.solar_noon_utc?.slice(11, 16) || "—"} UTC</b> ·
+                    Sunset: <b>{chronoResult.solar_summary.sunset_utc?.slice(11, 16) || "—"} UTC</b> ·
+                    Max Elevation: <b>{chronoResult.solar_summary.max_elevation_deg ?? "—"}°</b>
+                    {chronoResult.terrain_context?.elevation_m !== null &&
+                      chronoResult.terrain_context?.elevation_m !== undefined &&
+                      ` · Elevation: ${chronoResult.terrain_context.elevation_m}m`}
+                    {chronoResult.terrain_context?.address && ` · ${chronoResult.terrain_context.address}`}
+                  </div>
+                  {chronoResult.candidates.length > 0 && (
+                    <div className="tw">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Candidate UTC</th>
+                            <th>Shadow Azimuth</th>
+                            <th>Ratio</th>
+                            <th>Solar Elevation</th>
+                            <th>Historical Weather</th>
+                            <th>Match Score</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {chronoResult.candidates.slice(0, 8).map((c) => (
+                            <tr key={c.timestamp_utc}>
+                              <td className="m">{c.timestamp_utc.slice(11, 16)} UTC</td>
+                              <td>{c.shadow_azimuth_deg}° ({c.shadow_compass})</td>
+                              <td>{c.shadow_to_height_ratio ?? "—"}x</td>
+                              <td>{c.elevation_deg}°</td>
+                              <td>
+                                {c.weather
+                                  ? `${c.weather.condition} (${c.weather.temperature_c ?? "—"}°C, ${c.weather.cloudcover_pct ?? "—"}% cloud)`
+                                  : "Unavailable"}
+                              </td>
+                              <td>
+                                <span className="st st-found">
+                                  {Math.round(c.solar_match_score * 100)}%
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

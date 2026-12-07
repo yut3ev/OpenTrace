@@ -7,9 +7,11 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
 
 from opentrace.api.dependencies import get_investigation_user
 from opentrace.config import get_settings
+from opentrace.core.chronolocation import fetch_historical_weather, run_chronolocation_analysis
 from opentrace.core.ela import compute_ela, compute_sun_position
 from opentrace.core.exif_engine import ExifEngine, generate_satellite_urls
 from opentrace.core.geoint import GeoPoint, detect_spatial_contradictions
@@ -156,3 +158,50 @@ async def query_osm_overpass(
         }
     except Exception as exc:
         return {"status": "unavailable", "pois": [], "error": type(exc).__name__}
+
+
+class ChronolocationSolveRequest(BaseModel):
+    """Request to solve image/video capture windows using SunCalc, Open-Meteo, and OSM terrain."""
+
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    observed_shadow_azimuth: float | None = Field(default=None, ge=0, le=360)
+    azimuth_tolerance_deg: float = Field(default=12.0, ge=1.0, le=45.0)
+    observed_shadow_ratio: float | None = Field(default=None, ge=0.05, le=20.0)
+    ratio_tolerance: float = Field(default=0.45, ge=0.05, le=5.0)
+    weather_filter: str | None = Field(default=None, max_length=40)
+    include_osm: bool = Field(default=True)
+
+
+@router.post("/chronolocation/solve")
+async def solve_chronolocation(
+    payload: ChronolocationSolveRequest,
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+) -> dict[str, Any]:
+    """Correlate solar shadow geometry, Open-Meteo hourly weather, and OSM terrain context."""
+    try:
+        return await run_chronolocation_analysis(
+            payload.latitude,
+            payload.longitude,
+            payload.date,
+            observed_shadow_azimuth=payload.observed_shadow_azimuth,
+            azimuth_tolerance_deg=payload.azimuth_tolerance_deg,
+            observed_shadow_ratio=payload.observed_shadow_ratio,
+            ratio_tolerance=payload.ratio_tolerance,
+            weather_filter=payload.weather_filter,
+            include_osm=payload.include_osm,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid chronolocation input: {exc}") from exc
+
+
+@router.get("/chronolocation/weather")
+async def get_chronolocation_weather(
+    user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)],
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
+    date: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+) -> dict[str, Any]:
+    """Fetch 24h historical weather timeline for a coordinate and date from Open-Meteo."""
+    return await fetch_historical_weather(latitude, longitude, date)

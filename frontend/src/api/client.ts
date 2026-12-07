@@ -459,6 +459,64 @@ export const api = {
         };
       };
     },
+    chronolocationSolve: (payload: {
+      latitude: number;
+      longitude: number;
+      date: string;
+      observed_shadow_azimuth?: number;
+      azimuth_tolerance_deg?: number;
+      observed_shadow_ratio?: number;
+      weather_filter?: string;
+      include_osm?: boolean;
+    }) =>
+      request<{
+        date: string;
+        latitude: number;
+        longitude: number;
+        solar_summary: {
+          sunrise_utc: string | null;
+          sunset_utc: string | null;
+          solar_noon_utc: string | null;
+          max_elevation_deg: number | null;
+          daylight_hours: number;
+        };
+        candidate_count: number;
+        candidates: Array<{
+          timestamp_utc: string;
+          elevation_deg: number;
+          azimuth_deg: number;
+          shadow_azimuth_deg: number;
+          shadow_compass: string;
+          shadow_to_height_ratio: number | null;
+          solar_match_score: number;
+          weather?: {
+            condition: string;
+            category: string;
+            temperature_c: number | null;
+            cloudcover_pct: number | null;
+            precipitation_mm: number | null;
+          } | null;
+        }>;
+        historical_weather: {
+          status: string;
+          hourly: Array<{
+            hour_utc: number;
+            time_utc: string;
+            condition: string;
+            temperature_c: number | null;
+            cloudcover_pct: number | null;
+          }>;
+        };
+        terrain_context?: {
+          elevation_m: number | null;
+          address: string | null;
+          nearby_buildings_sampled: number;
+          landmarks: Array<{ name: string; kind: string }>;
+        } | null;
+      }>("/geoint/chronolocation/solve", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
   },
   analytics: {
     permutations: (username: string, max_variants = 18) =>
