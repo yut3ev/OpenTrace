@@ -943,6 +943,37 @@ export interface UnifiedIntelligenceProfile {
       findings_discovered: number;
     }>;
   } | null;
+  executive_synthesis?: {
+    target_query: string;
+    target_type: string;
+    total_findings: number;
+    actionable_signals: number;
+    noise_suppressed: number;
+    signal_to_noise_pct: number;
+    counts: Record<string, number>;
+    risk_alerts: Array<{
+      severity: string;
+      source: string;
+      title: string;
+      detail: string;
+    }>;
+    top_highlights: Array<{
+      finding_id?: string;
+      score: number;
+      tier: string;
+      title: string;
+      source_name: string;
+      url?: string | null;
+      summary: string;
+      pivot_depth: number;
+    }>;
+    identity_anchors: {
+      emails: string[];
+      phones: string[];
+      domains: string[];
+      immutable_ids: string[];
+    };
+  } | null;
   missing_or_restricted_fields: string[];
 }
 

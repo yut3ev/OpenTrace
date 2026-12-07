@@ -73,6 +73,7 @@ export function DossierPage({
     variants: string[];
   } | null>(null);
   const [rawEmailHeaders, setRawEmailHeaders] = useState("");
+  const [showWorkbenches, setShowWorkbenches] = useState(false);
   const [immPlatform, setImmPlatform] = useState("github");
   const [immUserId, setImmUserId] = useState("");
   const [immPrevHandle, setImmPrevHandle] = useState("");
@@ -591,6 +592,133 @@ export function DossierPage({
 
       {tab === "profile" && (
         <div>
+          {investigation.unified_profile?.executive_synthesis && (
+            <div className="pan" style={{ marginBottom: 22 }}>
+              <div className="ph">
+                <h3>Executive Intelligence Brief</h3>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <span className="tag ok">
+                    {investigation.unified_profile.executive_synthesis.actionable_signals} High Signal
+                  </span>
+                  <span className="tag">
+                    {investigation.unified_profile.executive_synthesis.noise_suppressed} Noise Suppressed
+                  </span>
+                  <span className="tag ac">
+                    SNR {investigation.unified_profile.executive_synthesis.signal_to_noise_pct}%
+                  </span>
+                </div>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 14 }}>
+                {investigation.unified_profile.executive_synthesis.risk_alerts.length > 0 && (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <span className="lbl">Priority Risk &amp; Exposure Alerts</span>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {investigation.unified_profile.executive_synthesis.risk_alerts.map(
+                        (al, idx) => (
+                          <span key={`${al.source}-${idx}`} className="tag warn" title={al.detail}>
+                            {al.title} ({al.source})
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {(investigation.unified_profile.executive_synthesis.identity_anchors.emails.length >
+                  0 ||
+                  investigation.unified_profile.executive_synthesis.identity_anchors.phones.length >
+                    0 ||
+                  investigation.unified_profile.executive_synthesis.identity_anchors.domains
+                    .length > 0 ||
+                  investigation.unified_profile.executive_synthesis.identity_anchors.immutable_ids
+                    .length > 0) && (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <span className="lbl">Verified Golden Identity Anchors</span>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 12 }}>
+                      {investigation.unified_profile.executive_synthesis.identity_anchors.emails.map(
+                        (em) => (
+                          <span key={`ae-${em}`} className="tag ok">
+                            Email: {em}
+                          </span>
+                        ),
+                      )}
+                      {investigation.unified_profile.executive_synthesis.identity_anchors.phones.map(
+                        (ph) => (
+                          <span key={`ap-${ph}`} className="tag ok">
+                            Phone: {ph}
+                          </span>
+                        ),
+                      )}
+                      {investigation.unified_profile.executive_synthesis.identity_anchors.domains.map(
+                        (dm) => (
+                          <span key={`ad-${dm}`} className="tag">
+                            Domain: {dm}
+                          </span>
+                        ),
+                      )}
+                      {investigation.unified_profile.executive_synthesis.identity_anchors.immutable_ids.map(
+                        (idv) => (
+                          <span key={`ai-${idv}`} className="tag ac">
+                            ID: {idv}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {investigation.unified_profile.executive_synthesis.top_highlights.length > 0 && (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Signal</th>
+                          <th>Source</th>
+                          <th>Golden Highlight</th>
+                          <th>Hop</th>
+                          <th>Evidence</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {investigation.unified_profile.executive_synthesis.top_highlights.map(
+                          (hl, idx) => (
+                            <tr key={`${hl.finding_id || hl.title}-${idx}`}>
+                              <td>
+                                <span
+                                  className={`tag ${hl.tier === "critical" ? "warn" : hl.tier === "high" ? "ok" : ""}`}
+                                >
+                                  {hl.tier.toUpperCase()} · {hl.score}
+                                </span>
+                              </td>
+                              <td>
+                                <b>{hl.source_name}</b>
+                              </td>
+                              <td style={{ fontSize: 12.5 }}>{hl.title}</td>
+                              <td>
+                                <span className="tag">
+                                  {hl.pivot_depth > 0 ? `Hop ${hl.pivot_depth}` : "Root"}
+                                </span>
+                              </td>
+                              <td style={{ fontSize: 12 }}>
+                                {hl.url && hl.url.startsWith("http") ? (
+                                  <a href={hl.url} target="_blank" rel="noreferrer">
+                                    Open Source
+                                  </a>
+                                ) : (
+                                  <span className="mut">{hl.summary.slice(0, 70)}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ),
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="pan" style={{ marginBottom: 22 }}>
             <div className="sum sum4" style={{ border: 0 }}>
               <div>
@@ -1260,7 +1388,22 @@ export function DossierPage({
             </div>
           )}
 
-          <div className="g2" style={{ marginTop: 22 }}>
+          <div className="pan" style={{ marginTop: 22 }}>
+            <div className="ph">
+              <h3>Analyst Workbenches &amp; Interactive Pivot Tools</h3>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => setShowWorkbenches((v) => !v)}
+              >
+                {showWorkbenches ? "Hide Workbenches" : "Open Workbenches (Name · Email Headers · Immutable ID)"}
+              </button>
+            </div>
+          </div>
+
+          {showWorkbenches && (
+          <>
+          <div className="g2" style={{ marginTop: 14 }}>
             <div className="pan">
               <div className="ph">
                 <h3>Name Transliteration &amp; Phonetic Matcher</h3>
@@ -1422,6 +1565,8 @@ export function DossierPage({
               )}
             </div>
           </div>
+          </>
+          )}
         </div>
       )}
 

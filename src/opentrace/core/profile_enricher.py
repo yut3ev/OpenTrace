@@ -621,6 +621,7 @@ class ProfileEnricher:
 
         from opentrace.core.behavioral_analytics import build_behavioral_analytics
         from opentrace.core.name_intel import disambiguate_person_findings
+        from opentrace.core.signal_synthesis import build_executive_synthesis
         from opentrace.core.stylometry import analyze_profile_stylometry
         from opentrace.core.username_intel import analyze_handle_age_and_squatting
         from opentrace.core.visual_osint import summarize_profile_visual_intel
@@ -630,6 +631,12 @@ class ProfileEnricher:
         visual_osint = summarize_profile_visual_intel(findings)
         handle_age = analyze_handle_age_and_squatting(findings)
         person_clusters = disambiguate_person_findings(findings)
+        executive_synthesis = build_executive_synthesis(
+            findings,
+            target_query=target_query,
+            target_type=target_type.value,
+            handle_age_analysis=handle_age,
+        )
 
         return UnifiedIntelligenceProfile(
             target_query=target_query,
@@ -654,6 +661,7 @@ class ProfileEnricher:
             visual_osint=visual_osint,
             handle_age_analysis=handle_age,
             person_clusters=person_clusters,
+            executive_synthesis=executive_synthesis,
             missing_or_restricted_fields=["phone_number", "private_email"]
             if target_type == TargetType.username
             else [],

@@ -176,4 +176,8 @@ class UnifiedIntelligenceProfile(BaseModel):
         default=None,
         description="Multi-hop recursive auto-pivot chain showing Hop 1 -> Hop 2 -> Hop 3 discoveries",
     )
+    executive_synthesis: dict[str, Any] | None = Field(
+        default=None,
+        description="Signal-to-noise scoring, top golden highlights, risk alerts, and verified identity anchors",
+    )
     missing_or_restricted_fields: list[str] = Field(default_factory=list)
