@@ -136,7 +136,7 @@ class InvestigationOrchestrator:
         all_modules = self.registry.list_all()
         id_to_mod = {m.metadata.id: m for m in all_modules}
 
-        if requested_modules:
+        if requested_modules is not None:
             for mod_id in requested_modules:
                 mod = id_to_mod.get(mod_id)
                 if not mod:
@@ -218,6 +218,25 @@ class InvestigationOrchestrator:
 
         selected.sort(key=_mod_priority)
         return selected, warnings
+
+    def _apply_engine_toggles(
+        self,
+        req: InvestigationRequest,
+        module_pairs: list[tuple[OSINTModule, TargetType]],
+    ) -> list[tuple[OSINTModule, TargetType]]:
+        """Filter bulk engines according to per-request toggle flags when automatic selection is used."""
+        if req.modules is not None:
+            return module_pairs
+        excluded: set[str] = set()
+        if not getattr(req, "sherlock_enabled", True):
+            excluded.add("username.sherlock_engine")
+        if not getattr(req, "maigret_enabled", True):
+            excluded.add("username.maigret_engine")
+        if not getattr(req, "email_registration_enabled", True):
+            excluded.add("email.registration_engine")
+        if not excluded:
+            return module_pairs
+        return [(m, t) for m, t in module_pairs if m.metadata.id not in excluded]
 
     def _build_source_executions(
         self,
@@ -493,6 +512,7 @@ class InvestigationOrchestrator:
         module_pairs, sel_warnings = self._select_modules(
             req.modules, list(normalized_targets.keys()), profile=req.profile
         )
+        module_pairs = self._apply_engine_toggles(req, module_pairs)
         warnings.extend(sel_warnings)
         concurrency = req.concurrency or self.settings.max_concurrency or 5
         max_timeout = max((m.metadata.timeout or 10.0 for m, _ in module_pairs), default=0.0)
@@ -544,6 +564,7 @@ class InvestigationOrchestrator:
         module_pairs, selection_warnings = self._select_modules(
             req.modules, list(normalized_targets.keys()), profile=req.profile
         )
+        module_pairs = self._apply_engine_toggles(req, module_pairs)
         warnings.extend(selection_warnings)
 
         initial_summary = SummarySchema(
@@ -627,18 +648,7 @@ class InvestigationOrchestrator:
         module_pairs, selection_warnings = self._select_modules(
             req.modules, list(normalized_targets.keys()), profile=req.profile
         )
-        if not req.modules:
-            excluded_bulk_ids: set[str] = set()
-            if not getattr(req, "sherlock_enabled", True):
-                excluded_bulk_ids.add("username.sherlock_engine")
-            if not getattr(req, "maigret_enabled", True):
-                excluded_bulk_ids.add("username.maigret_engine")
-            if not getattr(req, "email_registration_enabled", True):
-                excluded_bulk_ids.add("email.registration_engine")
-            if excluded_bulk_ids:
-                module_pairs = [
-                    (m, t) for m, t in module_pairs if m.metadata.id not in excluded_bulk_ids
-                ]
+        module_pairs = self._apply_engine_toggles(req, module_pairs)
         warnings.extend(selection_warnings)
 
         # Build initial investigation record
@@ -1031,7 +1041,7 @@ class InvestigationOrchestrator:
                                     item.setdefault("matched_identifier", piv_val)
                                     if isinstance(item.get("data"), dict):
                                         item["data"]["pivot_from"] = piv_val
-                                    out.append(item)
+                                    out.append(_sanitize_finding(mod_obj.metadata.id, item, inv_id))
                             return out
                         except Exception:
                             return []
@@ -1081,7 +1091,9 @@ class InvestigationOrchestrator:
                     )
                     for wf in w_results:
                         if wf:
-                            all_findings.append(wf)
+                            all_findings.append(
+                                _sanitize_finding("crypto.wallet_intel", wf, inv_id)
+                            )
 
                 # Auto-CLI Enrichment when explicitly enabled by operator
                 if getattr(req, "include_cli_tools", False):
@@ -1127,6 +1139,15 @@ class InvestigationOrchestrator:
                             )
             except Exception:
                 pass
+
+            # Ensure every finding (including post-scheduler auto-pivots) satisfies required schema keys
+            all_findings = [
+                _sanitize_finding(
+                    str(f.get("module_id") or f.get("source_id") or "opentrace"), f, inv_id
+                )
+                for f in all_findings
+                if isinstance(f, dict)
+            ]
 
             # Deduplicate findings
             deduped = deduplicate_findings(all_findings)
@@ -1369,6 +1390,13 @@ class InvestigationOrchestrator:
             if isinstance(maigret_report_cancelled, dict):
                 cancelled_bulk_reports["username.maigret_engine"] = maigret_report_cancelled
 
+            all_findings = [
+                _sanitize_finding(
+                    str(f.get("module_id") or f.get("source_id") or "opentrace"), f, inv_id
+                )
+                for f in all_findings
+                if isinstance(f, dict)
+            ]
             duration = round(time.perf_counter() - start_time, 3)
             deduped = deduplicate_findings(all_findings)
             raw_entities = extract_entities(deduped)

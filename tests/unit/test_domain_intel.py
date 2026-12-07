@@ -15,9 +15,9 @@ async def test_domain_intelligence_crt_sh_parsing(monkeypatch: pytest.MonkeyPatc
     """Verify crt.sh Certificate Transparency discovery."""
     module = DomainIntelligenceModule()
 
-    # Mock socket getaddrinfo to return a synthetic IP
+    # Mock socket getaddrinfo (accepting optional family/type/proto/flags args from asyncio)
     def fake_getaddrinfo(
-        host: str, port: int | None
+        host: str, port: int | None, *_args: object, **_kwargs: object
     ) -> list[tuple[int, int, int, str, tuple[str, int]]]:
         return [(2, 1, 6, "", ("93.184.216.34", 0))]
 
@@ -28,8 +28,9 @@ async def test_domain_intelligence_crt_sh_parsing(monkeypatch: pytest.MonkeyPatc
         {"name_value": "mail.example.com"},
     ]
 
-    async with respx.mock(base_url="https://crt.sh") as respx_mock:
-        respx_mock.get("/").mock(return_value=httpx.Response(200, json=crt_data))
+    async with respx.mock(assert_all_called=True) as respx_mock:
+        respx_mock.get("https://crt.sh/").mock(return_value=httpx.Response(200, json=crt_data))
+        respx_mock.get("https://example.com").mock(return_value=httpx.Response(200, text="<html><title>Example</title></html>"))
         findings = await module.run("example.com", context={"investigation_id": "inv_test"})
 
     assert len(findings) == 1

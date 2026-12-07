@@ -440,7 +440,7 @@ export const api = {
       const form = new FormData();
       form.append("file", file);
       const token = authStorage.getToken();
-      const res = await fetch(`${API_BASE}/geoint/exif`, {
+      const res = await fetch(`${API_PREFIX}/geoint/exif`, {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: form,

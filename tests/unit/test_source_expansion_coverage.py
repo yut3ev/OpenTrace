@@ -111,10 +111,12 @@ def test_orchestrator_ip_normalization_and_selection():
     assert norm_ipv4[TargetType.ip] == "8.8.8.8"
 
     selected_ipv4, _ = orchestrator._select_modules(None, list(norm_ipv4.keys()))
-    assert len(selected_ipv4) == 8
+    assert len(selected_ipv4) >= 10
     selected_ids = {m[0].metadata.id for m in selected_ipv4}
     assert "ip.validator" in selected_ids
     assert "ip.rdap_asn" in selected_ids
+    assert "ip.ripestat_asn" in selected_ids
+    assert "ip.bgpview_asn" in selected_ids
     assert "ip.reverse_dns" in selected_ids
     assert "ip.geolocation" in selected_ids
     assert "ip.greynoise_community" in selected_ids
