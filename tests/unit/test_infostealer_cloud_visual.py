@@ -76,8 +76,6 @@ async def test_infostealer_module_redacts_passwords(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("DEHASHED_EMAIL", "analyst@example.com")
     monkeypatch.delenv("INTELX_API_KEY", raising=False)
 
-    fake_stripe = "sk_" + "live_51TestSecretTokenValue12345"
-
     def _handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if "cavalier.hudsonrock.com" in url:
@@ -241,8 +239,6 @@ async def test_visual_osint_phash_clustering_and_api(monkeypatch: pytest.MonkeyP
 
     assert hamming_distance(h_a1, h_a2) <= 4
     assert hamming_distance(h_a1, h_b) > 8
-
-    fake_stripe = "sk_" + "live_51TestSecretTokenValue12345"
 
     def _handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)

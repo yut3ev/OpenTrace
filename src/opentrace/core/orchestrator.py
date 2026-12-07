@@ -1199,7 +1199,11 @@ class InvestigationOrchestrator:
                     dest_entity_id=ed.dest_entity_id,
                     relation=ed.relation,
                     basis=ed.basis,
-                    confidence=ed.confidence,  # type: ignore[arg-type]
+                    confidence=Confidence(
+                        ed.confidence
+                        if ed.confidence in ("none", "low", "medium", "high")
+                        else "high"
+                    ),
                     evidence_ids=ed.evidence_ids,
                     label=ed.label,
                 )
@@ -1441,7 +1445,11 @@ class InvestigationOrchestrator:
                     dest_entity_id=ed.dest_entity_id,
                     relation=ed.relation,
                     basis=ed.basis,
-                    confidence=ed.confidence,  # type: ignore[arg-type]
+                    confidence=Confidence(
+                        ed.confidence
+                        if ed.confidence in ("none", "low", "medium", "high")
+                        else "high"
+                    ),
                     evidence_ids=ed.evidence_ids,
                     label=ed.label,
                 )

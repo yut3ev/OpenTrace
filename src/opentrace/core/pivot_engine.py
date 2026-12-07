@@ -181,9 +181,10 @@ def _is_valid_pivot_email(addr: str) -> bool:
     em = addr.strip().lower()
     if not _EMAIL_RE.match(em):
         return False
-    if any(
-        tok in em for tok in ("noreply", "no-reply", "donotreply", "example.com", "example.org")
-    ):
+    local, dom = em.rsplit("@", 1)
+    if any(tok in local for tok in ("noreply", "no-reply", "donotreply")):
+        return False
+    if dom in ("example.com", "example.org", "example.net", "users.noreply.github.com"):
         return False
     return True
 
