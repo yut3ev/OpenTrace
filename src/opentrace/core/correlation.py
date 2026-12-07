@@ -352,6 +352,55 @@ def extract_entities(findings: list[dict[str, Any]]) -> list[Entity]:
                     seen_values.add(c_key)
                     entities.append(Entity(type="email", value=canon, display_label=canon))
 
+        # Extract entities from Link-in-Bio, Phone Exposure Timeline, Cert SAN Cluster & Verified Identity Tags
+        if module_id == "username.link_in_bio_extractor":
+            for em in data.get("discovered_emails") or []:
+                em_c = str(em).strip().lower()
+                if "@" in em_c and f"email:{em_c}" not in seen_values:
+                    seen_values.add(f"email:{em_c}")
+                    entities.append(Entity(type="email", value=em_c, display_label=em_c))
+            for lnk in (data.get("outbound_links") or [])[:10]:
+                lnk_c = str(lnk).strip()
+                if lnk_c.startswith("http") and f"profile_url:{lnk_c}" not in seen_values:
+                    seen_values.add(f"profile_url:{lnk_c}")
+                    entities.append(Entity(type="profile_url", value=lnk_c, display_label=lnk_c))
+
+        if module_id == "phone.exposure_timeline":
+            for em in data.get("linked_emails") or []:
+                em_c = str(em).strip().lower()
+                if "@" in em_c and f"email:{em_c}" not in seen_values:
+                    seen_values.add(f"email:{em_c}")
+                    entities.append(Entity(type="email", value=em_c, display_label=em_c))
+            for nm in data.get("linked_names") or []:
+                nm_c = str(nm).strip()
+                if len(nm_c) >= 2 and f"name:{nm_c.lower()}" not in seen_values:
+                    seen_values.add(f"name:{nm_c.lower()}")
+                    entities.append(Entity(type="name", value=nm_c, display_label=nm_c))
+
+        if module_id == "web.cert_san_cluster":
+            for ext_dom in (data.get("co_hosted_external_domains") or [])[:15]:
+                d_c = str(ext_dom).strip().lower()
+                if d_c and f"domain:{d_c}" not in seen_values:
+                    seen_values.add(f"domain:{d_c}")
+                    entities.append(Entity(type="domain", value=d_c, display_label=d_c))
+
+        if module_id == "web.verified_identity_tags":
+            for em in data.get("emails") or []:
+                em_c = str(em).strip().lower()
+                if "@" in em_c and f"email:{em_c}" not in seen_values:
+                    seen_values.add(f"email:{em_c}")
+                    entities.append(Entity(type="email", value=em_c, display_label=em_c))
+            for ph in data.get("phones") or []:
+                ph_c = str(ph).strip()
+                if ph_c and f"phone:{ph_c}" not in seen_values:
+                    seen_values.add(f"phone:{ph_c}")
+                    entities.append(Entity(type="phone", value=ph_c, display_label=ph_c))
+            for lnk in (data.get("rel_me_links") or []) + (data.get("same_as_links") or []):
+                lnk_c = str(lnk).strip()
+                if lnk_c.startswith("http") and f"profile_url:{lnk_c}" not in seen_values:
+                    seen_values.add(f"profile_url:{lnk_c}")
+                    entities.append(Entity(type="profile_url", value=lnk_c, display_label=lnk_c))
+
         # Extract messaging/Caller-ID handles and names discovered from phone bridge
         if module_id == "phone.messaging_caller_id":
             tg_handle = data.get("telegram_username")
@@ -572,6 +621,165 @@ def build_edges(entities: list[Entity], findings: list[dict[str, Any]]) -> list[
                     timestamp=str(finding.get("observed_at") or ""),
                 )
             )
+
+    # Link Link-in-Bio, Phone Exposure Timeline, Cert SAN Cluster & Verified Identity Tags edges
+    profile_url_entities = {e.value: e for e in entities if e.type == "profile_url"}
+    domain_entities_all = {e.value.lower(): e for e in entities if e.type in ("domain", "web")}
+    name_entities_all = {e.value.lower(): e for e in entities if e.type == "name"}
+
+    for finding in findings:
+        mid = str(finding.get("module_id") or "")
+        data = finding.get("data") or {}
+        ts = str(finding.get("observed_at") or "")
+        fid = str(finding.get("id") or "")
+
+        if mid == "username.link_in_bio_extractor":
+            u_val = str(data.get("username") or finding.get("matched_identifier") or "").lower()
+            u_ent = username_entities.get(u_val)
+            if u_ent:
+                for em in data.get("discovered_emails") or []:
+                    em_ent = email_entities.get(str(em).strip().lower())
+                    if em_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=u_ent.id,
+                                dest_entity_id=em_ent.id,
+                                relation="link_in_bio_email",
+                                basis="Email published on Link-in-Bio hub",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Link-in-Bio Deep Extractor",
+                                timestamp=ts,
+                            )
+                        )
+                for lnk in (data.get("outbound_links") or [])[:10]:
+                    p_ent = profile_url_entities.get(str(lnk).strip())
+                    if p_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=u_ent.id,
+                                dest_entity_id=p_ent.id,
+                                relation="link_in_bio_link",
+                                basis="Outbound link embedded on Link-in-Bio hub",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Link-in-Bio Deep Extractor",
+                                timestamp=ts,
+                            )
+                        )
+
+        elif mid == "phone.exposure_timeline":
+            ph_val = str(data.get("phone") or finding.get("matched_identifier") or "").strip()
+            ph_ent = phone_entities.get(ph_val)
+            if ph_ent:
+                for em in data.get("linked_emails") or []:
+                    em_ent = email_entities.get(str(em).strip().lower())
+                    if em_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=ph_ent.id,
+                                dest_entity_id=em_ent.id,
+                                relation="co_exposed_email",
+                                basis="Email co-occurring with phone in exposure record",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Phone Exposure Timeline",
+                                timestamp=ts,
+                            )
+                        )
+                for nm in data.get("linked_names") or []:
+                    nm_ent = name_entities_all.get(str(nm).strip().lower())
+                    if nm_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=ph_ent.id,
+                                dest_entity_id=nm_ent.id,
+                                relation="co_exposed_name",
+                                basis="Name co-occurring with phone in exposure record",
+                                confidence="medium",
+                                evidence_ids=[fid],
+                                label="probable",
+                                provenance_source="Phone Exposure Timeline",
+                                timestamp=ts,
+                            )
+                        )
+
+        elif mid == "web.cert_san_cluster":
+            d_val = str(data.get("domain") or finding.get("matched_identifier") or "").lower()
+            d_ent = domain_entities_all.get(d_val)
+            if d_ent:
+                for ext_dom in (data.get("co_hosted_external_domains") or [])[:15]:
+                    ext_ent = domain_entities_all.get(str(ext_dom).strip().lower())
+                    if ext_ent and ext_ent.id != d_ent.id:
+                        edges.append(
+                            Edge(
+                                source_entity_id=d_ent.id,
+                                dest_entity_id=ext_ent.id,
+                                relation="shared_tls_certificate",
+                                basis="Co-listed in TLS certificate Subject Alternative Names (SANs)",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Certificate SAN Cluster",
+                                timestamp=ts,
+                            )
+                        )
+
+        elif mid == "web.verified_identity_tags":
+            d_val = str(data.get("domain") or finding.get("matched_identifier") or "").lower()
+            d_ent = domain_entities_all.get(d_val)
+            if d_ent:
+                for em in data.get("emails") or []:
+                    em_ent = email_entities.get(str(em).strip().lower())
+                    if em_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=d_ent.id,
+                                dest_entity_id=em_ent.id,
+                                relation="verified_site_email",
+                                basis="Official email extracted from domain HTML/JSON-LD",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Verified Identity Tags",
+                                timestamp=ts,
+                            )
+                        )
+                for ph in data.get("phones") or []:
+                    ph_ent = phone_entities.get(str(ph).strip())
+                    if ph_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=d_ent.id,
+                                dest_entity_id=ph_ent.id,
+                                relation="verified_site_phone",
+                                basis="Official telephone extracted from domain HTML/JSON-LD",
+                                confidence="high",
+                                evidence_ids=[fid],
+                                label="verified",
+                                provenance_source="Verified Identity Tags",
+                                timestamp=ts,
+                            )
+                        )
+                for lnk in (data.get("rel_me_links") or []) + (data.get("same_as_links") or []):
+                    p_ent = profile_url_entities.get(str(lnk).strip())
+                    if p_ent:
+                        edges.append(
+                            Edge(
+                                source_entity_id=d_ent.id,
+                                dest_entity_id=p_ent.id,
+                                relation="verified_rel_me_identity",
+                                basis="rel='me' or Schema.org sameAs identity proof on domain",
+                                confidence="confirmed",
+                                evidence_ids=[fid],
+                                label="confirmed",
+                                provenance_source="Verified Identity Tags",
+                                timestamp=ts,
+                            )
+                        )
 
     # Link phone entities directly to discovered Messaging accounts and Caller-ID names
     for finding in findings:

@@ -70,6 +70,7 @@ from opentrace.modules.people.name_intel_module import NameIntelligenceModule
 from opentrace.modules.people.openalex import OpenAlexAuthorModule
 from opentrace.modules.people.orcid_gdelt import GdeltNewsModule, OrcidPublicModule
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
+from opentrace.modules.phone.exposure_timeline import PhoneExposureTimelineModule
 from opentrace.modules.phone.extended_phone import (
     PhoneCarrierPrefixModule,
     PhoneEmergencyTollFreeModule,
@@ -171,6 +172,7 @@ from opentrace.modules.usernames.gosearch_provider import (
     GoSearchProvider,
     load_gosearch_site_adapters,
 )
+from opentrace.modules.usernames.link_in_bio import UsernameLinkInBioExtractorModule
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.maigret_engine_provider import MaigretEngineModule
 from opentrace.modules.usernames.permutator import UsernamePermutationModule
@@ -281,6 +283,12 @@ from opentrace.modules.web.archives_and_corporate import (
 from opentrace.modules.web.doc_metadata import WebAnalyticsFaviconModule, WebPdfMetadataModule
 from opentrace.modules.web.document_metadata import WebDocumentMetadataCrawlerModule
 from opentrace.modules.web.domain_intel import DomainIntelligenceModule
+from opentrace.modules.web.domain_osint_pack import (
+    WebCertSanClusterModule,
+    WebDisclosureFilesModule,
+    WebRdapTransferTimelineModule,
+    WebVerifiedIdentityTagsModule,
+)
 from opentrace.modules.web.passive_dns_origin import PassiveDnsOriginModule
 from opentrace.modules.web.search import DuckDuckGoInstantModule, OpenWebSearchModule
 
@@ -616,6 +624,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneHlrPortingIntelModule())
         reg.register(PhoneMultiFormatDorkPivotModule())
         reg.register(PhonePublicPaymentHintsModule())
+        reg.register(PhoneExposureTimelineModule())
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)
@@ -666,6 +675,10 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(WebTlsProtocolAuditModule())
         reg.register(PassiveDnsOriginModule())
         reg.register(WebDocumentMetadataCrawlerModule())
+        reg.register(WebDisclosureFilesModule())
+        reg.register(WebCertSanClusterModule())
+        reg.register(WebRdapTransferTimelineModule())
+        reg.register(WebVerifiedIdentityTagsModule())
 
         # ------------------------------------------------------------------
         # SANCTIONS, RANSOMWARE LEAKS & PUBLIC PASTE INTELLIGENCE
@@ -731,6 +744,7 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(UsernamePermutationModule())
         reg.register(UsernameSocialGraphModule())
         reg.register(UsernameForumArchivePivotModule())
+        reg.register(UsernameLinkInBioExtractorModule())
 
         _default_registry = reg
     return _default_registry
