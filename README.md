@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/adapters-1%2C221-blue.svg" alt="1,221 registered adapters" />
+  <img src="https://img.shields.io/badge/adapters-1%2C233-blue.svg" alt="1,233 registered adapters" />
   <img src="https://img.shields.io/badge/threat--intel--directory-148%20sources-teal.svg" alt="148 indexed threat-intel sources" />
   <img src="https://img.shields.io/badge/Python-3.11%2B-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/React-18.3%2B-61DAFB.svg?logo=react" alt="React 18" />
@@ -65,12 +65,12 @@ flowchart TD
 
 ## 4. Search Coverage & Integrations
 
-The current runtime registry contains **1,221 registered OSINT adapters** (including **1,121** username adapters across **868** canonical username targets, **35** web/domain, **26** name/scholar, **24** email, **20** phone, and **11** IP/infrastructure modules), alongside a **148-source Threat-Intel Directory** (**56** ransomware leak groups + **92** breach channels + **8** infostealer families).
+The current runtime registry contains **1,233 registered OSINT adapters** (including **1,121** username adapters across **868** canonical username targets, **36** email, **35** web/domain, **26** name/scholar, **20** phone, and **11** IP/infrastructure modules), alongside a **148-source Threat-Intel Directory** (**56** ransomware leak groups + **92** breach channels + **8** infostealer families).
 
 | Target | Examples of supported checks and sources |
 |:---|:---|
 | **Username (1,121)** | Public profiles across developer, social, community, gaming, and creative platforms; WhatsMyName, Sherlock, Maigret, Blackbird, GoSearch, Username Permutator & Immutable User-ID Pivot. |
-| **Email (24)** | Syntax and DNS (MX/SPF/DMARC), Gravatar, OpenPGP, GitHub commit emails, breach metadata, and authorized k-anonymity checks. |
+| **Email (36)** | Syntax & DNS (MX/SPF/DMARC/BIMI/MTA-STS/TLS-RPT), Mail Provider & Corporate SaaS Stack Fingerprinter, Gravatar & Libravatar, OpenPGP + Ubuntu & Mailvelope Keyservers, GitHub commits, GitLab, npm, PyPI, ORCID, Hacker News, Wayback Archive, Web Dork pivots, breach metadata & k-anonymity checks. |
 | **Phone (20)** | E.164 normalization, numbering-plan and carrier metadata, messaging bridge, exposure timeline, and optional BYOK lookups (Twilio/Vonage/Numverify/Truecaller). |
 | **Name & Scholar (26)** | Public biographical, identity, and scholarly indexes such as Wikidata, Wikipedia, Crossref, arXiv, ORCID, OpenAlex, Semantic Scholar, and corporate registries. |
 | **Domain / Web (35)** | WHOIS/RDAP, DNS, TLS/JARM & Favicon MurmurHash3 fingerprinting, Certificate Transparency (`crt.sh`), Wayback CDX, cloud bucket exposure, and archive metadata. |
