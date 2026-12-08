@@ -65,8 +65,10 @@ def _render_compact_data_chips(data_payload: Any) -> str:
     return f'<div class="chip-row">{"".join(chips)}</div>'
 
 
-def export_html(investigation: dict[str, Any]) -> str:
+def export_html(investigation: dict[str, Any], *, lang: str = "en") -> str:
     """Generate a secure, self-contained, interactive executive HTML dossier of an investigation."""
+    html_lang = "ar" if str(lang).lower() == "ar" else "en"
+    html_dir = "rtl" if html_lang == "ar" else "ltr"
     inv_id = _safe_str(investigation.get("id"))
     status = _safe_str(investigation.get("status"))
     created_at = _fmt_date(investigation.get("created_at"))
@@ -404,7 +406,7 @@ def export_html(investigation: dict[str, Any]) -> str:
     corr_total = len(correlations) + len(edges) + len(entities) + len(profiles)
 
     return f"""<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="{html_lang}" dir="{html_dir}" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">

@@ -100,7 +100,7 @@ export function ConsolePage({
   const [concurrency, setConcurrency] = useState<number>(20);
   const [timeoutSec, setTimeoutSec] = useState<number>(12);
   const [tagsText, setTagsText] = useState("");
-  const [enablePivot, setEnablePivot] = useState(false);
+  const [enablePivot, setEnablePivot] = useState(true);
   const [synthesizeProfile, setSynthesizeProfile] = useState(true);
   const [captureWarc, setCaptureWarc] = useState(true);
   const [autoExport, setAutoExport] = useState(false);
@@ -809,6 +809,15 @@ export function ConsolePage({
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                className={`btn sm ${enablePivot ? "pri" : "ghost"}`}
+                onClick={() => setEnablePivot((v) => !v)}
+                title="Automatically pivot Depth 2 across discovered emails, usernames, phones & websites"
+                style={{ fontSize: 11.5 }}
+              >
+                {enablePivot ? `Auto-Pivot Depth ${pivotDepth}: ON` : "Auto-Pivot: OFF"}
+              </button>
               <div className="seg" style={{ width: "auto" }}>
                 <button
                   type="button"

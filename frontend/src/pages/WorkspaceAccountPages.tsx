@@ -242,6 +242,37 @@ export function ReportsPage({
             >
               <Icon name="file" /> {busy ? "Exporting…" : `Download ${fmt} Report`}
             </button>
+
+            {inv && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <a
+                  href={`/api/v1/investigations/${encodeURIComponent(inv.id)}/export?format=pdf&tlp=${watermark ? "AMBER" : "CLEAR"}`}
+                  className="btn"
+                  style={{
+                    textAlign: "center",
+                    textDecoration: "none",
+                    fontSize: 12,
+                    borderColor: "rgba(56,189,248,0.38)",
+                    color: "#7dd3fc",
+                  }}
+                >
+                  Executive PDF (TLP)
+                </a>
+                <a
+                  href={`/api/v1/investigations/${encodeURIComponent(inv.id)}/export?format=evidence_zip&tlp=${watermark ? "AMBER" : "CLEAR"}`}
+                  className="btn"
+                  style={{
+                    textAlign: "center",
+                    textDecoration: "none",
+                    fontSize: 12,
+                    borderColor: "rgba(45,212,191,0.38)",
+                    color: "#5eead4",
+                  }}
+                >
+                  Custody ZIP (SHA-256)
+                </a>
+              </div>
+            )}
           </div>
         </div>
 

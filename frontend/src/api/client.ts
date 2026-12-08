@@ -672,6 +672,13 @@ export const api = {
           dhash?: string | null;
         };
         metadata: Record<string, unknown>;
+        ela_heatmap?: {
+          data_url: string;
+          mean_diff: number;
+          max_diff: number;
+          verdict: string;
+          note: string;
+        } | null;
         visual_matches?: Array<{
           title: string;
           url: string;
@@ -708,6 +715,68 @@ export const api = {
         upload_engines: Record<string, string>;
       }>;
     },
+    orgRecon: (query: string) =>
+      request<{
+        query: string;
+        domain: string;
+        org_slug: string;
+        github: {
+          found: boolean;
+          org: {
+            login?: string;
+            name?: string;
+            description?: string;
+            avatar_url?: string;
+            blog?: string;
+            location?: string;
+            email?: string;
+            public_repos?: number;
+            followers?: number;
+            created_at?: string;
+            html_url?: string;
+          } | null;
+          repos: Array<{
+            name: string;
+            description?: string;
+            language?: string;
+            stars?: number;
+            url: string;
+          }>;
+          members: Array<{
+            login: string;
+            avatar_url?: string;
+            url: string;
+          }>;
+        };
+        subdomains: Array<{ host: string; ip: string }>;
+        dns: {
+          a: string[];
+          mx: string[];
+          ns: string[];
+          txt: string[];
+          spf?: string | null;
+          dmarc?: string | null;
+        };
+        http_surface: {
+          reachable: boolean;
+          status_code?: number | null;
+          server?: string | null;
+          cdn_or_platform?: string | null;
+          tech_stack: string[];
+          security_headers: Record<string, boolean>;
+          security_grade: string;
+          security_txt?: string | null;
+        };
+        rdap: {
+          registrar?: string | null;
+          created?: string | null;
+          expires?: string | null;
+          status: string[];
+        };
+      }>("/analytics/org-recon", {
+        method: "POST",
+        body: JSON.stringify({ query }),
+      }),
     nameVariants: (name: string, max_variants = 20) =>
       request<{
         input_name: string;

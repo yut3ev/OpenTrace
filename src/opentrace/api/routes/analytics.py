@@ -454,6 +454,7 @@ async def reverse_image_upload(
         serpapi_res = await serpapi_reverse_image_search(ephemeral_url)
 
     visual_matches = bing_visual["exact_matches"] + bing_visual["similar_matches"]
+    ela_info = _generate_ela_heatmap(raw)
 
     return {
         "filename": fname,
@@ -468,6 +469,7 @@ async def reverse_image_upload(
             "dhash": meta.get("dhash"),
         },
         "metadata": meta,
+        "ela_heatmap": ela_info,
         "visual_matches": visual_matches,
         "exact_matches_count": len(bing_visual["exact_matches"]),
         "similar_matches_count": len(bing_visual["similar_matches"]),
@@ -476,6 +478,56 @@ async def reverse_image_upload(
         "serpapi": serpapi_res,
         "upload_engines": _build_expanded_visual_engines(ephemeral_url),
     }
+
+
+def _generate_ela_heatmap(raw: bytes) -> dict[str, Any] | None:
+    """Compute Error Level Analysis (ELA) heatmap via 90% JPEG re-compression diff."""
+    import base64
+    import io
+
+    try:
+        from PIL import Image, ImageChops, ImageEnhance, ImageStat
+
+        orig = Image.open(io.BytesIO(raw)).convert("RGB")
+        # Resize very large images so ELA stays fast & compact (<800px)
+        max_dim = 720
+        if orig.width > max_dim or orig.height > max_dim:
+            orig.thumbnail((max_dim, max_dim))
+        resaved_buf = io.BytesIO()
+        orig.save(resaved_buf, "JPEG", quality=90)
+        resaved_buf.seek(0)
+        resaved = Image.open(resaved_buf).convert("RGB")
+
+        diff = ImageChops.difference(orig, resaved)
+        extrema = diff.getextrema()
+        max_diff = max((e[1] if isinstance(e, tuple) else int(e)) for e in extrema) or 1
+        mean_diff = round(sum(ImageStat.Stat(diff).mean) / 3.0, 2)
+        scale = min(255.0 / max_diff, 22.0)
+        ela_img = ImageEnhance.Brightness(diff).enhance(scale)
+
+        out_buf = io.BytesIO()
+        ela_img.save(out_buf, format="PNG", optimize=True)
+        b64 = base64.b64encode(out_buf.getvalue()).decode("ascii")
+
+        if max_diff >= 45 and mean_diff >= 6.0:
+            verdict = "elevated_variance"
+            note = "High localized compression variance detected — inspect bright regions for possible edits or splicing."
+        elif max_diff >= 22:
+            verdict = "moderate_variance"
+            note = "Moderate compression variance typical of re-saved social media images or light adjustments."
+        else:
+            verdict = "uniform_compression"
+            note = "Uniform compression error levels across the frame; no strong ELA splicing anomalies."
+
+        return {
+            "data_url": f"data:image/png;base64,{b64}",
+            "mean_diff": mean_diff,
+            "max_diff": int(max_diff),
+            "verdict": verdict,
+            "note": note,
+        }
+    except Exception:
+        return None
 
 
 class NameVariantsRequest(BaseModel):
@@ -578,3 +630,261 @@ async def analyze_social_profile_endpoint(payload: SocialAnalyzeRequest) -> dict
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class OrgReconRequest(BaseModel):
+    """Request for Organization & Attack Surface OSINT Recon."""
+
+    query: str = Field(..., min_length=2, max_length=160)
+
+
+@router.post("/org-recon")
+async def run_org_attack_surface_recon(payload: OrgReconRequest) -> dict[str, Any]:
+    """Passive Organization & Domain Attack Surface Recon: GitHub org/members/repos, Subdomains, DNS/SPF/DMARC, Tech Stack, Security Headers & RDAP."""
+    import asyncio
+    from urllib.parse import urlparse
+
+    raw = payload.query.strip().lower()
+    if raw.startswith(("http://", "https://")):
+        raw = (urlparse(raw).hostname or raw).removeprefix("www.")
+    raw = raw.strip("/").removeprefix("www.")
+
+    if "." in raw:
+        domain = raw
+        org_slug = raw.split(".")[0]
+    else:
+        org_slug = raw.replace(" ", "-")
+        domain = f"{org_slug}.com"
+
+    ua = {"User-Agent": "OpenTrace-OSINT/1.0 (+https://github.com/yut3ev/OpenTrace)"}
+
+    async def _fetch_github_org() -> dict[str, Any]:
+        out: dict[str, Any] = {"found": False, "org": None, "repos": [], "members": []}
+        org_url = f"https://api.github.com/orgs/{org_slug}"
+        try:
+            await validate_safe_url_async(org_url)
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(7.0, connect=3.0),
+                headers={**ua, "Accept": "application/json"},
+            ) as c:
+                r = await c.get(org_url)
+                if r.status_code == 200:
+                    o = r.json() or {}
+                    out["found"] = True
+                    out["org"] = {
+                        "login": o.get("login"),
+                        "name": o.get("name") or o.get("login"),
+                        "description": o.get("description"),
+                        "avatar_url": o.get("avatar_url"),
+                        "blog": o.get("blog"),
+                        "location": o.get("location"),
+                        "email": o.get("email"),
+                        "public_repos": o.get("public_repos"),
+                        "followers": o.get("followers"),
+                        "created_at": str(o.get("created_at") or "")[:10],
+                        "html_url": o.get("html_url"),
+                    }
+                    rr, rm = await asyncio.gather(
+                        c.get(
+                            f"https://api.github.com/orgs/{org_slug}/repos?sort=updated&per_page=8"
+                        ),
+                        c.get(f"https://api.github.com/orgs/{org_slug}/public_members?per_page=12"),
+                    )
+                    if rr.status_code == 200 and isinstance(rr.json(), list):
+                        out["repos"] = [
+                            {
+                                "name": rp.get("name"),
+                                "description": (rp.get("description") or "")[:140],
+                                "language": rp.get("language"),
+                                "stars": rp.get("stargazers_count"),
+                                "url": rp.get("html_url"),
+                            }
+                            for rp in rr.json()[:8]
+                            if isinstance(rp, dict)
+                        ]
+                    if rm.status_code == 200 and isinstance(rm.json(), list):
+                        out["members"] = [
+                            {
+                                "login": mb.get("login"),
+                                "avatar_url": mb.get("avatar_url"),
+                                "url": mb.get("html_url"),
+                            }
+                            for mb in rm.json()[:12]
+                            if isinstance(mb, dict)
+                        ]
+        except Exception:
+            pass
+        return out
+
+    async def _fetch_subdomains() -> list[dict[str, str]]:
+        subs: list[dict[str, str]] = []
+        u = f"https://api.hackertarget.com/hostsearch/?q={domain}"
+        try:
+            await validate_safe_url_async(u)
+            async with httpx.AsyncClient(timeout=httpx.Timeout(7.0, connect=3.0), headers=ua) as c:
+                r = await c.get(u)
+                if r.status_code == 200 and "error" not in r.text[:40].lower():
+                    for line in r.text.strip().splitlines()[:40]:
+                        if "," in line:
+                            host, ip = line.split(",", 1)
+                            subs.append({"host": host.strip(), "ip": ip.strip()})
+        except Exception:
+            pass
+        return subs
+
+    async def _fetch_dns() -> dict[str, Any]:
+        out: dict[str, Any] = {"a": [], "mx": [], "ns": [], "txt": [], "spf": None, "dmarc": None}
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=3.0), headers=ua) as c:
+
+                async def _q(name: str, rtype: str) -> list[str]:
+                    r = await c.get(f"https://dns.google/resolve?name={name}&type={rtype}")
+                    if r.status_code != 200:
+                        return []
+                    return [
+                        str(a.get("data") or "").strip('"') for a in (r.json().get("Answer") or [])
+                    ]
+
+                a_rec, mx_rec, ns_rec, txt_rec, dmarc_rec = await asyncio.gather(
+                    _q(domain, "A"),
+                    _q(domain, "MX"),
+                    _q(domain, "NS"),
+                    _q(domain, "TXT"),
+                    _q(f"_dmarc.{domain}", "TXT"),
+                )
+                out["a"] = a_rec[:8]
+                out["mx"] = mx_rec[:8]
+                out["ns"] = ns_rec[:8]
+                out["txt"] = txt_rec[:10]
+                out["spf"] = next((t for t in txt_rec if "v=spf1" in t.lower()), None)
+                out["dmarc"] = next((t for t in dmarc_rec if "v=dmarc1" in t.lower()), None)
+        except Exception:
+            pass
+        return out
+
+    async def _fetch_http_surface() -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "reachable": False,
+            "status_code": None,
+            "server": None,
+            "cdn_or_platform": None,
+            "tech_stack": [],
+            "security_headers": {},
+            "security_grade": "N/A",
+            "security_txt": None,
+        }
+        url = f"https://{domain}"
+        try:
+            await validate_safe_url_async(url)
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(7.0, connect=3.5), headers=ua, follow_redirects=True
+            ) as c:
+                r = await c.get(url)
+                out["reachable"] = True
+                out["status_code"] = r.status_code
+                hdrs = {k.lower(): v for k, v in r.headers.items()}
+                out["server"] = hdrs.get("server")
+                tech: list[str] = []
+                if hdrs.get("server"):
+                    tech.append(f"Server: {hdrs['server']}")
+                if hdrs.get("x-powered-by"):
+                    tech.append(f"Powered-By: {hdrs['x-powered-by']}")
+                if "cf-ray" in hdrs or "cloudflare" in str(hdrs.get("server") or "").lower():
+                    out["cdn_or_platform"] = "Cloudflare"
+                    tech.append("Cloudflare CDN/WAF")
+                elif "x-vercel-id" in hdrs:
+                    out["cdn_or_platform"] = "Vercel"
+                    tech.append("Vercel Edge")
+                elif "x-nf-request-id" in hdrs:
+                    out["cdn_or_platform"] = "Netlify"
+                    tech.append("Netlify")
+                elif "x-amz-cf-id" in hdrs:
+                    out["cdn_or_platform"] = "AWS CloudFront"
+                    tech.append("AWS CloudFront")
+                elif "fastly" in str(hdrs.get("via") or "").lower() or "x-served-by" in hdrs:
+                    out["cdn_or_platform"] = "Fastly"
+                    tech.append("Fastly CDN")
+                body_low = r.text[:50000].lower()
+                for marker, label in (
+                    ("__next_data__", "Next.js"),
+                    ("wp-content", "WordPress"),
+                    ("cdn.shopify.com", "Shopify"),
+                    ("react", "React"),
+                    ("gtag(", "Google Analytics"),
+                ):
+                    if marker in body_low and label not in tech:
+                        tech.append(label)
+                out["tech_stack"] = tech
+
+                sec_keys = [
+                    "strict-transport-security",
+                    "content-security-policy",
+                    "x-frame-options",
+                    "x-content-type-options",
+                    "referrer-policy",
+                ]
+                sec_map = {k: bool(hdrs.get(k)) for k in sec_keys}
+                out["security_headers"] = sec_map
+                score = sum(1 for v in sec_map.values() if v)
+                out["security_grade"] = ["F", "D", "C", "B", "A", "A+"][score]
+
+                r_sec = await c.get(f"https://{domain}/.well-known/security.txt")
+                if r_sec.status_code == 200 and "contact:" in r_sec.text.lower():
+                    out["security_txt"] = r_sec.text[:600].strip()
+        except Exception:
+            pass
+        return out
+
+    async def _fetch_rdap() -> dict[str, Any]:
+        out: dict[str, Any] = {"registrar": None, "created": None, "expires": None, "status": []}
+        u = f"https://rdap.org/domain/{domain}"
+        try:
+            await validate_safe_url_async(u)
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(7.0, connect=3.5), headers=ua, follow_redirects=True
+            ) as c:
+                r = await c.get(u)
+                if r.status_code == 200:
+                    d = r.json() or {}
+                    out["status"] = d.get("status") or []
+                    for ev in d.get("events") or []:
+                        if isinstance(ev, dict):
+                            act = str(ev.get("eventAction") or "").lower()
+                            dt = str(ev.get("eventDate") or "")[:10]
+                            if act == "registration":
+                                out["created"] = dt
+                            elif act == "expiration":
+                                out["expires"] = dt
+                    for ent in d.get("entities") or []:
+                        if isinstance(ent, dict) and "registrar" in (ent.get("roles") or []):
+                            vcard = ent.get("vcardArray") or []
+                            if len(vcard) > 1 and isinstance(vcard[1], list):
+                                for item in vcard[1]:
+                                    if (
+                                        isinstance(item, list)
+                                        and len(item) >= 4
+                                        and item[0] == "fn"
+                                    ):
+                                        out["registrar"] = str(item[3])
+        except Exception:
+            pass
+        return out
+
+    gh, subs, dns_info, http_info, rdap_info = await asyncio.gather(
+        _fetch_github_org(),
+        _fetch_subdomains(),
+        _fetch_dns(),
+        _fetch_http_surface(),
+        _fetch_rdap(),
+    )
+
+    return {
+        "query": payload.query.strip(),
+        "domain": domain,
+        "org_slug": org_slug,
+        "github": gh,
+        "subdomains": subs,
+        "dns": dns_info,
+        "http_surface": http_info,
+        "rdap": rdap_info,
+    }

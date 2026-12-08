@@ -1381,6 +1381,152 @@ export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void })
                   </div>
                 </div>
 
+                {/* Embedded Interactive OpenStreetMap GPS Map when GPS coordinates exist */}
+                {gps && typeof gps.lat === "number" && typeof gps.lon === "number" && (
+                  <div
+                    style={{
+                      marginBottom: 16,
+                      borderRadius: 10,
+                      overflow: "hidden",
+                      border: "1px solid rgba(45,212,191,0.32)",
+                      background: "rgba(2,6,23,0.7)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: "8px 12px",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "#5eead4",
+                        borderBottom: "1px solid rgba(148,163,184,0.14)",
+                      }}
+                    >
+                      <span>INTERACTIVE EXIF GPS LOCATION MAP</span>
+                      <span style={{ fontFamily: "var(--mono)" }}>
+                        {gps.lat.toFixed(5)}, {gps.lon.toFixed(5)}
+                      </span>
+                    </div>
+                    <iframe
+                      title="EXIF GPS Map"
+                      src={`https://www.openstreetmap.org/export/embed.html?bbox=${gps.lon - 0.012},${gps.lat - 0.012},${gps.lon + 0.012},${gps.lat + 0.012}&layer=mapnik&marker=${gps.lat},${gps.lon}`}
+                      style={{ width: "100%", height: 240, border: "none", display: "block" }}
+                      loading="lazy"
+                    />
+                  </div>
+                )}
+
+                {/* ELA Tampering Heatmap Side-by-Side Viewer */}
+                {uploadRes.ela_heatmap?.data_url && (
+                  <div
+                    style={{
+                      marginBottom: 16,
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.62)",
+                      border: "1px solid rgba(148,163,184,0.18)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8" }}>
+                          ERROR LEVEL ANALYSIS (ELA) TAMPERING HEATMAP
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "#94a3b8", marginTop: 2 }}>
+                          {uploadRes.ela_heatmap.note}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontFamily: "var(--mono)",
+                            padding: "3px 8px",
+                            borderRadius: 999,
+                            background: "rgba(56,189,248,0.12)",
+                            color: "#7dd3fc",
+                          }}
+                        >
+                          Mean Diff: {uploadRes.ela_heatmap.mean_diff}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontFamily: "var(--mono)",
+                            padding: "3px 8px",
+                            borderRadius: 999,
+                            background:
+                              uploadRes.ela_heatmap.verdict === "elevated_variance"
+                                ? "rgba(245,158,11,0.18)"
+                                : "rgba(16,185,129,0.14)",
+                            color:
+                              uploadRes.ela_heatmap.verdict === "elevated_variance"
+                                ? "#fbbf24"
+                                : "#34d399",
+                          }}
+                        >
+                          Max Diff: {uploadRes.ela_heatmap.max_diff}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ textAlign: "center" }}>
+                        <div style={{ fontSize: 10.5, color: "#64748b", marginBottom: 6 }}>
+                          ORIGINAL IMAGE
+                        </div>
+                        {previewSrc && (
+                          <img
+                            src={previewSrc}
+                            alt="Original"
+                            style={{
+                              maxWidth: "100%",
+                              maxHeight: 220,
+                              borderRadius: 8,
+                              objectFit: "contain",
+                              border: "1px solid rgba(148,163,184,0.16)",
+                            }}
+                          />
+                        )}
+                      </div>
+                      <div style={{ textAlign: "center" }}>
+                        <div style={{ fontSize: 10.5, color: "#38bdf8", marginBottom: 6 }}>
+                          ELA 90% RE-COMPRESSION HEATMAP (BRIGHT = HIGHER VARIANCE)
+                        </div>
+                        <img
+                          src={uploadRes.ela_heatmap.data_url}
+                          alt="ELA Heatmap"
+                          style={{
+                            maxWidth: "100%",
+                            maxHeight: 220,
+                            borderRadius: 8,
+                            objectFit: "contain",
+                            border: "1px solid rgba(56,189,248,0.32)",
+                            background: "#000",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div
                   style={{
                     fontSize: 11,

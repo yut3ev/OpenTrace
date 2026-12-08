@@ -147,6 +147,7 @@ class ForceSimulation {
   hover: GraphNode | null = null;
   sel: GraphNode | null = null;
   searchQuery = "";
+  revealRatio = 1;
   paused = false;
   alive = true;
   dirty = true;
@@ -709,7 +710,13 @@ class ForceSimulation {
       this.territories(c);
     }
 
+    const maxVisibleCount = Math.max(1, Math.ceil(this.nodes.length * this.revealRatio));
+    const visibleSet = new Set<GraphNode>(
+      this.revealRatio >= 0.999 ? this.nodes : this.nodes.slice(0, maxVisibleCount)
+    );
+
     this.links.forEach((l) => {
+      if (!visibleSet.has(l.a) || !visibleSet.has(l.b)) return;
       const on = sc
         ? inC(l.b) || inC(l.a)
         : !f || l.a === f || l.b === f;
@@ -762,7 +769,9 @@ class ForceSimulation {
       h: 2,
       t: 3,
     };
-    const ord = [...this.nodes].sort((a, b) => rank[a.type] - rank[b.type]);
+    const ord = [...this.nodes]
+      .filter((n) => visibleSet.has(n))
+      .sort((a, b) => rank[a.type] - rank[b.type]);
 
     const q = this.searchQuery;
     const isSearchHit = (n: GraphNode) =>
@@ -1015,11 +1024,94 @@ class ForceSimulation {
     }
   }
 
+  setRevealRatio(ratio: number) {
+    this.revealRatio = Math.max(0.05, Math.min(1, ratio));
+    this.dirty = true;
+  }
+
+  applyClusterLayout() {
+    const groups = new Map<string, GraphNode[]>();
+    let targetNode: GraphNode | null = null;
+    for (const n of this.nodes) {
+      if (n.type === "t") {
+        targetNode = n;
+        continue;
+      }
+      const key = n.cat || (n.isCustom ? "Custom" : "Other");
+      const list = groups.get(key) || [];
+      list.push(n);
+      groups.set(key, list);
+    }
+    if (targetNode) {
+      targetNode.x = 0;
+      targetNode.y = 0;
+      targetNode.vx = 0;
+      targetNode.vy = 0;
+    }
+    const keys = Array.from(groups.keys());
+    const ringR = Math.max(260, keys.length * 42);
+    keys.forEach((k, idx) => {
+      const angle = (idx / Math.max(1, keys.length)) * Math.PI * 2 - Math.PI / 2;
+      const cx = Math.cos(angle) * ringR;
+      const cy = Math.sin(angle) * ringR;
+      const members = groups.get(k) || [];
+      const subR = Math.max(54, members.length * 11);
+      members.forEach((m, mi) => {
+        const a = (mi / Math.max(1, members.length)) * Math.PI * 2;
+        m.x = cx + Math.cos(a) * (members.length === 1 ? 0 : subR);
+        m.y = cy + Math.sin(a) * (members.length === 1 ? 0 : subR);
+        m.vx = 0;
+        m.vy = 0;
+      });
+    });
+    this.alpha = 0.04;
+    this.fit();
+    this.dirty = true;
+  }
+
   exportPng() {
     const a = document.createElement("a");
     a.href = this.cv.toDataURL("image/png");
     a.download = "opentrace-graph.png";
     a.click();
+  }
+
+  exportSvg() {
+    if (!this.nodes.length) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const n of this.nodes) {
+      minX = Math.min(minX, n.x - 80);
+      maxX = Math.max(maxX, n.x + 80);
+      minY = Math.min(minY, n.y - 60);
+      maxY = Math.max(maxY, n.y + 60);
+    }
+    const w = Math.max(800, Math.round(maxX - minX));
+    const h = Math.max(560, Math.round(maxY - minY));
+    const esc = (s: string) =>
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const edgeParts = this.links
+      .map(
+        (l) =>
+          `<line x1="${(l.a.x - minX).toFixed(1)}" y1="${(l.a.y - minY).toFixed(1)}" x2="${(l.b.x - minX).toFixed(1)}" y2="${(l.b.y - minY).toFixed(1)}" stroke="${esc(l.color)}" stroke-opacity="0.45" stroke-width="1.3" />`
+      )
+      .join("");
+    const nodeParts = this.nodes
+      .map(
+        (n) =>
+          `<g><circle cx="${(n.x - minX).toFixed(1)}" cy="${(n.y - minY).toFixed(1)}" r="${Math.max(5, n.r)}" fill="${esc(n.color)}" stroke="#0b1120" stroke-width="2" /><text x="${(n.x - minX).toFixed(1)}" y="${(n.y - minY + n.r + 14).toFixed(1)}" fill="#e2e8f0" font-family="Inter,sans-serif" font-size="11" text-anchor="middle">${esc(n.label.slice(0, 28))}</text></g>`
+      )
+      .join("");
+    const svg = `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#070b10" />${edgeParts}${nodeParts}</svg>`;
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "opentrace-graph.svg";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   destroy() {
@@ -1067,6 +1159,26 @@ export function ForceGraphCanvas({
   });
 
   const hydratedRef = useRef(false);
+  const [replayPct, setReplayPct] = useState(100);
+  const [replaying, setReplaying] = useState(false);
+
+  useEffect(() => {
+    simRef.current?.setRevealRatio(replayPct / 100);
+  }, [replayPct]);
+
+  useEffect(() => {
+    if (!replaying) return;
+    const timer = window.setInterval(() => {
+      setReplayPct((prev) => {
+        if (prev >= 100) {
+          setReplaying(false);
+          return 100;
+        }
+        return Math.min(100, prev + 4);
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [replaying]);
 
   useEffect(() => {
     let active = true;
@@ -1765,6 +1877,17 @@ export function ForceGraphCanvas({
             Radial Layout
           </button>
           <button
+            className="btn sm"
+            onClick={() => {
+              simRef.current?.applyClusterLayout();
+              onToast("Applied category cluster layout");
+            }}
+            type="button"
+            title="Group nodes into separated category clusters"
+          >
+            Cluster Mode
+          </button>
+          <button
             className={`btn sm ${showAddNode ? "pri" : ""}`}
             onClick={() => setShowAddNode((v) => !v)}
             type="button"
@@ -1777,6 +1900,16 @@ export function ForceGraphCanvas({
             type="button"
           >
             <Icon name="image" /> PNG
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => {
+              simRef.current?.exportSvg();
+              onToast("Exported vector SVG graph");
+            }}
+            type="button"
+          >
+            <Icon name="download" /> SVG
           </button>
           <button
             className="btn sm"
@@ -1796,6 +1929,33 @@ export function ForceGraphCanvas({
       </div>
 
       <div className="fb">
+        <button
+          type="button"
+          className={`btn sm ${replaying ? "pri" : ""}`}
+          onClick={() => {
+            if (replayPct >= 100 && !replaying) setReplayPct(8);
+            setReplaying((v) => !v);
+          }}
+          style={{ fontSize: 11, padding: "4px 9px" }}
+          title="Replay discovery timeline progressively"
+        >
+          {replaying ? "❚❚ Pause" : "▶ Replay"}
+        </button>
+        <input
+          type="range"
+          min={8}
+          max={100}
+          value={replayPct}
+          onChange={(e) => {
+            setReplaying(false);
+            setReplayPct(Number(e.target.value));
+          }}
+          style={{ width: 92, accentColor: "#2dd4bf" }}
+          aria-label="Timeline replay scrubber"
+        />
+        <span className="m mut" style={{ fontSize: 10.5, marginRight: 8 }}>
+          {replayPct}%
+        </span>
         <span className="lbl">Status</span>
         <div className="chips">
           {(["found", "unknown", "error", "not_found"] as StatusBucket[]).map(

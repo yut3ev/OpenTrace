@@ -30,6 +30,10 @@ async def export_investigation(
         str,
         Query(pattern="^(WHITE|CLEAR|GREEN|AMBER|RED|white|clear|green|amber|red)$"),
     ] = "AMBER",
+    lang: Annotated[
+        str,
+        Query(pattern="^(en|ar)$"),
+    ] = "en",
     user: Annotated[dict[str, Any] | None, Depends(get_export_user)] = None,
 ) -> Response:
     """Export investigation findings as JSON, CSV, HTML, WARC, Custody, STIX 2.1, or MISP."""
@@ -48,7 +52,7 @@ async def export_investigation(
         media_type = "text/csv; charset=utf-8"
         filename = f"opentrace-{investigation_id}.csv"
     elif fmt == "html":
-        content = export_html(record)
+        content = export_html(record, lang=lang)
         media_type = "text/html; charset=utf-8"
         filename = f"opentrace-{investigation_id}.html"
     elif fmt == "pdf":

@@ -18,6 +18,7 @@ import { ConsolePage } from "./pages/ConsolePage";
 import { DossierPage } from "./pages/DossierPage";
 import { InvestigationsPage } from "./pages/InvestigationsPage";
 import { ImageOsintPage } from "./pages/ImageOsintPage";
+import { OrgReconPage } from "./pages/OrgReconPage";
 import { LeaksPage } from "./pages/LeaksPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { NotFoundPage } from "./pages/PublicPages";
@@ -551,6 +552,7 @@ export default function App() {
         {route === "app/telegram" && <TelegramPage onToast={showToast} />}
         {route === "app/leaks" && <LeaksPage onToast={showToast} />}
         {route === "app/images" && <ImageOsintPage onToast={showToast} />}
+        {route === "app/org" && <OrgReconPage onToast={showToast} />}
         {route === "app/sources" && (
           <SourcesModulesPage
             sources={sources}

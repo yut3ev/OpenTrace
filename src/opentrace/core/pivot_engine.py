@@ -261,10 +261,17 @@ def extract_pivot_candidates(
         # 1. Emails -> Priority 100 (+ corporate domain extraction -> Priority 88)
         raw_emails: list[Any] = [
             data.get("email"),
+            data.get("public_email"),
             data.get("proton_email"),
             data.get("canonical_email"),
         ]
-        for list_key in ("commit_emails", "discovered_emails", "linked_emails", "emails"):
+        for list_key in (
+            "commit_emails",
+            "emails_found",
+            "discovered_emails",
+            "linked_emails",
+            "emails",
+        ):
             vals = data.get(list_key)
             if isinstance(vals, list):
                 raw_emails.extend(vals)

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon, LogoMark } from "./Icons";
 import type { User } from "../types";
+import { useLocale } from "../i18n/LocaleContext";
 
 export const APP_NAV_GROUPS: Array<{
   group: string;
@@ -22,6 +23,7 @@ export const APP_NAV_GROUPS: Array<{
       { id: "telegram", label: "Telegram" },
       { id: "leaks", label: "Leaks" },
       { id: "images", label: "Image OSINT" },
+      { id: "org", label: "Org Surface" },
     ],
   },
   {
@@ -195,6 +197,7 @@ export function AppShell({
 }: AppShellProps) {
   const [ddOpen, setDdOpen] = useState<"notif" | "user" | null>(null);
   const ddRef = useRef<HTMLDivElement>(null);
+  const { locale, toggleLocale, t } = useLocale();
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -239,7 +242,7 @@ export function AppShell({
         <nav className="nav" id="anav" aria-label="Workspace navigation">
           {APP_NAV_GROUPS.map((grp) => (
             <React.Fragment key={grp.group}>
-              <h6>{grp.group}</h6>
+              <h6>{t(grp.group.charAt(0) + grp.group.slice(1).toLowerCase())}</h6>
               {grp.items.map((item) => {
                 navIdx += 1;
                 const num = String(navIdx).padStart(2, "0");
@@ -251,7 +254,7 @@ export function AppShell({
                     onClick={() => onNavigate(item.id)}
                   >
                     <i>{num}</i>
-                    {item.label}
+                    {t(item.label)}
                   </button>
                 );
               })}
@@ -292,8 +295,27 @@ export function AppShell({
           <div className="r" ref={ddRef}>
             <button type="button" className="srch" id="srch" onClick={onOpenCmd}>
               <Icon name="search" />
-              <span>Search or jump to…</span>
+              <span>{t("Search or jump to…")}</span>
               <kbd>Ctrl K</kbd>
+            </button>
+
+            <button
+              type="button"
+              className="ibtn"
+              onClick={toggleLocale}
+              aria-label="Toggle Arabic / English"
+              title={locale === "ar" ? "Switch to English (LTR)" : "التبديل إلى العربية (RTL)"}
+              style={{
+                width: "auto",
+                padding: "0 10px",
+                fontSize: 11.5,
+                fontWeight: 700,
+                fontFamily: "var(--mono)",
+                color: locale === "ar" ? "var(--ac)" : "var(--ink)",
+                borderColor: locale === "ar" ? "rgba(45,212,191,0.45)" : undefined,
+              }}
+            >
+              {locale === "ar" ? "EN" : "عربي"}
             </button>
 
             <button
