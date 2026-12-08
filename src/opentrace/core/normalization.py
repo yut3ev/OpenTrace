@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from urllib.parse import urlparse
 
 import phonenumbers
 
@@ -27,9 +29,20 @@ _MAX_NAME_LEN = 100
 def normalize_username(raw: str) -> str:
     """Normalize and validate a username.
 
+    Strips leading '@' and extracts the handle if a profile URL is pasted.
     Returns lowercase, stripped username. Raises ValidationError on invalid input.
     """
-    username = raw.strip().lower()
+    cleaned = raw.strip()
+    if not cleaned:
+        raise ValidationError("Username cannot be empty")
+    if cleaned.startswith(("http://", "https://")):
+        parsed = urlparse(cleaned)
+        parts = [p for p in parsed.path.split("/") if p]
+        if parts:
+            cleaned = (
+                parts[-1] if parts[0].lower() in ("u", "user", "users", "in", "s") else parts[0]
+            )
+    username = cleaned.lstrip("@").strip("/").lower()
     if not username:
         raise ValidationError("Username cannot be empty")
     if len(username) > _MAX_USERNAME_LEN:
@@ -76,20 +89,40 @@ def normalize_email(raw: str) -> str:
 def normalize_phone(raw: str) -> str:
     """Normalize and validate a phone number to E.164 format.
 
-    Raises ValidationError on invalid input.
+    Accepts E.164 (+...), international 00..., bare country-code digits (e.g. 2010...),
+    and common local MENA/US/UK mobile formats before raising ValidationError.
     """
-    raw = raw.strip()
-    if not raw:
+    cleaned = raw.strip()
+    if not cleaned:
         raise ValidationError("Phone number cannot be empty")
-    try:
-        parsed = phonenumbers.parse(raw, None)
-    except phonenumbers.NumberParseException as exc:
-        raise ValidationError(f"Invalid phone number: {exc}") from exc
 
-    if not phonenumbers.is_possible_number(parsed):
-        raise ValidationError("Phone number is not a possible number")
+    if cleaned.startswith("00"):
+        cleaned = "+" + cleaned[2:]
 
-    return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
+    candidates: list[tuple[str, str | None]] = [(cleaned, None)]
+    digits = re.sub(r"\D", "", cleaned)
+    if not cleaned.startswith("+") and digits:
+        if digits.startswith(("010", "011", "012", "015")) and len(digits) == 11:
+            candidates.append((digits, "EG"))
+        elif digits.startswith("05") and len(digits) == 10:
+            candidates.extend([(digits, "SA"), (digits, "AE")])
+        if len(digits) >= 9:
+            candidates.append((f"+{digits}", None))
+        for region in ("US", "GB", "EG", "SA", "AE"):
+            candidates.append((cleaned, region))
+
+    last_exc: Exception | None = None
+    for cand, cand_region in candidates:
+        try:
+            parsed = phonenumbers.parse(cand, cand_region)
+            if phonenumbers.is_possible_number(parsed):
+                return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
+        except phonenumbers.NumberParseException as exc:
+            last_exc = exc
+
+    if last_exc is not None:
+        raise ValidationError(f"Invalid phone number: {last_exc}") from last_exc
+    raise ValidationError("Phone number is not a possible number")
 
 
 def normalize_name(raw: str) -> str:
@@ -127,15 +160,21 @@ def normalize_web(raw: str) -> str:
 def normalize_ip(raw: str) -> str:
     """Normalize and validate an IPv4 or IPv6 address.
 
+    Strips optional URL schemes, ports, and IPv6 brackets before validating.
     Returns canonical string representation of the IP. Raises ValidationError on invalid input.
     """
-    import ipaddress
-
     clean = raw.strip()
     if not clean:
         raise ValidationError("IP address cannot be empty")
+    if "://" in clean:
+        parsed = urlparse(clean)
+        clean = parsed.hostname or clean
+    elif clean.startswith("[") and "]" in clean:
+        clean = clean[1 : clean.index("]")]
+    elif clean.count(":") == 1 and "." in clean:
+        clean = clean.split(":", 1)[0]
     try:
         ip = ipaddress.ip_address(clean)
         return str(ip)
     except ValueError as exc:
-        raise ValidationError(f"Invalid IP address '{clean}': {exc}") from exc
+        raise ValidationError(f"Invalid IP address '{raw.strip()}': {exc}") from exc

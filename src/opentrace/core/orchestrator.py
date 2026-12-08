@@ -207,6 +207,15 @@ class InvestigationOrchestrator:
             "username.twitch",
             "username.chess_com",
             "username.lichess",
+            "email.avatar_waterfall",
+            "email.universal_provider_profile",
+            "email.activity_timeline",
+            "email.github_user_profile",
+            "email.breach_directory_check",
+            "phone.menap_arab_carriers",
+            "phone.business_directory_osm",
+            "phone.breach_exposure_meta",
+            "phone.spam_reputation_db",
         )
 
         def _mod_priority(pair: tuple[OSINTModule, TargetType]) -> tuple[int, str]:
@@ -728,9 +737,9 @@ class InvestigationOrchestrator:
             self._active_tasks[inv_id] = current_task
 
         effective_concurrency = req.concurrency or (
-            max(self.settings.max_concurrency, 10)
+            max(self.settings.max_concurrency, 24)
             if len(module_pairs) > 50
-            else self.settings.max_concurrency
+            else max(self.settings.max_concurrency, 12)
         )
         scheduler = BoundedScheduler(
             global_concurrency=effective_concurrency,

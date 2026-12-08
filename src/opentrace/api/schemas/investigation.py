@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from datetime import datetime
 from typing import Any
 
@@ -131,13 +133,39 @@ class InvestigationRequest(BaseModel):
 
     @model_validator(mode="after")
     def at_least_one_target(self) -> InvestigationRequest:
-        """Ensure at least one target type is provided, mapping unified query if given."""
+        """Ensure at least one target type is provided, auto-detecting unified query if given."""
         if self.query and not any(
             [self.username, self.email, self.phone, self.name, self.web, self.ip]
         ):
-            t_type = self.target_type or TargetType.username
+            q = self.query.strip()
+            t_type = self.target_type
+            if t_type is None:
+                if re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", q):
+                    t_type = TargetType.email
+                else:
+                    is_ip = False
+                    try:
+                        ipaddress.ip_address(q.strip("[]"))
+                        is_ip = True
+                    except ValueError:
+                        is_ip = False
+                    digits = re.sub(r"\D", "", q)
+                    if is_ip:
+                        t_type = TargetType.ip
+                    elif re.match(r"^\+?[\d\s().-]{7,22}$", q) and 7 <= len(digits) <= 15:
+                        t_type = TargetType.phone
+                    elif (
+                        q.startswith(("http://", "https://"))
+                        or re.match(r"^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\.[a-zA-Z]{2,}(?:/.*)?$", q)
+                        or re.match(r"^[a-zA-Z0-9-]+\.[a-zA-Z]{2,10}$", q)
+                    ):
+                        t_type = TargetType.web
+                    elif " " in q or any(ord(ch) > 127 for ch in q):
+                        t_type = TargetType.name
+                    else:
+                        t_type = TargetType.username
             if t_type == TargetType.username:
-                self.username = self.query
+                self.username = q
             elif t_type == TargetType.email:
                 self.email = self.query
             elif t_type == TargetType.phone:

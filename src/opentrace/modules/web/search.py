@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import html
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote_plus
+from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
 import httpx
 
@@ -145,6 +147,21 @@ class DuckDuckGoInstantModule(OSINTModule):
                         "evidence_hash": compute_evidence_hash(url, 429, None),
                     }
                 ]
+            elif resp.status_code == 202:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found.value,
+                        "source_status": SourceStatus.no_match.value,
+                        "verification_status": VerificationStatus.verified.value,
+                        "title": f"No DuckDuckGo instant answer for '{target}'",
+                        "evidence": "DuckDuckGo Instant API had no knowledge-graph summary for this query.",
+                        "confidence": Confidence.none.value,
+                        "confidence_reasons": ["No instant answer entity"],
+                        "data": {"status_code": 202},
+                        "evidence_hash": compute_evidence_hash(url, 202, "no_instant_answer"),
+                    }
+                ]
             else:
                 return [
                     {
@@ -253,10 +270,56 @@ class OpenWebSearchModule(OSINTModule):
                 resp = await client.get(url)
 
             if resp.status_code == 200:
-                has_results = "result__snippet" in resp.text or "result__title" in resp.text
+                body = resp.text[:262144]
+                link_re = re.compile(
+                    r'<a[^>]+class=["\']result__a["\'][^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+                    re.IGNORECASE | re.DOTALL,
+                )
+                snip_re = re.compile(
+                    r'<a[^>]+class=["\']result__snippet["\'][^>]*>(.*?)</a>'
+                    r'|<div[^>]+class=["\']result__snippet["\'][^>]*>(.*?)</div>',
+                    re.IGNORECASE | re.DOTALL,
+                )
+                raw_links = link_re.findall(body)
+                raw_snips = snip_re.findall(body)
+                parsed_results: list[dict[str, str]] = []
+                for idx, (href, raw_title) in enumerate(raw_links[:6]):
+                    clean_href = html.unescape(href).strip()
+                    if "uddg=" in clean_href:
+                        qs = parse_qs(urlparse(clean_href).query)
+                        if qs.get("uddg"):
+                            clean_href = unquote(qs["uddg"][0])
+                    elif clean_href.startswith("//"):
+                        clean_href = f"https:{clean_href}"
+                    clean_title = re.sub(
+                        r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw_title))
+                    ).strip()
+                    clean_snip = ""
+                    if idx < len(raw_snips):
+                        sn = raw_snips[idx][0] or raw_snips[idx][1]
+                        clean_snip = re.sub(
+                            r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", sn))
+                        ).strip()
+                    if clean_title and clean_href.startswith(("http://", "https://")):
+                        parsed_results.append(
+                            {
+                                "title": clean_title[:160],
+                                "url": clean_href,
+                                "snippet": clean_snip[:240],
+                            }
+                        )
+
+                has_results = bool(parsed_results) or (
+                    "result__snippet" in body or "result__title" in body
+                )
                 status = FindingStatus.found.value if has_results else FindingStatus.not_found.value
                 src_status = (
                     SourceStatus.succeeded.value if has_results else SourceStatus.no_match.value
+                )
+                top_summary = (
+                    f"Top hit: {parsed_results[0]['title']} ({parsed_results[0]['url']})"
+                    if parsed_results
+                    else "Constructed targeted search operators and executed web lookup (HTTP 200)."
                 )
                 return [
                     {
@@ -264,18 +327,41 @@ class OpenWebSearchModule(OSINTModule):
                         "status": status,
                         "source_status": src_status,
                         "verification_status": VerificationStatus.verified.value,
-                        "title": f"Web Search Query Formulated for '{target}'",
-                        "evidence": "Constructed targeted search operators and executed web lookup (HTTP 200).",
-                        "confidence": Confidence.medium.value,
+                        "title": (
+                            f"Open Web Search: {len(parsed_results)} result(s) for '{target}'"
+                            if parsed_results
+                            else f"Web Search Query Formulated for '{target}'"
+                        ),
+                        "evidence": top_summary,
+                        "profile_url": parsed_results[0]["url"] if parsed_results else url,
+                        "confidence": Confidence.high.value
+                        if parsed_results
+                        else Confidence.medium.value,
                         "confidence_reasons": [
-                            "Web search patterns generated and verified against open index"
+                            "Extracted indexed public web search results from open gateway"
                         ],
                         "data": {
                             "query": target,
                             "structured_queries": queries,
                             "results_detected": has_results,
+                            "results": parsed_results,
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, target),
+                    }
+                ]
+            elif resp.status_code == 202:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found.value,
+                        "source_status": SourceStatus.no_match.value,
+                        "verification_status": VerificationStatus.verified.value,
+                        "title": f"No DuckDuckGo instant answer for '{target}'",
+                        "evidence": "DuckDuckGo Instant API had no knowledge-graph summary for this query.",
+                        "confidence": Confidence.none.value,
+                        "confidence_reasons": ["No instant answer entity"],
+                        "data": {"status_code": 202},
+                        "evidence_hash": compute_evidence_hash(url, 202, "no_instant_answer"),
                     }
                 ]
             else:
