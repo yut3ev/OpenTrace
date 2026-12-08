@@ -1103,6 +1103,29 @@ export function ConsolePage({
               </div>
               <div className="opt">
                 <div>
+                  <b>
+                    Adult / NSFW Platforms (Opt-in ·{" "}
+                    {(sherlockMeta?.nsfw_sites ?? 19) + (maigretMeta?.nsfw_sites ?? 118)} sites)
+                  </b>
+                  <span>
+                    Strict exact-username check across Sherlock &amp; Maigret NSFW catalogs (off by default)
+                  </span>
+                </div>
+                <label className="tog">
+                  <input
+                    type="checkbox"
+                    checked={sherlockIncludeNsfw || maigretIncludeNsfw}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setSherlockIncludeNsfw(next);
+                      setMaigretIncludeNsfw(next);
+                    }}
+                  />
+                  <i />
+                </label>
+              </div>
+              <div className="opt">
+                <div>
                   <b>Synthesize Unified Profile</b>
                   <span>
                     Merge observations and preserve conflicting values
