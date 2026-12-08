@@ -7,7 +7,8 @@ import {
 } from "./components/EvidenceDrawer";
 import { SvgSprite } from "./components/Icons";
 import { Modal, Toast } from "./components/Modal";
-import { AppShell, PublicShell, type NotificationItem } from "./components/Shells";
+import { LandingFrame } from "./components/LandingFrame";
+import { AppShell, type NotificationItem } from "./components/Shells";
 import {
   ForgotPasswordPage,
   LoginPage,
@@ -18,12 +19,7 @@ import { DossierPage } from "./pages/DossierPage";
 import { InvestigationsPage } from "./pages/InvestigationsPage";
 import { LeaksPage } from "./pages/LeaksPage";
 import { OverviewPage } from "./pages/OverviewPage";
-import {
-  EthicsPage,
-  FeaturesPage,
-  HomePage,
-  NotFoundPage,
-} from "./pages/PublicPages";
+import { NotFoundPage } from "./pages/PublicPages";
 import { SourcesModulesPage } from "./pages/SourcesModulesPage";
 import { SocialIntelPage } from "./pages/SocialIntelPage";
 import { SystemHealthPage } from "./pages/SystemHealthPage";
@@ -449,18 +445,12 @@ export default function App() {
       );
     }
 
+    const publicPage: "home" | "features" | "ethics" =
+      route === "features" ? "features" : route === "ethics" ? "ethics" : "home";
+
     return (
       <>
-        <SvgSprite />
-        <PublicShell page={route} user={user} onNavigate={navigate}>
-          {route === "features" ? (
-            <FeaturesPage stats={stats} />
-          ) : route === "ethics" ? (
-            <EthicsPage />
-          ) : (
-            <HomePage user={user} stats={stats} onNavigate={navigate} />
-          )}
-        </PublicShell>
+        <LandingFrame page={publicPage} user={user} onNavigate={navigate} />
         <Toast message={toastMsg} />
       </>
     );
