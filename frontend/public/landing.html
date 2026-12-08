@@ -1259,6 +1259,7 @@
   }
   const pos=e=>[(e.tx+(e.nx-e.tx)*e.p+.5)*T,(e.ty+(e.ny-e.ty)*e.p+.5)*T];
   function draw(t){
+    if(!maze) return;
     ctx.clearRect(0,0,cv.width,cv.height); ctx.drawImage(maze,0,0,T*W,T*H);
     // pellets
     ctx.fillStyle='#bff7f0';
@@ -1482,9 +1483,10 @@ const X=lon=>1153+3.11*lon, Y=lat=>320-3.5*lat;
 })();
 
 /* confidence ticker */
-setInterval(()=>{document.getElementById('conf').textContent=(98.5+Math.random()*.4).toFixed(1)+'%'},2600);
-
-/* OpenTrace React Workspace Bridge */
+setInterval(()=>{const c=document.getElementById('conf');if(c)c.textContent=(98.5+Math.random()*.4).toFixed(1)+'%'},2600);
+</script>
+<script>
+/* OpenTrace React Workspace Bridge (isolated) */
 (function(){
   if (window.parent === window) return;
   let signedIn = false;
