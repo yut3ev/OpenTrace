@@ -745,22 +745,23 @@ export function ConsolePage({
       activeInvestigation.id
     : "";
 
-  const pct =
-    streamProgress && streamProgress.total > 0
-      ? Math.min(
-          100,
-          Math.round((streamProgress.completed / streamProgress.total) * 100)
-        )
-      : isRunning
-        ? Math.min(
-            99,
-            Math.round(
-              ((activeInvestigation?.summary?.metrics?.attempted || 0) /
-                Math.max(1, activeInvestigation?.summary?.metrics?.eligible || 1)) *
-                100
-            )
-          )
-        : 100;
+  const totalSources = Math.max(
+    streamProgress?.total || 0,
+    activeInvestigation?.summary?.metrics?.eligible || 0,
+    counts.total,
+    1
+  );
+  const completedSources = Math.min(
+    totalSources,
+    Math.max(
+      streamProgress?.completed || 0,
+      activeInvestigation?.summary?.metrics?.attempted || 0,
+      counts.total
+    )
+  );
+  const pct = isRunning
+    ? Math.min(99, Math.round((completedSources / totalSources) * 100))
+    : 100;
 
   return (
     <section className="view on" id="v-console">
@@ -1618,9 +1619,7 @@ export function ConsolePage({
                         <div className="spin" />
                         <span>SCANNING PUBLIC SOURCES</span>
                         <span className="mut">
-                          {streamProgress
-                            ? `${streamProgress.completed.toLocaleString()} / ${streamProgress.total.toLocaleString()} sources`
-                            : `${counts.total.toLocaleString()} findings streamed`}
+                          {`${completedSources.toLocaleString()} / ${totalSources.toLocaleString()} sources`}
                           {counts.found > 0 ? ` · ${counts.found} found` : ""}
                         </span>
                       </div>

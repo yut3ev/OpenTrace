@@ -78,6 +78,84 @@ PLATFORM_BOILERPLATE_PHRASES = [
 ]
 
 
+# Universal soft-404, dead-site shutdown, and forum directory phrases that must NEVER be marked FOUND
+UNIVERSAL_SOFT_404_PHRASES = (
+    "the page you are trying to get to doesn't exist",
+    "the page you are looking for doesn't exist",
+    "the page you requested could not be found",
+    "this page isn't available",
+    "this page is not available",
+    "sorry, this page isn't available",
+    "it looks like we've lost this page",
+    "we've lost this page",
+    "this is awkward",
+    "ha chiuso i battenti",
+    "has shut down",
+    "has been shut down",
+    "permanently closed",
+    "notable members",
+    "user does not exist",
+    "user doesn't exist",
+    "account does not exist",
+    "account doesn't exist",
+    "this account doesn't exist",
+    "profile does not exist",
+    "profile doesn't exist",
+    "profile not found",
+    "user not found",
+    "member not found",
+    "page not found",
+    "404 not found",
+    "404 - not found",
+    "error 404",
+    "nobody on reddit goes by that name",
+    "couldn't find this account",
+    "could not find user",
+    "no such user",
+    "there is no user with that name",
+    "the requested member could not be found",
+    ">not found<",
+    "\"notfound\":true",
+    "\"statuscode\":404",
+)
+
+
+def detect_universal_soft_404(html_content: str, username: str = "") -> tuple[bool, str]:
+    """Detect universal soft-404, dead-site shutdown notices, and SPA not-found pages."""
+    if not html_content or not isinstance(html_content, str):
+        return False, ""
+    snippet = html_content[:80000]
+    low = snippet.lower()
+    for phrase in UNIVERSAL_SOFT_404_PHRASES:
+        if phrase in low:
+            return True, f"Soft-404 / unavailable page phrase matched: '{phrase}'"
+
+    # Check page <title> for explicit 404 / error / directory titles
+    t_match = TITLE_PATTERN.search(snippet)
+    if t_match:
+        ptitle = html.unescape(t_match.group(1).strip()).lower()
+        if any(
+            bad in ptitle
+            for bad in (
+                "404",
+                "not found",
+                "whoops",
+                "page doesn't exist",
+                "notable members",
+                "ha chiuso",
+                "shut down",
+                "suspended",
+            )
+        ):
+            return True, f"Soft-404 page title: '{ptitle[:80]}'"
+
+    # If HTML response does not even mention the target username anywhere, it cannot confirm a profile
+    if username and len(username) >= 3 and username.lower() not in low:
+        return True, f"Target username '{username}' does not appear anywhere in HTTP 200 response"
+
+    return False, ""
+
+
 def is_captcha_or_bot_challenge(html_content: str, status_code: int = 200) -> tuple[bool, str]:
     """Detect if the response content is a bot protection challenge or CAPTCHA page."""
     if not html_content or not isinstance(html_content, str):
@@ -112,6 +190,8 @@ def is_generic_landing_or_login(
     generic_paths = {
         "/users",
         "/user",
+        "/members",
+        "/member",
         "/profiles",
         "/profile",
         "/home",
@@ -124,6 +204,8 @@ def is_generic_landing_or_login(
         "/search",
         "/feed",
         "/index",
+        "/community",
+        "/404",
     }
     if path in ("", "/"):
         # If the username is part of the subdomain (e.g. alice.bandcamp.com, user.substack.com),

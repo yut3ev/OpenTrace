@@ -317,6 +317,7 @@ class BaseUsernameAdapter(OSINTModule):
 
             # Check for bot challenge or CAPTCHA across any response code
             from opentrace.core.html_extractor import (
+                detect_universal_soft_404,
                 is_captcha_or_bot_challenge,
                 is_generic_landing_or_login,
             )
@@ -376,7 +377,7 @@ class BaseUsernameAdapter(OSINTModule):
                         }
                     ]
 
-                # Check for soft-404 text indicators
+                # Check for soft-404 text indicators (site-specific + universal soft-404 / shutdown / missing-username guard)
                 lower_body = body_text.lower()
                 for indicator in self.soft_404_indicators:
                     if indicator.lower() in lower_body:
@@ -398,6 +399,51 @@ class BaseUsernameAdapter(OSINTModule):
                                 "evidence_hash": compute_evidence_hash(url, 200, indicator),
                             }
                         ]
+
+                # Redirect username-drop guard: if requested URL had target but final URL dropped it completely
+                if (
+                    target.lower() in url.lower()
+                    and target.lower() not in final_url.lower()
+                    and not self.is_json_api
+                ):
+                    return [
+                        {
+                            **base,
+                            "status": FindingStatus.not_found.value,
+                            "source_status": SourceStatus.no_match.value,
+                            "verification_status": VerificationStatus.unverified.value,
+                            "finding_type": "not_found",
+                            "url_verification_status": "not_found",
+                            "title": f"No public profile for '{target}' on {self.metadata.source_name}",
+                            "evidence": f"Redirected away from username URL to '{final_url}'.",
+                            "confidence": Confidence.high.value,
+                            "confidence_reasons": [
+                                "Final redirected URL no longer references target username"
+                            ],
+                            "data": {"status_code": 200, "redirected_url": final_url},
+                            "evidence_hash": compute_evidence_hash(url, 200, "redirect_drop"),
+                        }
+                    ]
+
+                # Universal soft-404, dead-site shutdown, and username-presence verification
+                is_univ_404, univ_reason = detect_universal_soft_404(body_text, target)
+                if is_univ_404:
+                    return [
+                        {
+                            **base,
+                            "status": FindingStatus.not_found.value,
+                            "source_status": SourceStatus.no_match.value,
+                            "verification_status": VerificationStatus.unverified.value,
+                            "finding_type": "not_found",
+                            "url_verification_status": "not_found",
+                            "title": f"No public profile for '{target}' on {self.metadata.source_name}",
+                            "evidence": univ_reason,
+                            "confidence": Confidence.high.value,
+                            "confidence_reasons": [univ_reason],
+                            "data": {"status_code": 200, "soft_404": True, "reason": univ_reason},
+                            "evidence_hash": compute_evidence_hash(url, 200, "universal_soft_404"),
+                        }
+                    ]
 
                 # Check for positive match indicators if specified
                 if self.positive_indicators:

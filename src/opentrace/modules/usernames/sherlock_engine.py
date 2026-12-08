@@ -411,6 +411,26 @@ def classify_sherlock_response(
             url_verif="blocked",
         )
 
+    # 6.5 Universal soft-404 / shutdown / redirect-drop guard on HTTP 200
+    if status_code == 200:
+        from opentrace.core.html_extractor import detect_universal_soft_404
+
+        if username.lower() in probe_url.lower() and username.lower() not in final_url.lower():
+            return _make(
+                "not_found",
+                "redirect_dropped_username",
+                f"{site.site_name} redirected away from username URL to {final_url}.",
+                url_verif="not_found",
+            )
+        is_u404, u404_reason = detect_universal_soft_404(body_text, username)
+        if is_u404:
+            return _make(
+                "not_found",
+                "universal_soft_404_guard",
+                f"{site.site_name}: {u404_reason}",
+                url_verif="not_found",
+            )
+
     # 7. Standard Sherlock rule evaluation
     if site.error_type == "response_url":
         if status_code in (404, 410):
