@@ -29,6 +29,44 @@ interface TransformCatalogItem {
 interface PivotCanvasWhiteboardProps {
   investigation: Investigation;
   onToast: (msg: string) => void;
+  onInvestigationUpdated?: (next: Investigation) => void;
+}
+
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)(\?|$)/i;
+const IMAGE_HOST_RE = /(avatars\.githubusercontent\.com|gravatar\.com\/avatar|oglogo|\/favicon\.|\/preview\/facebook)/i;
+
+function isImageArtifact(type: string, value: string, label: string): boolean {
+  const t = (type || "").toLowerCase();
+  if (t.includes("image") || t.includes("avatar") || t.includes("media") || t.includes("photo") || t.includes("favicon")) {
+    return true;
+  }
+  const v = (value || "").trim();
+  const l = (label || "").trim();
+  return IMAGE_EXT_RE.test(v) || IMAGE_EXT_RE.test(l) || IMAGE_HOST_RE.test(v) || IMAGE_HOST_RE.test(l);
+}
+
+function extractCleanPivotTarget(node: CanvasNode): { value: string; targetType?: string } {
+  const raw = (node.value || node.label || "").trim();
+  const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  if (emailMatch) return { value: emailMatch[0], targetType: "email" };
+  const ipMatch = raw.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+  if (ipMatch) return { value: ipMatch[0], targetType: "ip" };
+  const phoneMatch = raw.match(/\+?\d[\d\s\-()]{7,18}\d/);
+  if (phoneMatch && (node.type === "phone" || raw.startsWith("+"))) {
+    return { value: phoneMatch[0].replace(/[\s\-()]/g, ""), targetType: "phone" };
+  }
+  if (raw.startsWith("http://") || raw.startsWith("https://")) {
+    try {
+      const u = new URL(raw);
+      return { value: u.hostname.replace(/^www\./, ""), targetType: "web" };
+    } catch {
+      return { value: raw, targetType: "web" };
+    }
+  }
+  const cleaned = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const t = node.type === "domain" ? "web" : node.type;
+  const validTypes = new Set(["username", "email", "phone", "web", "name", "ip"]);
+  return { value: cleaned || raw, targetType: validTypes.has(t) ? t : undefined };
 }
 
 const NODE_COLORS: Record<string, string> = {
@@ -79,6 +117,7 @@ function computeAutoLayout(inputNodes: CanvasNode[]): CanvasNode[] {
 export function PivotCanvasWhiteboard({
   investigation,
   onToast,
+  onInvestigationUpdated,
 }: PivotCanvasWhiteboardProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
@@ -109,6 +148,7 @@ export function PivotCanvasWhiteboard({
     y: number;
   } | null>(null);
   const [runningTransform, setRunningTransform] = useState<string | null>(null);
+  const [pivotingNodeId, setPivotingNodeId] = useState<string | null>(null);
 
   // Manual toolbar states
   const [newType, setNewType] = useState("username");
@@ -145,9 +185,11 @@ export function PivotCanvasWhiteboard({
     });
   }, []);
 
-  // Seed canvas from investigation entities & edges
+  // Seed canvas from investigation entities & edges (strictly excluding image/avatar nodes)
   useEffect(() => {
-    const ents = (investigation.entities || []).slice(0, 60);
+    const ents = (investigation.entities || [])
+      .filter((e) => !isImageArtifact(e.type, e.value, e.display_label || e.value))
+      .slice(0, 72);
     const rawNodes: CanvasNode[] = ents.map((e) => ({
       id: e.id,
       type: e.type === "web" ? "domain" : e.type,
@@ -160,7 +202,7 @@ export function PivotCanvasWhiteboard({
     const nodeIds = new Set(seededNodes.map((n) => n.id));
     const seededEdges: CanvasEdge[] = (investigation.edges || [])
       .filter((ed) => nodeIds.has(ed.source_entity_id) && nodeIds.has(ed.dest_entity_id))
-      .slice(0, 120)
+      .slice(0, 140)
       .map((ed, idx) => ({
         id: `seed-e-${idx}`,
         source: ed.source_entity_id,
@@ -169,7 +211,7 @@ export function PivotCanvasWhiteboard({
       }));
     setNodes(seededNodes);
     setEdges(seededEdges);
-    setSelectedId(seededNodes[0]?.id ?? null);
+    setSelectedId((prev) => (prev && nodeIds.has(prev) ? prev : seededNodes[0]?.id ?? null));
     fitToView(seededNodes);
   }, [investigation.id, investigation.entities, investigation.edges, fitToView]);
 
@@ -245,12 +287,112 @@ export function PivotCanvasWhiteboard({
     setZoom(nextZoom);
   };
 
+  const handlePivotExpand = async (node: CanvasNode) => {
+    if (pivotingNodeId) return;
+    const { value: pivotVal, targetType } = extractCleanPivotTarget(node);
+    if (!pivotVal || pivotVal.length < 2) {
+      onToast("Select a valid entity to search & expand");
+      return;
+    }
+    setPivotingNodeId(node.id);
+    setRunningTransform(`Searching & expanding "${pivotVal}"...`);
+    try {
+      const res = await api.pivotNode(investigation.id, pivotVal, targetType);
+      const nextInv = res.investigation;
+      if (onInvestigationUpdated && nextInv) {
+        onInvestigationUpdated(nextInv);
+      }
+
+      // Merge any newly discovered non-image entities into an organized radial cluster around the clicked node
+      const nextEnts = (nextInv?.entities || []).filter(
+        (e) => !isImageArtifact(e.type, e.value, e.display_label || e.value),
+      );
+      let addedNodesCount = 0;
+      setNodes((prevNodes) => {
+        const existingIds = new Set(prevNodes.map((n) => n.id));
+        const existingKeys = new Set(prevNodes.map((n) => `${n.type}:${n.value.toLowerCase()}`));
+        const fresh = nextEnts.filter(
+          (e) =>
+            !existingIds.has(e.id) &&
+            !existingKeys.has(`${e.type === "web" ? "domain" : e.type}:${e.value.toLowerCase()}`),
+        );
+        addedNodesCount = fresh.length;
+        if (fresh.length === 0) return prevNodes;
+
+        const spawned: CanvasNode[] = fresh.slice(0, 24).map((e, idx) => {
+          const angle = (idx / Math.max(1, Math.min(fresh.length, 24))) * Math.PI * 2;
+          const ring = Math.floor(idx / 10) + 1;
+          const r = ring * 175;
+          return {
+            id: e.id,
+            type: e.type === "web" ? "domain" : e.type,
+            value: e.value,
+            label: e.display_label || e.value,
+            x: Math.round(node.x + Math.cos(angle) * r),
+            y: Math.round(node.y + Math.sin(angle) * r),
+          };
+        });
+
+        const merged = [...prevNodes, ...spawned];
+        const allIds = new Set(merged.map((n) => n.id));
+        setEdges((prevEdges) => {
+          const seenEdge = new Set(prevEdges.map((ed) => `${ed.source}->${ed.target}`));
+          const extraEdges: CanvasEdge[] = [];
+          for (const ed of nextInv?.edges || []) {
+            if (allIds.has(ed.source_entity_id) && allIds.has(ed.dest_entity_id)) {
+              const ek = `${ed.source_entity_id}->${ed.dest_entity_id}`;
+              if (!seenEdge.has(ek)) {
+                seenEdge.add(ek);
+                extraEdges.push({
+                  id: `pv-${Date.now()}-${extraEdges.length}`,
+                  source: ed.source_entity_id,
+                  target: ed.dest_entity_id,
+                  relation: ed.relation || "pivoted",
+                });
+              }
+            }
+          }
+          // Ensure every newly spawned node is visibly linked back to the pivoted source node
+          for (const sp of spawned) {
+            const hasLink =
+              extraEdges.some((ed) => ed.source === sp.id || ed.target === sp.id) ||
+              prevEdges.some((ed) => ed.source === sp.id || ed.target === sp.id);
+            if (!hasLink) {
+              extraEdges.push({
+                id: `pvl-${Date.now()}-${sp.id}`,
+                source: node.id,
+                target: sp.id,
+                relation: `pivoted_${sp.type}`,
+              });
+            }
+          }
+          return [...prevEdges, ...extraEdges];
+        });
+        fitToView(merged);
+        return merged;
+      });
+
+      onToast(
+        res.added_count > 0 || addedNodesCount > 0
+          ? `Expanded "${pivotVal}" — +${Math.max(addedNodesCount, res.added_count)} new linked item(s) added to graph`
+          : `Pivot scan on "${pivotVal}" completed — no new external hits`,
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Pivot search failed");
+    } finally {
+      setPivotingNodeId(null);
+      setRunningTransform(null);
+    }
+  };
+
   const handleRunTransform = async (node: CanvasNode, mod: TransformCatalogItem) => {
     setCtxMenu(null);
     setRunningTransform(`${mod.name} → ${node.value}`);
     try {
       const res = await api.transforms.run(node.type, node.value, mod.module_id);
-      const discovered = res.discovered_nodes || [];
+      const discovered = (res.discovered_nodes || []).filter(
+        (dn) => !isImageArtifact(dn.type, dn.value, dn.label || dn.value),
+      );
       if (discovered.length === 0) {
         onToast(`${mod.name} finished in ${res.elapsed_ms}ms — no new child nodes found.`);
         return;
@@ -519,6 +661,87 @@ export function PivotCanvasWhiteboard({
               "radial-gradient(ellipse at 30% 18%, rgba(45,212,191,0.08), rgba(6,10,16,0.96) 72%)",
           }}
         >
+          {/* Floating Selected-Node Search & Expand Action Bar */}
+          {selectedNode && (
+            <div
+              style={{
+                position: "absolute",
+                left: 12,
+                top: 12,
+                zIndex: 12,
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+                maxWidth: "calc(100% - 24px)",
+                background: "rgba(11, 16, 24, 0.92)",
+                border: "1px solid rgba(45, 212, 191, 0.35)",
+                borderRadius: 10,
+                padding: "8px 12px",
+                backdropFilter: "blur(10px)",
+                boxShadow: "0 10px 28px rgba(0, 0, 0, 0.45)",
+              }}
+            >
+              <span
+                className="tag"
+                style={{
+                  color: NODE_COLORS[selectedNode.type] || "#2dd4bf",
+                  borderColor: "rgba(255,255,255,0.16)",
+                  textTransform: "uppercase",
+                  fontSize: 10,
+                }}
+              >
+                {selectedNode.type}
+              </span>
+              <b
+                className="m"
+                style={{
+                  fontSize: 12.5,
+                  maxWidth: 260,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+                title={selectedNode.value}
+              >
+                {selectedNode.label}
+              </b>
+              <button
+                type="button"
+                className="btn sm pri"
+                disabled={Boolean(pivotingNodeId)}
+                onClick={() => void handlePivotExpand(selectedNode)}
+              >
+                {pivotingNodeId === selectedNode.id
+                  ? "Searching & Expanding..."
+                  : "Search & Expand in Graph"}
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  const organized = computeAutoLayout(nodes);
+                  setNodes(organized);
+                  fitToView(organized);
+                  onToast("Graph organized into clean concentric rings");
+                }}
+              >
+                Organize Layout
+              </button>
+              {selectedNode.value.startsWith("http") && (
+                <a
+                  href={selectedNode.value}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn sm ghost"
+                  style={{ textDecoration: "none" }}
+                >
+                  Open ↗
+                </a>
+              )}
+            </div>
+          )}
+
           {/* Floating Zoom Controls */}
           <div
             style={{

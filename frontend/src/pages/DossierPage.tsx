@@ -2463,6 +2463,7 @@ export function DossierPage({
             <PivotCanvasWhiteboard
               investigation={liveInv && liveInv.id === investigation.id ? liveInv : investigation}
               onToast={onToast}
+              onInvestigationUpdated={(next) => setLiveInv(next)}
             />
           ) : (
             <ForceGraphCanvas

@@ -1096,12 +1096,15 @@ export function ForceGraphCanvas({
 
   const handlePivotNode = async () => {
     if (!selectedNode || pivoting) return;
-    const pivotVal =
-      selectedNode.finding?.matched_identifier || selectedNode.label;
+    const rawVal =
+      selectedNode.finding?.matched_identifier || selectedNode.label || "";
+    const emailMatch = rawVal.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const pivotVal = (emailMatch ? emailMatch[0] : rawVal.replace(/\s*\([^)]*\)\s*$/, "")).trim();
+    const targetType = emailMatch ? "email" : undefined;
     if (!pivotVal || pivotVal.length < 2) return;
     setPivoting(true);
     try {
-      const res = await api.pivotNode(investigation.id, pivotVal);
+      const res = await api.pivotNode(investigation.id, pivotVal, targetType);
       if (res.added_count > 0 && onInvestigationUpdated) {
         onInvestigationUpdated(res.investigation);
       }
@@ -1398,7 +1401,7 @@ export function ForceGraphCanvas({
         if (nd.type !== "l" || !nd.finding || nd.bucket !== "found") return;
         const d = (nd.finding.data || {}) as Record<string, unknown>;
         addAttr("shared name", d.display_name || d.name, nd);
-        addAttr("shared avatar", d.avatar_url, nd);
+        // Do not add image/avatar URLs as graph nodes (keep graph focused on identities & links)
         addAttr("shared location", d.location, nd);
         addAttr("shared website", d.website || d.blog, nd);
         addAttr("shared email", d.email, nd);
