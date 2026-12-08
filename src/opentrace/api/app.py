@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import secrets
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -39,14 +41,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
+    settings = get_settings()
+    docs_enabled = bool(settings.enable_docs and settings.docs_password)
+
     app = FastAPI(
         title="OpenTrace OSINT API",
         description="Evidence-first public digital-footprint investigation platform.",
         version=opentrace.__version__,
         lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
     )
 
-    settings = get_settings()
     app.state.settings = settings
 
     # CORS configuration
@@ -87,13 +94,42 @@ def create_app() -> FastAPI:
             return res_opt
 
         path = request.url.path
-        public_paths = {"/health", "/api/v1/health", "/docs", "/redoc", "/openapi.json"}
-        if (
-            path in public_paths
-            or path.startswith("/docs")
-            or path.startswith("/redoc")
-            or path.startswith("/api/v1/auth")
-        ):
+        is_docs_path = (
+            path in {"/docs", "/redoc", "/openapi.json"}
+            or path.startswith("/docs/")
+            or path.startswith("/redoc/")
+        )
+        if is_docs_path:
+            from fastapi.responses import JSONResponse
+
+            current_settings = getattr(request.app.state, "settings", None) or get_settings()
+            if not (current_settings.enable_docs and current_settings.docs_password):
+                return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
+            docs_auth_header = request.headers.get("Authorization", "")
+            authorized = False
+            if docs_auth_header.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(docs_auth_header[6:].strip()).decode("utf-8")
+                    if ":" in decoded:
+                        user_part, pass_part = decoded.split(":", 1)
+                        authorized = secrets.compare_digest(
+                            user_part, current_settings.docs_username
+                        ) and secrets.compare_digest(pass_part, current_settings.docs_password)
+                except Exception:
+                    authorized = False
+
+            if not authorized:
+                return JSONResponse(
+                    status_code=401,
+                    content={"error": "Unauthorized: owner credentials required for API docs"},
+                    headers={"WWW-Authenticate": 'Basic realm="OpenTrace Owner Docs"'},
+                )
+            res_docs: Response = await call_next(request)
+            return res_docs
+
+        public_paths = {"/health", "/api/v1/health"}
+        if path in public_paths or path.startswith("/api/v1/auth"):
             res_pub: Response = await call_next(request)
             return res_pub
 

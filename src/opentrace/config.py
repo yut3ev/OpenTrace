@@ -44,6 +44,9 @@ class Settings:
 
     # Auth & Database Settings
     require_auth: bool = False
+    enable_docs: bool = False
+    docs_username: str = "owner"
+    docs_password: str | None = None
     database_url: str | None = None
     jwt_secret: str = "opentrace-insecure-dev-secret-change-in-production"
     jwt_algorithm: str = "HS256"
@@ -125,6 +128,11 @@ def load_settings() -> Settings:
     # Auth & Database Settings
     require_auth_raw = os.getenv("OPENTRACE_REQUIRE_AUTH", "false").lower()
     require_auth = require_auth_raw in ("1", "true", "yes", "on")
+    enable_docs_raw = os.getenv("OPENTRACE_ENABLE_DOCS", "false").lower()
+    enable_docs = enable_docs_raw in ("1", "true", "yes", "on")
+    docs_username = os.getenv("OPENTRACE_DOCS_USERNAME", "owner").strip() or "owner"
+    docs_password_raw = os.getenv("OPENTRACE_DOCS_PASSWORD", "").strip()
+    docs_password = docs_password_raw or None
     database_url = os.getenv("DATABASE_URL") or os.getenv("OPENTRACE_DATABASE_URL")
     jwt_secret = (
         os.getenv("OPENTRACE_JWT_SECRET")
@@ -185,6 +193,9 @@ def load_settings() -> Settings:
         twilio_account_sid=twilio_account_sid,
         twilio_auth_token=twilio_auth_token,
         require_auth=require_auth,
+        enable_docs=enable_docs,
+        docs_username=docs_username,
+        docs_password=docs_password,
         database_url=database_url,
         jwt_secret=jwt_secret,
         jwt_algorithm=jwt_algorithm,
