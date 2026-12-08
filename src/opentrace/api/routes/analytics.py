@@ -250,7 +250,7 @@ async def _run_bing_visual_search(
 
     try:
         await validate_safe_url_async(endpoint)
-        async with create_safe_client(
+        async with httpx.AsyncClient(
             timeout=httpx.Timeout(12.0, connect=4.0),
             headers={
                 "User-Agent": (
@@ -258,8 +258,10 @@ async def _run_bing_visual_search(
                     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                 ),
                 "Accept": "application/json, text/plain, */*",
+                "Accept-Language": "en-US,en;q=0.9",
                 "Referer": "https://www.bing.com/images/search",
             },
+            follow_redirects=True,
         ) as client:
             resp = await client.post(endpoint, files=files)
 
@@ -271,6 +273,13 @@ async def _run_bing_visual_search(
             }
 
         payload = resp.json()
+        # Guard against Bing's canned 7-item demo fallback (flowers/dogs) when Bing cannot read the upload
+        if not (payload.get("image") or {}).get("imageInsightsToken"):
+            return {
+                "exact_matches": exact_matches,
+                "similar_matches": similar_matches,
+                "detected_subject": detected_subject,
+            }
         seen_urls: set[str] = set()
 
         def _parse_item(item: dict[str, Any], match_type: str) -> dict[str, Any] | None:
