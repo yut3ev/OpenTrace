@@ -48,6 +48,7 @@ from opentrace.modules.ip.infrastructure import (
     IpTorExitNodeModule,
     IpValidatorBogonModule,
 )
+from opentrace.modules.multi_target_expansion_v2 import get_multi_target_expansion_v2_modules
 from opentrace.modules.people.dblp import DblpAuthorModule
 from opentrace.modules.people.extended_people import (
     ArxivAuthorModule,
@@ -782,6 +783,12 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(UsernameForumArchivePivotModule())
         reg.register(UsernameLinkInBioExtractorModule())
         reg.register(UsernameImmutableIdModule())
+
+        # ------------------------------------------------------------------
+        # MULTI-TARGET EXPANSION PACK V2 (14 VERIFIED PUBLIC-API MODULES)
+        # ------------------------------------------------------------------
+        for _v2_mod in get_multi_target_expansion_v2_modules():
+            reg.register(_v2_mod)
 
         # Load persisted analyst-defined no-code custom OSINT sources
         try:
