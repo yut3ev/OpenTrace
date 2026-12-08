@@ -36,6 +36,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     validate_security_configuration(settings)
     setup_logging(settings.log_level)
+
+    # Recover any orphaned 'running'/'queued' investigations left over from a prior server restart
+    try:
+        from opentrace.api.dependencies import get_storage
+
+        storage = get_storage(settings)
+        recent = await storage.list_investigations(limit=50)
+        for inv in recent:
+            if inv.get("status") in ("running", "queued"):
+                inv["status"] = "partial"
+                warns = list(inv.get("warnings") or [])
+                if "Interrupted by server restart" not in warns:
+                    warns.append("Interrupted by server restart")
+                inv["warnings"] = warns
+                await storage.save_investigation(inv, user_id=inv.get("user_id"))
+    except Exception:
+        pass
+
     yield
 
 

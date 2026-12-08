@@ -600,7 +600,7 @@ class BaseUsernameAdapter(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "source_status": SourceStatus.blocked.value,
                     "verification_status": VerificationStatus.unverified.value,
                     "title": f"SSRF Blocked for {self.metadata.source_name}",
@@ -609,7 +609,7 @@ class BaseUsernameAdapter(OSINTModule):
                     "confidence_reasons": [
                         "Target resolved to prohibited host, link-local, or private IP"
                     ],
-                    "data": {"error": str(exc), "ssrf_blocked": True},
+                    "data": {"reason": str(exc), "ssrf_blocked": True},
                     "evidence_hash": compute_evidence_hash(url, None, "ssrf_blocked"),
                 }
             ]
@@ -626,6 +626,21 @@ class BaseUsernameAdapter(OSINTModule):
                     "confidence_reasons": ["Network timeout"],
                     "data": {"timeout": True},
                     "evidence_hash": compute_evidence_hash(url, None, "timeout"),
+                }
+            ]
+        except (httpx.HTTPError, OSError) as exc:
+            return [
+                {
+                    **base,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
+                    "verification_status": VerificationStatus.unverified.value,
+                    "title": f"{self.metadata.source_name} temporarily unreachable",
+                    "evidence": f"Upstream network error: {type(exc).__name__}: {str(exc) or 'connection failed'}",
+                    "confidence": Confidence.none.value,
+                    "confidence_reasons": ["Upstream host unreachable"],
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'connection failed'}"},
+                    "evidence_hash": compute_evidence_hash(url, None, "unavailable"),
                 }
             ]
         except Exception as exc:
