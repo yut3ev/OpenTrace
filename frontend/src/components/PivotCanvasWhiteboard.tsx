@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Investigation } from "../types";
 
@@ -33,16 +33,48 @@ interface PivotCanvasWhiteboardProps {
 
 const NODE_COLORS: Record<string, string> = {
   username: "#38bdf8",
-  email: "#34d399",
+  email: "#2dd4bf",
   phone: "#f59e0b",
   domain: "#a78bfa",
   web: "#a78bfa",
   ip: "#fb7185",
   name: "#60a5fa",
-  external_id: "#2dd4bf",
+  external_id: "#34d399",
   profile_url: "#94a3b8",
   note: "#fde047",
 };
+
+const CANVAS_W = 1040;
+const CANVAS_H = 580;
+
+/** Collision-free concentric ring layout that prevents node/label overlap. */
+function computeAutoLayout(inputNodes: CanvasNode[]): CanvasNode[] {
+  if (inputNodes.length === 0) return [];
+  const cx = CANVAS_W / 2;
+  const cy = CANVAS_H / 2;
+  const laidOut: CanvasNode[] = [];
+  laidOut.push({ ...inputNodes[0], x: cx, y: cy });
+
+  let idx = 1;
+  let ring = 1;
+  while (idx < inputNodes.length) {
+    const radius = ring * 165;
+    const capacity = Math.max(6, Math.floor((2 * Math.PI * radius) / 145));
+    const count = Math.min(capacity, inputNodes.length - idx);
+    const phase = (ring % 2) * (Math.PI / Math.max(1, count));
+    for (let i = 0; i < count; i++) {
+      const angle = phase + (i / count) * Math.PI * 2 - Math.PI / 2;
+      laidOut.push({
+        ...inputNodes[idx],
+        x: Math.round(cx + Math.cos(angle) * radius),
+        y: Math.round(cy + Math.sin(angle) * radius),
+      });
+      idx++;
+    }
+    ring++;
+  }
+  return laidOut;
+}
 
 export function PivotCanvasWhiteboard({
   investigation,
@@ -53,6 +85,19 @@ export function PivotCanvasWhiteboard({
   const [edges, setEdges] = useState<CanvasEdge[]>([]);
   const [catalog, setCatalog] = useState<Record<string, TransformCatalogItem[]>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Camera pan & zoom state
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panState, setPanState] = useState<{
+    startClientX: number;
+    startClientY: number;
+    origPanX: number;
+    origPanY: number;
+  } | null>(null);
+
   const [dragState, setDragState] = useState<{
     id: string;
     offsetX: number;
@@ -72,37 +117,50 @@ export function PivotCanvasWhiteboard({
   const [connectSourceId, setConnectSourceId] = useState<string | null>(null);
   const [connectLabel, setConnectLabel] = useState("related_to");
 
+  const fitToView = useCallback((targetNodes: CanvasNode[]) => {
+    if (targetNodes.length === 0) {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const n of targetNodes) {
+      minX = Math.min(minX, n.x - 95);
+      maxX = Math.max(maxX, n.x + 95);
+      minY = Math.min(minY, n.y - 60);
+      maxY = Math.max(maxY, n.y + 65);
+    }
+    const bw = Math.max(260, maxX - minX);
+    const bh = Math.max(200, maxY - minY);
+    const nextZoom = Math.max(0.32, Math.min(1.25, Math.min(CANVAS_W / bw, CANVAS_H / bh) * 0.92));
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    setZoom(nextZoom);
+    setPan({
+      x: CANVAS_W / 2 - midX * nextZoom,
+      y: CANVAS_H / 2 - midY * nextZoom,
+    });
+  }, []);
+
   // Seed canvas from investigation entities & edges
   useEffect(() => {
-    const ents = (investigation.entities || []).slice(0, 24);
-    const cx = 440;
-    const cy = 260;
-    const seededNodes: CanvasNode[] = ents.map((e, idx) => {
-      if (idx === 0) {
-        return {
-          id: e.id,
-          type: e.type === "web" ? "domain" : e.type,
-          value: e.value,
-          label: e.display_label || e.value,
-          x: cx,
-          y: cy,
-        };
-      }
-      const angle = ((idx - 1) / Math.max(1, ents.length - 1)) * Math.PI * 2;
-      const radius = 175 + (idx % 2) * 55;
-      return {
-        id: e.id,
-        type: e.type === "web" ? "domain" : e.type,
-        value: e.value,
-        label: e.display_label || e.value,
-        x: Math.round(cx + Math.cos(angle) * radius),
-        y: Math.round(cy + Math.sin(angle) * radius),
-      };
-    });
+    const ents = (investigation.entities || []).slice(0, 60);
+    const rawNodes: CanvasNode[] = ents.map((e) => ({
+      id: e.id,
+      type: e.type === "web" ? "domain" : e.type,
+      value: e.value,
+      label: e.display_label || e.value,
+      x: CANVAS_W / 2,
+      y: CANVAS_H / 2,
+    }));
+    const seededNodes = computeAutoLayout(rawNodes);
     const nodeIds = new Set(seededNodes.map((n) => n.id));
     const seededEdges: CanvasEdge[] = (investigation.edges || [])
       .filter((ed) => nodeIds.has(ed.source_entity_id) && nodeIds.has(ed.dest_entity_id))
-      .slice(0, 40)
+      .slice(0, 120)
       .map((ed, idx) => ({
         id: `seed-e-${idx}`,
         source: ed.source_entity_id,
@@ -112,7 +170,8 @@ export function PivotCanvasWhiteboard({
     setNodes(seededNodes);
     setEdges(seededEdges);
     setSelectedId(seededNodes[0]?.id ?? null);
-  }, [investigation.id]);
+    fitToView(seededNodes);
+  }, [investigation.id, investigation.entities, investigation.edges, fitToView]);
 
   useEffect(() => {
     api.transforms
@@ -128,15 +187,62 @@ export function PivotCanvasWhiteboard({
   }, [nodes]);
 
   const selectedNode = selectedId ? nodeMap.get(selectedId) || null : null;
+  const focusId = hoveredId || selectedId;
 
-  const getSvgPoint = (e: React.PointerEvent<SVGSVGElement | SVGGElement>) => {
+  const connectedNodeIds = useMemo(() => {
+    if (!focusId) return null;
+    const set = new Set<string>([focusId]);
+    for (const ed of edges) {
+      if (ed.source === focusId) set.add(ed.target);
+      if (ed.target === focusId) set.add(ed.source);
+    }
+    return set;
+  }, [focusId, edges]);
+
+  const matchedIds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return null;
+    const s = new Set<string>();
+    for (const n of nodes) {
+      if (
+        n.label.toLowerCase().includes(q) ||
+        n.value.toLowerCase().includes(q) ||
+        n.type.toLowerCase().includes(q)
+      ) {
+        s.add(n.id);
+      }
+    }
+    return s;
+  }, [nodes, searchQuery]);
+
+  /** Pixel-accurate conversion from client pointer coords to world SVG coords. */
+  const getWorldPoint = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
     if (!svg) return { x: 0, y: 0 };
     const rect = svg.getBoundingClientRect();
+    const svgX = ((clientX - rect.left) / Math.max(1, rect.width)) * CANVAS_W;
+    const svgY = ((clientY - rect.top) / Math.max(1, rect.height)) * CANVAS_H;
     return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
+      x: (svgX - pan.x) / zoom,
+      y: (svgY - pan.y) / zoom,
     };
+  };
+
+  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const svgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * CANVAS_W;
+    const svgY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * CANVAS_H;
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const nextZoom = Math.max(0.25, Math.min(3.0, zoom * factor));
+    const ratio = nextZoom / zoom;
+    setPan({
+      x: svgX - (svgX - pan.x) * ratio,
+      y: svgY - (svgY - pan.y) * ratio,
+    });
+    setZoom(nextZoom);
   };
 
   const handleRunTransform = async (node: CanvasNode, mod: TransformCatalogItem) => {
@@ -163,14 +269,14 @@ export function PivotCanvasWhiteboard({
           let targetNode = existingByKey.get(key);
           if (!targetNode) {
             const angle = (idx / Math.max(1, discovered.length)) * Math.PI * 2;
-            const r = 140;
+            const r = 165 + (idx % 2) * 35;
             targetNode = {
               id: `tr-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
               type: dn.type,
               value: dn.value,
               label: dn.label || dn.value,
-              x: Math.max(60, Math.min(820, Math.round(node.x + Math.cos(angle) * r))),
-              y: Math.max(45, Math.min(475, Math.round(node.y + Math.sin(angle) * r))),
+              x: Math.round(node.x + Math.cos(angle) * r),
+              y: Math.round(node.y + Math.sin(angle) * r),
             };
             existingByKey.set(key, targetNode);
             addedNodes.push(targetNode);
@@ -186,9 +292,7 @@ export function PivotCanvasWhiteboard({
         setEdges((prevEdges) => [...prevEdges, ...newEdges]);
         return [...prevNodes, ...addedNodes];
       });
-      onToast(
-        `${mod.name} spawned ${discovered.length} node(s) in ${res.elapsed_ms}ms.`,
-      );
+      onToast(`${mod.name} spawned ${discovered.length} node(s) in ${res.elapsed_ms}ms.`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Transform failed");
     } finally {
@@ -200,13 +304,17 @@ export function PivotCanvasWhiteboard({
     const val = newValue.trim();
     if (!val) return;
     const id = `manual-${Date.now()}`;
+    const centerWorld = {
+      x: (CANVAS_W / 2 - pan.x) / zoom,
+      y: (CANVAS_H / 2 - pan.y) / zoom,
+    };
     const n: CanvasNode = {
       id,
       type: newType,
       value: val,
       label: val,
-      x: 160 + Math.round(Math.random() * 520),
-      y: 110 + Math.round(Math.random() * 280),
+      x: Math.round(centerWorld.x + (Math.random() - 0.5) * 140),
+      y: Math.round(centerWorld.y + (Math.random() - 0.5) * 110),
     };
     setNodes((prev) => [...prev, n]);
     setSelectedId(id);
@@ -222,10 +330,10 @@ export function PivotCanvasWhiteboard({
       id,
       type: "note",
       value: txt,
-      label: txt.slice(0, 32),
+      label: txt.slice(0, 34),
       note: txt,
-      x: anchor ? Math.min(800, anchor.x + 120) : 220,
-      y: anchor ? Math.max(50, anchor.y - 70) : 140,
+      x: anchor ? anchor.x + 150 : CANVAS_W / 2,
+      y: anchor ? anchor.y - 80 : CANVAS_H / 2,
     };
     setNodes((prev) => [...prev, noteNode]);
     if (anchor) {
@@ -248,7 +356,20 @@ export function PivotCanvasWhiteboard({
     a.download = `opentrace-pivot-canvas-${investigation.id.slice(0, 8)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onToast("Exported Pivot-Canvas Whiteboard JSON");
+    onToast("Exported Pivot-Canvas JSON");
+  };
+
+  const handleExportSvg = () => {
+    if (!svgRef.current) return;
+    const xml = new XMLSerializer().serializeToString(svgRef.current);
+    const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `opentrace-graph-${investigation.id.slice(0, 8)}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast("Exported Graph SVG");
   };
 
   const ctxNode = ctxMenu ? nodeMap.get(ctxMenu.nodeId) || null : null;
@@ -258,31 +379,55 @@ export function PivotCanvasWhiteboard({
     <div className="pan" style={{ position: "relative" }}>
       <div className="ph">
         <div>
-          <h3>Interactive Pivot-Canvas Whiteboard (Maltego Transforms)</h3>
+          <h3>Interactive Pivot-Canvas Whiteboard</h3>
           <span className="mut" style={{ fontSize: 12 }}>
-            Drag any node · Right-click a node to run a live OSINT Transform · Add analyst notes &amp; manual links
+            Scroll to zoom · Drag canvas to pan · Drag any node · Right-click a node to run a live OSINT Transform
           </span>
         </div>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           {runningTransform && <span className="tag ac">Running: {runningTransform}</span>}
           <span className="tag">
-            {nodes.length} nodes · {edges.length} links
+            {nodes.length} nodes · {edges.length} links · {Math.round(zoom * 100)}%
           </span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              const laid = computeAutoLayout(nodes);
+              setNodes(laid);
+              fitToView(laid);
+            }}
+          >
+            Auto-Layout
+          </button>
+          <button type="button" className="btn sm" onClick={() => fitToView(nodes)}>
+            Fit View
+          </button>
+          <button type="button" className="btn sm" onClick={handleExportSvg}>
+            Export SVG
+          </button>
           <button type="button" className="btn sm" onClick={handleExportCanvas}>
-            Export Canvas JSON
+            Export JSON
           </button>
         </div>
       </div>
 
       <div
         className="pb"
-        style={{ display: "grid", gap: 12 }}
+        style={{ display: "grid", gap: 10 }}
         onClick={() => setCtxMenu(null)}
       >
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <input
+            className="in"
+            style={{ width: 170 }}
+            placeholder="Search graph nodes..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
           <select
             className="in"
-            style={{ width: 120 }}
+            style={{ width: 112 }}
             value={newType}
             onChange={(e) => setNewType(e.target.value)}
           >
@@ -295,29 +440,35 @@ export function PivotCanvasWhiteboard({
           </select>
           <input
             className="in"
-            style={{ width: 190 }}
+            style={{ width: 170 }}
             placeholder="Add seed entity..."
             value={newValue}
             onChange={(e) => setNewValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleAddNode();
+            }}
           />
           <button type="button" className="btn sm pri" onClick={handleAddNode}>
-            + Add Node
+            + Node
           </button>
 
           <input
             className="in"
-            style={{ width: 190 }}
+            style={{ width: 165 }}
             placeholder="Analyst note..."
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleAttachNote();
+            }}
           />
           <button type="button" className="btn sm" onClick={handleAttachNote}>
-            + Attach Note
+            + Note
           </button>
 
           <input
             className="in"
-            style={{ width: 120 }}
+            style={{ width: 110 }}
             placeholder="Edge label"
             value={connectLabel}
             onChange={(e) => setConnectLabel(e.target.value)}
@@ -330,13 +481,13 @@ export function PivotCanvasWhiteboard({
                 setConnectSourceId(null);
               } else if (selectedId) {
                 setConnectSourceId(selectedId);
-                onToast("Now click a target node to link manually");
+                onToast("Click a target node to link manually");
               } else {
                 onToast("Select a source node first");
               }
             }}
           >
-            {connectSourceId ? "Cancel Link Mode" : "Link Selected →"}
+            {connectSourceId ? "Cancel Link" : "Link →"}
           </button>
 
           {selectedNode && (
@@ -353,7 +504,7 @@ export function PivotCanvasWhiteboard({
                 setSelectedId(null);
               }}
             >
-              Delete Node
+              Delete
             </button>
           )}
         </div>
@@ -362,144 +513,328 @@ export function PivotCanvasWhiteboard({
           style={{
             position: "relative",
             border: "1px solid var(--line)",
-            borderRadius: 10,
+            borderRadius: 12,
             overflow: "hidden",
-            background: "radial-gradient(circle at 20% 20%, rgba(56,189,248,0.06), rgba(15,23,42,0.88))",
+            background:
+              "radial-gradient(ellipse at 30% 18%, rgba(45,212,191,0.08), rgba(6,10,16,0.96) 72%)",
           }}
         >
+          {/* Floating Zoom Controls */}
+          <div
+            style={{
+              position: "absolute",
+              right: 12,
+              bottom: 12,
+              zIndex: 10,
+              display: "flex",
+              gap: 4,
+              background: "rgba(9,13,20,0.85)",
+              border: "1px solid rgba(255,255,255,0.1)",
+              borderRadius: 8,
+              padding: 4,
+              backdropFilter: "blur(6px)",
+            }}
+          >
+            <button
+              type="button"
+              className="btn sm"
+              style={{ minWidth: 28, padding: "2px 7px" }}
+              onClick={() => setZoom((z) => Math.min(3, Number((z * 1.18).toFixed(2))))}
+              title="Zoom in"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              style={{ minWidth: 28, padding: "2px 7px" }}
+              onClick={() => setZoom((z) => Math.max(0.25, Number((z / 1.18).toFixed(2))))}
+              title="Zoom out"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              style={{ padding: "2px 8px" }}
+              onClick={() => fitToView(nodes)}
+              title="Reset & Fit"
+            >
+              Fit
+            </button>
+          </div>
+
           <svg
             ref={svgRef}
             width="100%"
-            height={520}
-            viewBox="0 0 880 520"
-            style={{ display: "block", userSelect: "none" }}
-            onPointerMove={(e) => {
-              if (!dragState) return;
-              const pt = getSvgPoint(e);
-              setNodes((prev) =>
-                prev.map((n) =>
-                  n.id === dragState.id
-                    ? {
-                        ...n,
-                        x: Math.max(40, Math.min(840, pt.x - dragState.offsetX)),
-                        y: Math.max(30, Math.min(490, pt.y - dragState.offsetY)),
-                      }
-                    : n,
-                ),
-              );
+            height={560}
+            viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+            style={{
+              display: "block",
+              userSelect: "none",
+              cursor: panState ? "grabbing" : dragState ? "grabbing" : "grab",
             }}
-            onPointerUp={() => setDragState(null)}
+            onWheel={handleWheel}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              setCtxMenu(null);
+              setPanState({
+                startClientX: e.clientX,
+                startClientY: e.clientY,
+                origPanX: pan.x,
+                origPanY: pan.y,
+              });
+            }}
+            onPointerMove={(e) => {
+              if (dragState) {
+                const pt = getWorldPoint(e.clientX, e.clientY);
+                setNodes((prev) =>
+                  prev.map((n) =>
+                    n.id === dragState.id
+                      ? {
+                          ...n,
+                          x: Math.round(pt.x - dragState.offsetX),
+                          y: Math.round(pt.y - dragState.offsetY),
+                        }
+                      : n,
+                  ),
+                );
+                return;
+              }
+              if (panState && svgRef.current) {
+                const rect = svgRef.current.getBoundingClientRect();
+                const dx = ((e.clientX - panState.startClientX) / Math.max(1, rect.width)) * CANVAS_W;
+                const dy = ((e.clientY - panState.startClientY) / Math.max(1, rect.height)) * CANVAS_H;
+                setPan({ x: panState.origPanX + dx, y: panState.origPanY + dy });
+              }
+            }}
+            onPointerUp={() => {
+              setDragState(null);
+              setPanState(null);
+            }}
+            onPointerLeave={() => {
+              setDragState(null);
+              setPanState(null);
+            }}
           >
-            {edges.map((ed) => {
-              const s = nodeMap.get(ed.source);
-              const t = nodeMap.get(ed.target);
-              if (!s || !t) return null;
-              const mx = (s.x + t.x) / 2;
-              const my = (s.y + t.y) / 2;
-              return (
-                <g key={ed.id}>
-                  <line
-                    x1={s.x}
-                    y1={s.y}
-                    x2={t.x}
-                    y2={t.y}
-                    stroke="rgba(148,163,184,0.45)"
-                    strokeWidth={1.6}
-                  />
-                  <text
-                    x={mx}
-                    y={my - 4}
-                    fill="#94a3b8"
-                    fontSize={9.5}
-                    textAnchor="middle"
-                  >
-                    {ed.relation.slice(0, 26)}
-                  </text>
-                </g>
-              );
-            })}
+            <defs>
+              <pattern id="ot-grid" width="36" height="36" patternUnits="userSpaceOnUse">
+                <circle cx="1.5" cy="1.5" r="1" fill="rgba(148,163,184,0.16)" />
+              </pattern>
+              <marker
+                id="ot-arrow"
+                viewBox="0 0 10 10"
+                refX="26"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(148,163,184,0.55)" />
+              </marker>
+              <marker
+                id="ot-arrow-hi"
+                viewBox="0 0 10 10"
+                refX="26"
+                refY="5"
+                markerWidth="6.5"
+                markerHeight="6.5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2dd4bf" />
+              </marker>
+              <filter id="ot-glow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
 
-            {nodes.map((n) => {
-              const color = NODE_COLORS[n.type] || "#94a3b8";
-              const isSel = n.id === selectedId;
-              const isNote = n.type === "note";
-              return (
-                <g
-                  key={n.id}
-                  transform={`translate(${n.x},${n.y})`}
-                  style={{ cursor: "grab" }}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    if (e.button === 2) return;
-                    if (connectSourceId && connectSourceId !== n.id) {
-                      setEdges((prev) => [
-                        ...prev,
-                        {
-                          id: `man-e-${Date.now()}`,
-                          source: connectSourceId,
-                          target: n.id,
-                          relation: connectLabel.trim() || "related_to",
-                        },
-                      ]);
-                      setConnectSourceId(null);
-                      onToast(`Linked nodes (${connectLabel})`);
-                      return;
-                    }
-                    setSelectedId(n.id);
-                    const pt = getSvgPoint(e);
-                    setDragState({ id: n.id, offsetX: pt.x - n.x, offsetY: pt.y - n.y });
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSelectedId(n.id);
-                    const rect = svgRef.current?.getBoundingClientRect();
-                    setCtxMenu({
-                      nodeId: n.id,
-                      x: rect ? e.clientX - rect.left : n.x,
-                      y: rect ? e.clientY - rect.top : n.y,
-                    });
-                  }}
-                >
-                  {isNote ? (
-                    <rect
-                      x={-72}
-                      y={-20}
-                      width={144}
-                      height={40}
-                      rx={6}
-                      fill="rgba(253,224,71,0.18)"
-                      stroke={isSel ? "#ffffff" : color}
-                      strokeWidth={isSel ? 2.2 : 1.4}
+            <rect width={CANVAS_W} height={CANVAS_H} fill="url(#ot-grid)" />
+
+            <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
+              {/* Curved Bezier Edges */}
+              {edges.map((ed) => {
+                const s = nodeMap.get(ed.source);
+                const t = nodeMap.get(ed.target);
+                if (!s || !t) return null;
+                const isHighlighted =
+                  focusId !== null && (ed.source === focusId || ed.target === focusId);
+                const isDimmed = focusId !== null && !isHighlighted;
+                const dx = t.x - s.x;
+                const dy = t.y - s.y;
+                const cx = (s.x + t.x) / 2 - dy * 0.1;
+                const cy = (s.y + t.y) / 2 + dx * 0.1;
+                const labelX = 0.25 * s.x + 0.5 * cx + 0.25 * t.x;
+                const labelY = 0.25 * s.y + 0.5 * cy + 0.25 * t.y;
+                return (
+                  <g key={ed.id} opacity={isDimmed ? 0.16 : 1}>
+                    <path
+                      d={`M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`}
+                      fill="none"
+                      stroke={isHighlighted ? "#2dd4bf" : "rgba(148,163,184,0.42)"}
+                      strokeWidth={isHighlighted ? 2.2 : 1.4}
+                      markerEnd={isHighlighted ? "url(#ot-arrow-hi)" : "url(#ot-arrow)"}
                     />
-                  ) : (
-                    <circle
-                      r={isSel ? 22 : 18}
-                      fill="rgba(15,23,42,0.92)"
-                      stroke={isSel ? "#ffffff" : color}
-                      strokeWidth={isSel ? 2.8 : 2}
-                    />
-                  )}
-                  <text
-                    y={isNote ? -3 : 4}
-                    fill={color}
-                    fontSize={9}
-                    fontWeight={700}
-                    textAnchor="middle"
+                    {ed.relation && (isHighlighted || edges.length <= 28) && (
+                      <g transform={`translate(${labelX}, ${labelY})`}>
+                        <rect
+                          x={-Math.min(72, ed.relation.length * 3.1 + 8)}
+                          y={-9}
+                          width={Math.min(144, ed.relation.length * 6.2 + 16)}
+                          height={16}
+                          rx={8}
+                          fill="rgba(9,13,20,0.88)"
+                          stroke={isHighlighted ? "rgba(45,212,191,0.45)" : "rgba(148,163,184,0.2)"}
+                          strokeWidth={0.8}
+                        />
+                        <text
+                          y={2.5}
+                          fill={isHighlighted ? "#5eead4" : "#94a3b8"}
+                          fontSize={9}
+                          fontFamily="JetBrains Mono, monospace"
+                          textAnchor="middle"
+                        >
+                          {ed.relation.slice(0, 22)}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Interactive Nodes */}
+              {nodes.map((n) => {
+                const color = NODE_COLORS[n.type] || "#94a3b8";
+                const isSel = n.id === selectedId;
+                const isHov = n.id === hoveredId;
+                const isNote = n.type === "note";
+                const isMatch = matchedIds ? matchedIds.has(n.id) : false;
+                const isDimmed =
+                  (matchedIds !== null && !isMatch) ||
+                  (connectedNodeIds !== null && !connectedNodeIds.has(n.id));
+                const shortLabel =
+                  n.label.length > 26 ? `${n.label.slice(0, 24)}…` : n.label;
+                const pillW = Math.max(66, Math.min(176, shortLabel.length * 6.5 + 18));
+
+                return (
+                  <g
+                    key={n.id}
+                    transform={`translate(${n.x},${n.y})`}
+                    opacity={isDimmed ? 0.22 : 1}
+                    style={{ cursor: "grab" }}
+                    onPointerEnter={() => setHoveredId(n.id)}
+                    onPointerLeave={() => setHoveredId((prev) => (prev === n.id ? null : prev))}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      if (e.button === 2) return;
+                      if (connectSourceId && connectSourceId !== n.id) {
+                        setEdges((prev) => [
+                          ...prev,
+                          {
+                            id: `man-e-${Date.now()}`,
+                            source: connectSourceId,
+                            target: n.id,
+                            relation: connectLabel.trim() || "related_to",
+                          },
+                        ]);
+                        setConnectSourceId(null);
+                        onToast(`Linked nodes (${connectLabel})`);
+                        return;
+                      }
+                      setSelectedId(n.id);
+                      const pt = getWorldPoint(e.clientX, e.clientY);
+                      setDragState({ id: n.id, offsetX: pt.x - n.x, offsetY: pt.y - n.y });
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedId(n.id);
+                      const rect = svgRef.current?.getBoundingClientRect();
+                      setCtxMenu({
+                        nodeId: n.id,
+                        x: rect ? e.clientX - rect.left : 200,
+                        y: rect ? e.clientY - rect.top : 140,
+                      });
+                    }}
                   >
-                    {n.type.slice(0, 6).toUpperCase()}
-                  </text>
-                  <text
-                    y={isNote ? 11 : 32}
-                    fill="#e2e8f0"
-                    fontSize={11}
-                    textAnchor="middle"
-                  >
-                    {n.label.length > 26 ? `${n.label.slice(0, 24)}…` : n.label}
-                  </text>
-                </g>
-              );
-            })}
+                    {isNote ? (
+                      <rect
+                        x={-80}
+                        y={-22}
+                        width={160}
+                        height={44}
+                        rx={8}
+                        fill="rgba(253,224,71,0.14)"
+                        stroke={isSel || isHov ? "#ffffff" : color}
+                        strokeWidth={isSel ? 2.4 : 1.5}
+                      />
+                    ) : (
+                      <>
+                        {(isSel || isHov || isMatch) && (
+                          <circle
+                            r={29}
+                            fill="none"
+                            stroke={isMatch ? "#facc15" : color}
+                            strokeWidth={1.6}
+                            strokeDasharray="4 3"
+                            opacity={0.8}
+                          />
+                        )}
+                        <circle
+                          r={isSel ? 23 : 20}
+                          fill="#0b111a"
+                          stroke={isSel ? "#ffffff" : color}
+                          strokeWidth={isSel ? 2.8 : 2.1}
+                          filter={isSel || isHov ? "url(#ot-glow)" : undefined}
+                        />
+                        <circle r={13} fill={color} opacity={0.14} />
+                      </>
+                    )}
+                    <text
+                      y={isNote ? -4 : 3.5}
+                      fill={color}
+                      fontSize={8.5}
+                      fontWeight={700}
+                      fontFamily="JetBrains Mono, monospace"
+                      textAnchor="middle"
+                    >
+                      {n.type.slice(0, 6).toUpperCase()}
+                    </text>
+
+                    {isNote ? (
+                      <text y={11} fill="#fef9c3" fontSize={10.5} textAnchor="middle">
+                        {shortLabel}
+                      </text>
+                    ) : (
+                      <g transform="translate(0, 32)">
+                        <rect
+                          x={-pillW / 2}
+                          y={-11}
+                          width={pillW}
+                          height={18}
+                          rx={5}
+                          fill="rgba(8,12,18,0.88)"
+                          stroke={isSel ? "rgba(255,255,255,0.35)" : "rgba(148,163,184,0.18)"}
+                          strokeWidth={0.8}
+                        />
+                        <text
+                          y={1.5}
+                          fill="#e2e8f0"
+                          fontSize={10.5}
+                          fontWeight={isSel ? 600 : 400}
+                          textAnchor="middle"
+                        >
+                          {shortLabel}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+            </g>
           </svg>
 
           {ctxMenu && ctxNode && (
@@ -507,12 +842,12 @@ export function PivotCanvasWhiteboard({
               className="pan"
               style={{
                 position: "absolute",
-                left: Math.min(ctxMenu.x, 600),
-                top: Math.min(ctxMenu.y, 260),
-                width: 260,
+                left: Math.min(ctxMenu.x, 660),
+                top: Math.min(ctxMenu.y, 280),
+                width: 265,
                 zIndex: 30,
                 padding: 8,
-                boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+                boxShadow: "0 14px 36px rgba(0,0,0,0.55)",
               }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -543,7 +878,7 @@ export function PivotCanvasWhiteboard({
         </div>
 
         {selectedNode && (
-          <div className="row" style={{ justifyContent: "space-between", fontSize: 12 }}>
+          <div className="row" style={{ justifyContent: "space-between", fontSize: 12, flexWrap: "wrap", gap: 8 }}>
             <div>
               Selected: <span className="tag">{selectedNode.type}</span>{" "}
               <b>{selectedNode.value}</b>

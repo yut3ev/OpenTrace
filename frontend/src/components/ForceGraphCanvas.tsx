@@ -193,7 +193,12 @@ class ForceSimulation {
 
     if (typeof ResizeObserver !== "undefined" && cv.parentElement) {
       this.ro = new ResizeObserver(() => {
+        const prevW = this.W;
+        const prevH = this.H;
         this.resize();
+        if (Math.abs(prevW - this.W) > 20 || Math.abs(prevH - this.H) > 20) {
+          this.fit();
+        }
         this.dirty = true;
       });
       this.ro.observe(cv.parentElement);
@@ -218,7 +223,7 @@ class ForceSimulation {
     const N = this.nodes;
     const a = this.alpha;
     const cfg = this.cfgRef.current;
-    const R = 560 * cfg.rep;
+    const R = 700 * cfg.rep;
 
     for (let i = 0; i < N.length; i++) {
       const p = N[i];
@@ -227,14 +232,14 @@ class ForceSimulation {
         let dx = p.x - q.x;
         let dy = p.y - q.y;
         let d2 = dx * dx + dy * dy;
-        if (d2 > 250000) continue;
+        if (d2 > 300000) continue;
         if (d2 < 4) {
           dx = (Math.random() - 0.5) * 4;
           dy = (Math.random() - 0.5) * 4;
           d2 = Math.max(4, dx * dx + dy * dy);
         }
         const d = Math.sqrt(d2);
-        const f = Math.min(((R * p.m * q.m) / d2) * a, 45);
+        const f = Math.min(((R * p.m * q.m) / d2) * a, 48);
         const fx = (dx / d) * f;
         const fy = (dy / d) * f;
         p.vx += fx;
@@ -242,9 +247,9 @@ class ForceSimulation {
         q.vx -= fx;
         q.vy -= fy;
 
-        const mn = p.r + q.r + 4;
+        const mn = p.r + q.r + 18;
         if (d < mn) {
-          const pu = Math.min((mn - d) * 0.06, 12);
+          const pu = Math.min((mn - d) * 0.09, 14);
           p.vx += (dx / d) * pu;
           p.vy += (dy / d) * pu;
           q.vx -= (dx / d) * pu;
@@ -563,6 +568,18 @@ class ForceSimulation {
 
     c.setTransform(d, 0, 0, d, 0, 0);
     c.clearRect(0, 0, this.W, this.H);
+
+    // Subtle tactical dot grid in screen space tied to pan/zoom
+    const gridStep = Math.max(18, Math.min(72, 42 * this.k));
+    const ox = ((this.px % gridStep) + gridStep) % gridStep;
+    const oy = ((this.py % gridStep) + gridStep) % gridStep;
+    c.fillStyle = "rgba(148, 163, 184, 0.11)";
+    for (let gx = ox; gx < this.W; gx += gridStep) {
+      for (let gy = oy; gy < this.H; gy += gridStep) {
+        c.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
+      }
+    }
+
     c.translate(this.px, this.py);
     c.scale(this.k, this.k);
 
@@ -584,23 +601,29 @@ class ForceSimulation {
       const on = sc
         ? inC(l.b) || inC(l.a)
         : !f || l.a === f || l.b === f;
-      c.globalAlpha = on ? l.al : 0.05;
-      c.strokeStyle = l.color;
-      c.lineWidth = (l.w + (on && f ? 0.6 : 0)) / Math.max(0.6, this.k * 0.7);
+      const focusedEdge = Boolean(f && (l.a === f || l.b === f));
+      c.globalAlpha = focusedEdge ? Math.min(0.95, l.al + 0.35) : on ? l.al : 0.05;
+      c.strokeStyle = focusedEdge ? "#2dd4bf" : l.color;
+      c.lineWidth = (l.w + (focusedEdge ? 0.9 : 0)) / Math.max(0.6, this.k * 0.7);
       if (l.isCustom) c.setLineDash([5, 3]);
+      const mx = (l.a.x + l.b.x) / 2;
+      const my = (l.a.y + l.b.y) / 2;
+      const dx = l.b.x - l.a.x;
+      const dy = l.b.y - l.a.y;
+      const bend = l.isCustom ? 0.14 : 0.06;
+      const cx = mx - dy * bend;
+      const cy = my + dx * bend;
       c.beginPath();
       c.moveTo(l.a.x, l.a.y);
-      c.lineTo(l.b.x, l.b.y);
+      c.quadraticCurveTo(cx, cy, l.b.x, l.b.y);
       c.stroke();
       if (l.isCustom) c.setLineDash([]);
       if (l.relation && on && cfg.labels) {
-        const mx = (l.a.x + l.b.x) / 2;
-        const my = (l.a.y + l.b.y) / 2;
-        c.globalAlpha = 0.88;
+        c.globalAlpha = 0.9;
         c.fillStyle = "#c4b5fd";
         c.font = `500 ${10 / Math.max(0.7, this.k)}px Inter,sans-serif`;
         c.textAlign = "center";
-        c.fillText(l.relation, mx, my - 3 / Math.max(0.7, this.k));
+        c.fillText(l.relation, cx, cy - 3 / Math.max(0.7, this.k));
       }
     });
 

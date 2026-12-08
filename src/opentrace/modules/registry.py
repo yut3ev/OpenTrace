@@ -92,6 +92,7 @@ from opentrace.modules.phone.free_phone import (
 )
 from opentrace.modules.phone.messaging_bridge import PhoneMessagingCallerIdModule
 from opentrace.modules.phone.numbering import PhoneNumberingModule
+from opentrace.modules.phone.phone_expansion_pack import get_phone_expansion_modules
 from opentrace.modules.phone.phone_osint_pack import (
     PhoneHlrPortingIntelModule,
     PhoneMultiFormatDorkPivotModule,
@@ -642,6 +643,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(PhoneMultiFormatDorkPivotModule())
         reg.register(PhonePublicPaymentHintsModule())
         reg.register(PhoneExposureTimelineModule())
+        for _phone_exp_mod in get_phone_expansion_modules():
+            reg.register(_phone_exp_mod)
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)
