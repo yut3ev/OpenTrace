@@ -259,11 +259,34 @@ class RansomwareLeaksModule(OSINTModule):
         url = f"https://api.ransomware.live/v2/searchvictims/{quote(query)}"
         await validate_safe_url_async(url)
 
-        async with create_safe_client(
-            timeout=8.0,
-            headers={"User-Agent": "OpenTrace-OSINT/1.0", "Accept": "application/json"},
-        ) as client:
-            resp = await client.get(url)
+        try:
+            async with create_safe_client(
+                timeout=8.0,
+                headers={"User-Agent": "OpenTrace-OSINT/1.0", "Accept": "application/json"},
+            ) as client:
+                resp = await client.get(url)
+        except Exception as exc:
+            return [
+                {
+                    "id": f"ransomware-unav-{inv_id[:8]}",
+                    "investigation_id": inv_id,
+                    "module_id": self.metadata.id,
+                    "source_id": self.metadata.id,
+                    "source_name": "Ransomware.live",
+                    "source_url": url,
+                    "target_type": str(ctx.get("target_type") or TargetType.web.value),
+                    "matched_identifier": query,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
+                    "verification_status": VerificationStatus.unverified.value,
+                    "finding_type": "unavailable",
+                    "title": "Ransomware.live temporarily unavailable",
+                    "evidence": f"Upstream network timeout/error ({type(exc).__name__}).",
+                    "observed_at": observed_at,
+                    "confidence": Confidence.none.value,
+                    "data": {"error": type(exc).__name__},
+                }
+            ]
 
         if resp.status_code == 404:
             return []

@@ -55,9 +55,14 @@ def is_safe_target_host(hostname: str) -> bool:
             or ip.is_unspecified
         )
     except ValueError:
-        # Not a raw IP literal; resolve host safely
+        # Not a raw IP literal; check bounded DNS safety cache before blocking lookup
+        now = time.monotonic()
+        cached = _DNS_SAFETY_CACHE.get(lower_host)
+        if cached is not None and (now - cached[1]) < _DNS_CACHE_TTL_SECONDS:
+            return cached[0]
         try:
             addr_info = socket.getaddrinfo(lower_host, None)
+            safe = True
             for item in addr_info:
                 sockaddr = item[4]
                 ip_str = sockaddr[0]
@@ -70,8 +75,12 @@ def is_safe_target_host(hostname: str) -> bool:
                     or resolved_ip.is_reserved
                     or resolved_ip.is_unspecified
                 ):
-                    return False
-            return True
+                    safe = False
+                    break
+            if len(_DNS_SAFETY_CACHE) >= _DNS_CACHE_MAX_SIZE:
+                _DNS_SAFETY_CACHE.clear()
+            _DNS_SAFETY_CACHE[lower_host] = (safe, now)
+            return safe
         except socket.gaierror:
             # If host cannot be resolved, allow module request to handle standard DNS resolution error
             return True

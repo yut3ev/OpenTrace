@@ -269,7 +269,7 @@ class BaseUsernameAdapter(OSINTModule):
         from opentrace.config import get_settings
         from opentrace.core.errors import ValidationError
         from opentrace.core.evidence import compute_evidence_hash
-        from opentrace.core.ssrf import create_safe_client, validate_safe_url
+        from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 
         settings = get_settings()
         inv_id = (context or {}).get("investigation_id", "")
@@ -304,8 +304,8 @@ class BaseUsernameAdapter(OSINTModule):
         timeout = httpx.Timeout(self.metadata.timeout, connect=4.0)
 
         try:
-            # Validate target URL upfront against SSRF
-            validate_safe_url(url)
+            # Validate target URL upfront against SSRF (non-blocking)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=timeout, follow_redirects=True, headers=headers
             ) as client:

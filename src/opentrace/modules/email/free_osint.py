@@ -145,8 +145,8 @@ class EmailRDAPDomainModule(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
-                    "source_status": SourceStatus.error.value,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
                     "verification_status": VerificationStatus.unverified.value,
                     "title": f"Connection error during RDAP lookup for '{domain}'",
                     "evidence": f"Request failed: {type(exc).__name__}: {str(exc)}",
@@ -389,8 +389,8 @@ class EmailCertificateTransparencyModule(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
-                    "source_status": SourceStatus.error.value,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
                     "verification_status": VerificationStatus.unverified.value,
                     "title": f"Error querying certificate transparency for '{domain}'",
                     "evidence": f"Exception: {type(exc).__name__}: {str(exc)}",

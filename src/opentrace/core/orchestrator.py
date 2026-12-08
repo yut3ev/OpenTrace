@@ -137,64 +137,8 @@ class InvestigationOrchestrator:
         all_modules = self.registry.list_all()
         id_to_mod = {m.metadata.id: m for m in all_modules}
 
-        if requested_modules is not None:
-            for mod_id in requested_modules:
-                mod = id_to_mod.get(mod_id)
-                if not mod:
-                    warnings.append(f"Requested module '{mod_id}' was not found in registry.")
-                    continue
-                if not mod.metadata.enabled:
-                    warnings.append(f"Module '{mod_id}' is currently disabled.")
-                    continue
-
-                # Match against supported active targets
-                matched = False
-                for target_type in active_target_types:
-                    if mod.supports(target_type):
-                        selected.append((mod, target_type))
-                        matched = True
-                if not matched:
-                    warnings.append(
-                        f"Module '{mod_id}' does not support any of the provided active targets."
-                    )
-        else:
-            # Automatic selection based on active target types and investigation profile
-            for target_type in active_target_types:
-                # In quick profile, prioritize unique canonical sources to minimize network requests
-                if profile == "quick" and target_type == TargetType.username:
-                    mods_for_type = self.registry.list_canonical_for_target(target_type)
-                else:
-                    mods_for_type = self.registry.list_for_target(target_type)
-
-                quick_user_count = 0
-                for mod in mods_for_type:
-                    # Quick profile: run top 100 fast/canonical username platforms (skipping 400+ bulk engines)
-                    # and all free/configured modules (<=10s) for email/phone/web/name/ip!
-                    if profile == "quick":
-                        if not mod.is_configured():
-                            continue
-                        if target_type == TargetType.username:
-                            if mod.metadata.id in (
-                                "username.sherlock_engine",
-                                "username.maigret_engine",
-                            ):
-                                continue
-                            if mod.metadata.timeout > 10.0:
-                                continue
-                            if quick_user_count >= 100:
-                                continue
-                            quick_user_count += 1
-                        elif mod.metadata.timeout > 10.0:
-                            continue
-                    if profile == "standard" and not mod.is_configured():
-                        warnings.append(
-                            f"Source '{mod.metadata.id}' skipped in standard profile: requires API key."
-                        )
-                        continue
-                    selected.append((mod, target_type))
-
         # Prioritize high-signal native API / deep-profile modules ahead of bulk datasets
-        # so fast, rich profile extractors always execute first.
+        # so fast, rich profile extractors always execute first in BOTH Quick and Standard modes.
         _priority_prefixes = (
             "username.github",
             "username.gitlab",
@@ -229,6 +173,11 @@ class InvestigationOrchestrator:
             "username.anilist_api",
             "username.speedrun_api",
             "username.monkeytype_api",
+            "username.x_twitter_indexed",
+            "username.instagram_indexed",
+            "username.linkedin_indexed",
+            "username.discord_indexed",
+            "username.tiktok_indexed",
             "people.github_fullname",
             "people.stackexchange_users",
             "people.arabic_wikipedia",
@@ -253,15 +202,75 @@ class InvestigationOrchestrator:
             "phone.spam_reputation_db",
         )
 
-        def _mod_priority(pair: tuple[OSINTModule, TargetType]) -> tuple[int, str]:
-            mid = pair[0].metadata.id
+        def _mod_priority_id(mid: str) -> tuple[int, str]:
             if mid in _priority_prefixes:
                 return (0, mid)
-            if not mid.startswith(("username.wmn_", "username.maigret_", "username.sherlock_")):
+            if not mid.startswith(
+                ("username.wmn_", "username.maigret_", "username.sherlock_", "username.gosearch_")
+            ):
                 return (1, mid)
             return (2, mid)
 
-        selected.sort(key=_mod_priority)
+        if requested_modules is not None:
+            for mod_id in requested_modules:
+                mod = id_to_mod.get(mod_id)
+                if not mod:
+                    warnings.append(f"Requested module '{mod_id}' was not found in registry.")
+                    continue
+                if not mod.metadata.enabled:
+                    warnings.append(f"Module '{mod_id}' is currently disabled.")
+                    continue
+
+                # Match against supported active targets
+                matched = False
+                for target_type in active_target_types:
+                    if mod.supports(target_type):
+                        selected.append((mod, target_type))
+                        matched = True
+                if not matched:
+                    warnings.append(
+                        f"Module '{mod_id}' does not support any of the provided active targets."
+                    )
+        else:
+            # Automatic selection based on active target types and investigation profile
+            for target_type in active_target_types:
+                # In quick profile, prioritize unique canonical sources sorted by native-API priority BEFORE capping!
+                if profile == "quick" and target_type == TargetType.username:
+                    mods_for_type = sorted(
+                        self.registry.list_canonical_for_target(target_type),
+                        key=lambda m: _mod_priority_id(m.metadata.id),
+                    )
+                else:
+                    mods_for_type = self.registry.list_for_target(target_type)
+
+                quick_user_count = 0
+                for mod in mods_for_type:
+                    # Quick profile: run top 100 fast/canonical native-first username platforms (skipping 400+ bulk engines)
+                    # and all free/configured modules (<=12s) for email/phone/web/name/ip!
+                    if profile == "quick":
+                        if not mod.is_configured():
+                            continue
+                        if target_type == TargetType.username:
+                            if mod.metadata.id in (
+                                "username.sherlock_engine",
+                                "username.maigret_engine",
+                            ):
+                                continue
+                            if mod.metadata.timeout > 12.0:
+                                continue
+                            if quick_user_count >= 100:
+                                continue
+                            quick_user_count += 1
+                        elif mod.metadata.timeout > 12.0:
+                            continue
+                    if profile == "standard" and not mod.is_configured():
+                        warnings.append(
+                            f"Source '{mod.metadata.id}' skipped in standard profile: requires API key."
+                        )
+                        continue
+                    selected.append((mod, target_type))
+
+        selected.sort(key=lambda pair: _mod_priority_id(pair[0].metadata.id))
         return selected, warnings
 
     def _apply_engine_toggles(

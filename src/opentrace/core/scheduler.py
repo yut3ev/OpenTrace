@@ -212,6 +212,41 @@ class BoundedScheduler:
             }
             return mod_id, [timeout_finding], "timeout"
 
+        except _TRANSIENT_HTTP_ERRORS as exc:
+            logger.warning(
+                "Module '%s' upstream network timeout/error: %s", mod_id, type(exc).__name__
+            )
+            prog = _bump_progress()
+            if self.event_bus:
+                await self.event_bus.publish(
+                    Event(
+                        type=EventType.module_failed,
+                        data={
+                            "investigation_id": inv_id,
+                            "module_id": mod_id,
+                            "reason": "unavailable",
+                            **prog,
+                        },
+                    )
+                )
+            unav_finding = {
+                "id": f"{inv_id}-{mod_id}-unavailable",
+                "investigation_id": inv_id,
+                "module_id": mod_id,
+                "module_version": module.metadata.version,
+                "target_type": module.metadata.supported_targets[0].value,
+                "status": FindingStatus.unknown.value,
+                "source_status": "unavailable",
+                "title": f"{module.metadata.source_name} temporarily unavailable",
+                "evidence": f"Upstream host network error ({type(exc).__name__}).",
+                "source_name": module.metadata.source_name,
+                "source_url": module.metadata.source_url,
+                "observed_at": ctx.get("observed_at"),
+                "confidence": "none",
+                "data": {"error": type(exc).__name__},
+            }
+            return mod_id, [unav_finding], "timeout"
+
         except Exception as exc:
             logger.exception("Module '%s' failed with error: %s", mod_id, exc)
             prog = _bump_progress()

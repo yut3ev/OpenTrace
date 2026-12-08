@@ -144,8 +144,8 @@ class WikidataEntityModule(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
-                    "source_status": SourceStatus.error.value,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
                     "verification_status": VerificationStatus.unverified.value,
                     "title": f"Error querying Wikidata for '{target}'",
                     "evidence": f"Exception: {type(exc).__name__}: {str(exc)}",
@@ -299,8 +299,8 @@ class SemanticScholarAuthorModule(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
-                    "source_status": SourceStatus.error.value,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
                     "verification_status": VerificationStatus.unverified.value,
                     "title": f"Error querying Semantic Scholar for '{target}'",
                     "evidence": f"Exception: {type(exc).__name__}: {str(exc)}",
@@ -431,8 +431,8 @@ class WikipediaFullTextSearchModule(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
-                    "source_status": SourceStatus.error.value,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
                     "verification_status": VerificationStatus.unverified.value,
                     "title": f"Error querying Wikipedia search for '{target}'",
                     "evidence": f"Exception: {type(exc).__name__}: {str(exc)}",
