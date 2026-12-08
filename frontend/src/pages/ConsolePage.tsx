@@ -23,12 +23,32 @@ import {
 
 const TARGET_TYPES: Array<{ id: TargetType; label: string; desc: string }> = [
   { id: "username", label: "Username", desc: "Social & developer platforms" },
-  { id: "email", label: "Email", desc: "Breach & gravatar metadata" },
-  { id: "phone", label: "Phone", desc: "Carrier & region lookup" },
-  { id: "name", label: "Full Name", desc: "Public registries & people search" },
-  { id: "web", label: "Domain / Web", desc: "WHOIS, DNS, TLS & web metadata" },
-  { id: "ip", label: "IP Address", desc: "ASN, RDAP, geolocation & CTI" },
+  { id: "email", label: "Email", desc: "44 sources: Gmail/Yahoo/Yandex/MS, avatars, activity & breach metadata" },
+  { id: "phone", label: "Phone", desc: "42 sources: MENA/Global carriers, spam, OSM, ENUM & breach metadata" },
+  { id: "name", label: "Full Name", desc: "Public registries, Wikidata & people search" },
+  { id: "web", label: "Domain / Web", desc: "WHOIS, DNS, TLS, CT logs & live web search" },
+  { id: "ip", label: "IP Address", desc: "ASN, RDAP, BGP routing, geolocation & CTI" },
 ];
+
+function autoDetectTargetType(raw: string): TargetType | null {
+  const s = raw.trim();
+  if (s.length < 3) return null;
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)) return "email";
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(s) || /^\[?[0-9a-fA-F:]{4,}\]?$/.test(s) && s.includes(":")) {
+    return "ip";
+  }
+  const digits = s.replace(/\D/g, "");
+  if (/^\+?[\d\s().-]{7,22}$/.test(s) && digits.length >= 8 && digits.length <= 15) {
+    return "phone";
+  }
+  if (/^https?:\/\//i.test(s) || /^[a-zA-Z0-9-]+\.[a-zA-Z]{2,10}(?:\/.*)?$/.test(s)) {
+    return "web";
+  }
+  if (/\s+/.test(s) || /[^\x00-\x7F]/.test(s)) {
+    return "name";
+  }
+  return null;
+}
 
 export interface ConsolePageProps {
   modules: ModuleInfo[];
@@ -76,7 +96,7 @@ export function ConsolePage({
   const [pivotBudget, setPivotBudget] = useState<number>(6);
   const [includeCliTools, setIncludeCliTools] = useState(false);
   const [enablePermutations, setEnablePermutations] = useState(false);
-  const [concurrency, setConcurrency] = useState<number>(10);
+  const [concurrency, setConcurrency] = useState<number>(20);
   const [timeoutSec, setTimeoutSec] = useState<number>(12);
   const [tagsText, setTagsText] = useState("");
   const [enablePivot, setEnablePivot] = useState(false);
@@ -127,14 +147,14 @@ export function ConsolePage({
   useEffect(() => {
     setPreset(defaultPreset);
     if (defaultPreset === "quick") {
-      setTimeoutSec(8);
-      setConcurrency(10);
+      setTimeoutSec(10);
+      setConcurrency(16);
     } else if (defaultPreset === "deep") {
       setTimeoutSec(20);
-      setConcurrency(12);
+      setConcurrency(28);
     } else {
       setTimeoutSec(12);
-      setConcurrency(10);
+      setConcurrency(20);
     }
   }, [defaultPreset]);
 
@@ -290,14 +310,14 @@ export function ConsolePage({
   const handlePresetChange = (p: "quick" | "std" | "deep") => {
     setPreset(p);
     if (p === "quick") {
-      setTimeoutSec(8);
-      setConcurrency(10);
+      setTimeoutSec(10);
+      setConcurrency(16);
     } else if (p === "deep") {
       setTimeoutSec(20);
-      setConcurrency(12);
+      setConcurrency(28);
     } else {
       setTimeoutSec(12);
-      setConcurrency(10);
+      setConcurrency(20);
     }
   };
 
@@ -834,22 +854,29 @@ export function ConsolePage({
                     <input
                       className="in"
                       value={query}
-                      onChange={(e) => setQuery(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setQuery(val);
+                        const detected = autoDetectTargetType(val);
+                        if (detected && detected !== targetType) {
+                          setTargetType(detected);
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void handleLaunch();
                       }}
                       placeholder={
                         targetType === "username"
-                          ? "e.g. torvalds, octocat"
+                          ? "e.g. torvalds, @octocat (auto-detects email/phone/IP/domain/name)"
                           : targetType === "email"
-                            ? "name@example.org"
+                            ? "name@gmail.com / yahoo / yandex / outlook"
                             : targetType === "phone"
-                              ? "+14155552671"
+                              ? "01012345678 or +201012345678"
                               : targetType === "ip"
-                                ? "8.8.8.8"
+                                ? "8.8.8.8 or 1.1.1.1"
                                 : targetType === "web"
                                   ? "example.org"
-                                  : "Ada Lovelace"
+                                  : "Ada Lovelace / محمد صلاح"
                       }
                     />
                   </div>

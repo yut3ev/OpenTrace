@@ -647,11 +647,13 @@ class IpTorExitNodeModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error,
+                    "status": FindingStatus.unknown,
                     "target_type": TargetType.ip,
                     "target_value": clean,
-                    "source_status": SourceStatus.error,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable,
+                    "title": "Tor Exit Check temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -765,7 +767,8 @@ class IpBgpviewAsnModule(OSINTModule):
 
     async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         clean = target.strip()
-        url = f"https://api.bgpview.io/ip/{clean}"
+        # Use RIPEstat live BGP network-info API (bgpview.io API domain is offline)
+        url = f"https://stat.ripe.net/data/network-info/data.json?resource={clean}"
         try:
             validate_safe_url(url)
             async with create_safe_client(
@@ -780,58 +783,54 @@ class IpBgpviewAsnModule(OSINTModule):
                         "target_type": TargetType.ip,
                         "target_value": clean,
                         "source_status": SourceStatus.unavailable,
-                        "data": {"reason": f"BGPView returned HTTP {res.status_code}"},
+                        "data": {"reason": f"BGP routing API returned HTTP {res.status_code}"},
                     }
                 ]
             raw_payload = res.json()
             raw_data = raw_payload.get("data") if isinstance(raw_payload, dict) else None
             data_obj: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
-            prefixes = data_obj.get("prefixes") or []
-            if not prefixes:
+            asns = data_obj.get("asns") or []
+            prefix = data_obj.get("prefix")
+            if not asns and not prefix:
                 return [
                     {
                         "status": FindingStatus.not_found,
                         "target_type": TargetType.ip,
                         "target_value": clean,
-                        "source_status": SourceStatus.succeeded,
-                        "data": {"reason": f"No BGPView prefixes found for {clean}."},
+                        "source_status": SourceStatus.no_match,
+                        "data": {"reason": f"No BGP routing prefixes found for {clean}."},
                     }
                 ]
-            p0 = prefixes[0]
-            asn_info = p0.get("asn") or {}
-            asn_num = asn_info.get("asn")
-            asn_name = asn_info.get("name") or asn_info.get("description") or "Unknown"
-            prefix = p0.get("prefix") or clean
-            raw_rir = data_obj.get("rir_allocation")
-            rir_name = raw_rir.get("rir_name") if isinstance(raw_rir, dict) else None
+            asn_num = asns[0] if asns else "Unknown"
+            prefix_str = str(prefix or clean)
             return [
                 {
                     "status": FindingStatus.found,
                     "target_type": TargetType.ip,
                     "target_value": clean,
-                    "source_url": f"https://bgpview.io/ip/{clean}",
-                    "title": f"BGPView: AS{asn_num} ({asn_name}) · {prefix}",
-                    "evidence": f"BGPView prefix {prefix} announced by AS{asn_num} ({asn_name}).",
+                    "source_url": f"https://stat.ripe.net/app/launchpad/{clean}",
+                    "title": f"BGP Routing: AS{asn_num} · {prefix_str}",
+                    "evidence": f"Announced BGP prefix {prefix_str} via AS{asn_num} (RIPEstat Network Info).",
                     "data": {
-                        "prefix": prefix,
+                        "prefix": prefix_str,
                         "asn": asn_num,
-                        "asn_name": asn_name,
-                        "ptr_record": data_obj.get("ptr_record"),
-                        "rir": rir_name,
+                        "all_asns": asns,
                     },
                     "confidence": Confidence.high,
                     "verification_status": VerificationStatus.verified,
                     "source_status": SourceStatus.succeeded,
-                    "evidence_hash": compute_evidence_hash(url, 200, f"AS{asn_num}:{prefix}"),
+                    "evidence_hash": compute_evidence_hash(url, 200, f"AS{asn_num}:{prefix_str}"),
                 }
             ]
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error,
+                    "status": FindingStatus.unknown,
                     "target_type": TargetType.ip,
                     "target_value": clean,
-                    "source_status": SourceStatus.error,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable,
+                    "title": "BGP Routing lookup unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]

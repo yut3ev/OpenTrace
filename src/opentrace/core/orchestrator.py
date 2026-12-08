@@ -167,9 +167,11 @@ class InvestigationOrchestrator:
                     mods_for_type = self.registry.list_for_target(target_type)
 
                 for mod in mods_for_type:
-                    # Quick profile prioritizes fast, free/configured sources (timeout <= 5.0)
+                    # Quick profile: cap huge 1,100+ username sweep to fast/canonical (<=5s),
+                    # while keeping all free/configured modules (<=10s) for email/phone/web/name/ip!
+                    quick_timeout_cap = 5.0 if target_type == TargetType.username else 10.0
                     if profile == "quick" and (
-                        mod.metadata.timeout > 5.0 or not mod.is_configured()
+                        mod.metadata.timeout > quick_timeout_cap or not mod.is_configured()
                     ):
                         continue
                     if profile == "standard" and not mod.is_configured():

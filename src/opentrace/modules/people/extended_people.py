@@ -394,11 +394,13 @@ class PubmedAuthorModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -472,11 +474,13 @@ class OpenLibraryAuthorModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -551,11 +555,13 @@ class ZenodoAuthorModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -581,7 +587,10 @@ class EuropePmcAuthorModule(OSINTModule):
 
     async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         clean_name = target.strip()
-        url = f"https://api.europepmc.org/search?query=AUTH:{quote(clean_name)}&format=json&pageSize=3"
+        url = (
+            "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+            f"?query=AUTH:{quote(clean_name)}&format=json&pageSize=3"
+        )
         try:
             validate_safe_url(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
@@ -632,11 +641,13 @@ class EuropePmcAuthorModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -711,11 +722,13 @@ class HalScienceAuthorModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -807,11 +820,13 @@ class OpenCorporatesOfficerModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -876,11 +891,13 @@ class CompaniesHouseOfficerModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -959,11 +976,13 @@ class SecEdgarOfficerInsiderModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
 
@@ -1040,10 +1059,12 @@ class GleifLeiEntityOfficerModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.name.value,
                     "target_value": clean_name,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'network error'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'network error'}"},
                 }
             ]
