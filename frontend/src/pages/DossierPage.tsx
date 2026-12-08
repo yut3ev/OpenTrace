@@ -2316,37 +2316,55 @@ export function DossierPage({
             </div>
           )}
 
-          <div className="pan">
-            <div className="ph">
-              <h3>Public Activity &amp; Relationship Timeline</h3>
-              <span className="tag ac">UTC Chronological</span>
-            </div>
-            <div className="pb">
-              <div className="tl2">
-                {timelineEvents.map((ev, idx) => {
-                  const showYear =
-                    idx === 0 || timelineEvents[idx - 1].year !== ev.year;
-                  return (
-                    <React.Fragment key={`${ev.ts}-${idx}`}>
-                      {showYear && <div className="y">{ev.year}</div>}
-                      <div className="e">
-                        <time>{formatUtcTimestamp(ev.ts)}</time>
-                        <div>
-                          <b>{ev.title}</b>
-                          <div className="mut" style={{ fontSize: 13 }}>
-                            {ev.desc}
-                          </div>
-                        </div>
-                        <span className="tag">
-                          {ev.source} · {ev.kind}
-                        </span>
-                      </div>
-                    </React.Fragment>
-                  );
-                })}
+          {(() => {
+            const realTimeline = timelineEvents.filter(
+              (ev) =>
+                ev.title !== "first_observed" &&
+                !ev.desc.startsWith("Profile discovered on ")
+            );
+            return (
+              <div className="pan">
+                <div className="ph">
+                  <h3>Public Activity &amp; Relationship Timeline</h3>
+                  <div className="row" style={{ gap: 8 }}>
+                    <span className="tag ok">{realTimeline.length} verified events</span>
+                    <span className="tag ac">UTC Chronological</span>
+                  </div>
+                </div>
+                <div className="pb">
+                  {realTimeline.length === 0 ? (
+                    <div className="mut" style={{ textAlign: "center", padding: 24 }}>
+                      No verified historical timestamps (account creation, profile updates, commits, or breaches) were returned by public sources for this target.
+                    </div>
+                  ) : (
+                    <div className="tl2">
+                      {realTimeline.map((ev, idx) => {
+                        const showYear =
+                          idx === 0 || realTimeline[idx - 1].year !== ev.year;
+                        return (
+                          <React.Fragment key={`${ev.ts}-${idx}`}>
+                            {showYear && <div className="y">{ev.year}</div>}
+                            <div className="e">
+                              <time>{formatUtcTimestamp(ev.ts)}</time>
+                              <div>
+                                <b>{ev.title}</b>
+                                <div className="mut" style={{ fontSize: 13 }}>
+                                  {ev.desc}
+                                </div>
+                              </div>
+                              <span className="tag">
+                                {ev.source} · {ev.kind}
+                              </span>
+                            </div>
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </div>
       )}
 

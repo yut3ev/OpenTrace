@@ -546,7 +546,7 @@ class ProfileEnricher:
                     )
                 )
 
-            # 6. Build Timeline Events (ONLY for genuine public accounts)
+            # 6. Build Timeline Events (ONLY real historical timestamps from the target's actual accounts)
             if is_account and created_at_dt:
                 timeline.append(
                     PublicActivityEvent(
@@ -561,16 +561,17 @@ class ProfileEnricher:
                     )
                 )
 
-            # Add observation event (ONLY for genuine accounts)
-            if is_account:
+            if is_account and updated_at_dt and (
+                not created_at_dt or abs((updated_at_dt - created_at_dt).total_seconds()) > 3600
+            ):
                 timeline.append(
                     PublicActivityEvent(
                         event_id=str(uuid.uuid4())[:8],
                         platform=platform,
-                        event_type="first_observed",
-                        timestamp=observed_at,
-                        timestamp_kind=TimestampKind.first_observed,
-                        description=f"Profile discovered on {platform} during investigation.",
+                        event_type="profile_updated",
+                        timestamp=updated_at_dt,
+                        timestamp_kind=TimestampKind.source_timestamp,
+                        description=f"Public profile last updated on {platform} (@{username or target_query}).",
                         source_url=profile_url,
                         evidence_hash=f.get("evidence_hash"),
                     )
