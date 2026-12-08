@@ -1,690 +1,1450 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { Icon } from "../components/Icons";
 
-interface ImageOsintPageProps {
-  onToast: (msg: string) => void;
-}
+type VisualMatchItem = {
+  title: string;
+  url: string;
+  domain?: string;
+  thumbnail?: string | null;
+  image_url?: string | null;
+  width?: number | null;
+  height?: number | null;
+  date_published?: string | null;
+  source: string;
+  match_type: "exact" | "similar";
+};
 
-const ENGINE_META: Record<string, { label: string; desc: string; color: string }> = {
+type UploadResult = Awaited<ReturnType<typeof api.analytics.reverseImageUpload>>;
+type UrlResult = Awaited<ReturnType<typeof api.analytics.reverseImageSearch>>;
+
+type EngineGroup = "web_social" | "face_identity" | "art_archives";
+
+const ENGINE_CATALOG: Record<
+  string,
+  { label: string; desc: string; accent: string; group: EngineGroup }
+> = {
   google_lens: {
     label: "Google Lens",
-    desc: "Web pages, social profiles, landmarks & exact visual matches",
-    color: "#38bdf8",
-  },
-  google_images: {
-    label: "Google Reverse Image",
-    desc: "Classic Google Image exact & similar web matches",
-    color: "#60a5fa",
-  },
-  yandex: {
-    label: "Yandex Images",
-    desc: "Strongest face, avatar & cross-web visual matching engine",
-    color: "#f87171",
+    desc: "Web pages, social profiles, products & exact visual matches",
+    accent: "#38bdf8",
+    group: "web_social",
   },
   yandex_images: {
     label: "Yandex Images",
-    desc: "Strongest face, avatar & cross-web visual matching engine",
-    color: "#f87171",
-  },
-  bing: {
-    label: "Bing Visual Search",
-    desc: "Microsoft web index & visually similar pages",
-    color: "#2dd4bf",
+    desc: "Strongest face, avatar & cross-web social matching engine",
+    accent: "#f87171",
+    group: "web_social",
   },
   bing_visual: {
-    label: "Bing Visual Search",
-    desc: "Microsoft web index & visually similar pages",
-    color: "#2dd4bf",
+    label: "Bing Visual",
+    desc: "Microsoft web index, news & visually similar pages",
+    accent: "#2dd4bf",
+    group: "web_social",
+  },
+  google_images: {
+    label: "Google Images",
+    desc: "Classic Google reverse image search & indexed copies",
+    accent: "#60a5fa",
+    group: "web_social",
   },
   tineye: {
     label: "TinEye",
     desc: "Oldest indexed occurrence & image modification history",
-    color: "#a78bfa",
-  },
-  saucenao: {
-    label: "SauceNAO",
-    desc: "Artwork, avatars, illustrations & social media uploads",
-    color: "#f59e0b",
+    accent: "#a78bfa",
+    group: "web_social",
   },
   yahoo_images: {
     label: "Yahoo Images",
-    desc: "Yahoo global web image index",
-    color: "#c084fc",
+    desc: "Yahoo web visual discovery & image index",
+    accent: "#c084fc",
+    group: "web_social",
   },
-  imgops_meta: {
+  imgops_20_engines: {
     label: "ImgOps (20+ Engines)",
-    desc: "Meta-aggregator launching 20+ reverse image & forensic tools in 1 hub",
-    color: "#34d399",
-  },
-  iqdb: {
-    label: "IQDB",
-    desc: "Multi-service visual similarity index",
-    color: "#fb923c",
-  },
-  karmadecay_reddit: {
-    label: "KarmaDecay (Reddit)",
-    desc: "Finds where this image was posted across Reddit",
-    color: "#f97316",
-  },
-  baidu_image: {
-    label: "Baidu Visual",
-    desc: "Asia-Pacific & global web image index",
-    color: "#60a5fa",
-  },
-  sogou_visual: {
-    label: "Sogou Visual",
-    desc: "Chinese & international web visual match engine",
-    color: "#818cf8",
+    desc: "One-click meta-aggregator launching 20+ reverse engines",
+    accent: "#34d399",
+    group: "web_social",
   },
   copyseeker: {
     label: "CopySeeker",
-    desc: "Exact web duplicate & republished image tracker",
-    color: "#2dd4bf",
+    desc: "Fast duplicate image finder across websites & social posts",
+    accent: "#38bdf8",
+    group: "web_social",
   },
   lenso_ai: {
     label: "Lenso.ai",
-    desc: "AI visual & people/places reverse image finder",
-    color: "#38bdf8",
+    desc: "AI reverse search for people, places & duplicates",
+    accent: "#f472b6",
+    group: "face_identity",
   },
   pimeyes: {
     label: "PimEyes",
-    desc: "Public web face/photo appearance index",
-    color: "#f43f5e",
+    desc: "Public face search across open web pages & articles",
+    accent: "#fb7185",
+    group: "face_identity",
   },
   facecheck_id: {
     label: "FaceCheck.ID",
-    desc: "Social & public web photo search engine",
-    color: "#ec4899",
+    desc: "Public face lookup across social & news directories",
+    accent: "#fda4af",
+    group: "face_identity",
+  },
+  saucenao: {
+    label: "SauceNAO",
+    desc: "Artwork, anime, avatars, Pixiv & social uploads",
+    accent: "#fbbf24",
+    group: "art_archives",
+  },
+  iqdb: {
+    label: "IQDB",
+    desc: "Multi-service illustration, avatar & booru image index",
+    accent: "#f59e0b",
+    group: "art_archives",
+  },
+  karmadecay_reddit: {
+    label: "KarmaDecay (Reddit)",
+    desc: "Find previous Reddit posts containing this photo",
+    accent: "#fb923c",
+    group: "art_archives",
+  },
+  baidu_visual: {
+    label: "Baidu Visual",
+    desc: "Asia-Pacific & global web image index",
+    accent: "#818cf8",
+    group: "art_archives",
+  },
+  sogou_visual: {
+    label: "Sogou Visual",
+    desc: "Chinese & international social media photo index",
+    accent: "#94a3b8",
+    group: "art_archives",
   },
 };
 
-export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void }) {
   const [mode, setMode] = useState<"upload" | "url">("upload");
+  const [activeTab, setActiveTab] = useState<"matches" | "engines" | "forensics">("matches");
+  const [matchFilter, setMatchFilter] = useState<"all" | "exact" | "similar">("all");
   const [imageUrl, setImageUrl] = useState("");
-  const [runSerpApi, setRunSerpApi] = useState(true);
-  const [enableRelay, setEnableRelay] = useState(true);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploadRes, setUploadRes] = useState<UploadResult | null>(null);
+  const [urlRes, setUrlRes] = useState<UrlResult | null>(null);
+  const [enableRelay, setEnableRelay] = useState(true);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [uploadRes, setUploadRes] = useState<{
-    filename: string;
-    size_bytes: number;
-    provenance?: {
-      platform?: string;
-      photo_id?: string;
-      direct_url?: string;
-      captured_date?: string;
-      detail?: string;
-    };
-    ephemeral_public_url?: string | null;
-    hashes: { sha256: string; sha1: string; md5: string; dhash?: string | null };
-    metadata: Record<string, unknown>;
-    wikimedia_matches: Array<{ title: string; url: string; image_url: string; timestamp: string }>;
-    web_matches?: Array<{ title: string; url: string; source: string }>;
-    serpapi?: {
-      configured?: boolean;
-      reason?: string;
-      visual_matches?: Array<{ title?: string; source?: string; link?: string; thumbnail?: string }>;
-    } | null;
-    upload_engines: Record<string, string>;
-  } | null>(null);
+  const hasResult = Boolean(uploadRes || urlRes);
 
-  const [forensicsRes, setForensicsRes] = useState<Record<string, unknown> | null>(null);
+  const copyText = (key: string, val: string) => {
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedKey(key);
+    onToast?.(`Copied ${key} to clipboard`);
+    window.setTimeout(() => setCopiedKey(null), 1600);
+  };
 
-  const [urlRes, setUrlRes] = useState<{
-    image_url: string;
-    reverse_search_links: Record<string, string>;
-    serpapi?: {
-      configured?: boolean;
-      reason?: string;
-      visual_matches?: Array<{ title?: string; source?: string; link?: string; thumbnail?: string }>;
-      matches?: Array<{ title?: string; source?: string; link?: string; thumbnail?: string }>;
-    } | null;
-  } | null>(null);
-
-  const handleFileSelected = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      onToast("Please select a valid image file (JPG, PNG, WebP, GIF)");
-      return;
-    }
-    setPreviewSrc(URL.createObjectURL(file));
-    setUploadRes(null);
-    setForensicsRes(null);
+  const handleFile = async (file: File) => {
+    setError(null);
+    setLoading(true);
     setUrlRes(null);
-    setBusy(true);
+    setActiveTab("matches");
+    setMatchFilter("all");
+    const localUrl = URL.createObjectURL(file);
+    setPreviewSrc(localUrl);
     try {
-      const [up, foren] = await Promise.all([
-        api.analytics.reverseImageUpload(file, enableRelay),
-        api.geoint.mediaForensics(file).catch(() => null),
-      ]);
-      setUploadRes(up);
-      if (foren) setForensicsRes(foren as Record<string, unknown>);
-      const liveHits =
-        up.wikimedia_matches.length +
-        (up.web_matches?.length || 0) +
-        (up.serpapi?.visual_matches?.length || 0);
-      onToast(
-        liveHits > 0
-          ? `Image analyzed — ${liveHits} live match(es) + 16 pre-filled visual engines ready!`
-          : up.ephemeral_public_url
-            ? "Image indexed — 16+ reverse search engines (Yandex, Google Lens, Bing, TinEye, ImgOps) pre-filled & ready!"
-            : "Image analyzed — EXIF, GPS, hashes & visual engines ready"
-      );
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Image analysis failed");
+      const res = await api.analytics.reverseImageUpload(file, enableRelay);
+      setUploadRes(res);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to analyze image.");
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   };
 
   const handleUrlSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = imageUrl.trim();
-    if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
-      onToast("Enter a valid public image URL starting with https://");
-      return;
-    }
-    setPreviewSrc(clean);
+    const trimmed = imageUrl.trim();
+    if (!trimmed) return;
+    setError(null);
+    setLoading(true);
     setUploadRes(null);
-    setForensicsRes(null);
-    setUrlRes(null);
-    setBusy(true);
+    setActiveTab("matches");
+    setMatchFilter("all");
+    setPreviewSrc(trimmed);
     try {
-      const res = await api.analytics.reverseImageSearch(clean, runSerpApi);
+      const res = await api.analytics.reverseImageSearch(trimmed, true);
       setUrlRes(res);
-      const count = res.serpapi?.visual_matches?.length || 0;
-      onToast(
-        count > 0
-          ? `Reverse search found ${count} live visual match(es)!`
-          : "Reverse image search links generated across all visual engines"
-      );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Reverse image search failed");
+      setError(err instanceof Error ? err.message : "Reverse image lookup failed.");
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   };
 
-  const exifObj = (uploadRes?.metadata?.exif || forensicsRes?.exif || {}) as Record<string, unknown>;
-  const gpsLat =
-    typeof uploadRes?.metadata?.gps_lat === "number"
-      ? uploadRes.metadata.gps_lat
-      : typeof (forensicsRes?.gps as Record<string, unknown> | undefined)?.lat === "number"
-        ? ((forensicsRes?.gps as Record<string, unknown>).lat as number)
-        : null;
-  const gpsLon =
-    typeof uploadRes?.metadata?.gps_lon === "number"
-      ? uploadRes.metadata.gps_lon
-      : typeof (forensicsRes?.gps as Record<string, unknown> | undefined)?.lon === "number"
-        ? ((forensicsRes?.gps as Record<string, unknown>).lon as number)
-        : null;
+  const resetWorkspace = () => {
+    setUploadRes(null);
+    setUrlRes(null);
+    setPreviewSrc(null);
+    setError(null);
+    setImageUrl("");
+  };
 
-  const activeEngines = urlRes?.reverse_search_links || uploadRes?.upload_engines || null;
+  const engines = useMemo<Record<string, string>>(
+    () => uploadRes?.upload_engines || urlRes?.reverse_search_links || {},
+    [uploadRes, urlRes]
+  );
+
+  const allVisualMatches = useMemo<VisualMatchItem[]>(() => {
+    const bingList = uploadRes?.visual_matches || urlRes?.visual_matches || [];
+    const lensRaw = uploadRes?.serpapi?.visual_matches || urlRes?.serpapi?.visual_matches || [];
+    const lensItems: VisualMatchItem[] = lensRaw
+      .filter((m) => Boolean(m.link))
+      .map((m) => ({
+        title: m.title || m.source || "Google Lens Match",
+        url: m.link || "",
+        domain: m.source || undefined,
+        thumbnail: m.thumbnail || null,
+        source: "Google Lens",
+        match_type: "exact",
+      }));
+    const wmItems: VisualMatchItem[] = (uploadRes?.wikimedia_matches || []).map((w) => ({
+      title: w.title || "Wikimedia Commons File",
+      url: w.url,
+      domain: "commons.wikimedia.org",
+      thumbnail: w.image_url || null,
+      date_published: w.timestamp ? w.timestamp.slice(0, 10) : null,
+      source: "Wikimedia SHA-1",
+      match_type: "exact",
+    }));
+    return [...wmItems, ...lensItems, ...bingList];
+  }, [uploadRes, urlRes]);
+
+  const filteredMatches = useMemo(() => {
+    if (matchFilter === "exact") return allVisualMatches.filter((m) => m.match_type === "exact");
+    if (matchFilter === "similar")
+      return allVisualMatches.filter((m) => m.match_type === "similar");
+    return allVisualMatches;
+  }, [allVisualMatches, matchFilter]);
+
+  const exactCount = useMemo(
+    () => allVisualMatches.filter((m) => m.match_type === "exact").length,
+    [allVisualMatches]
+  );
+  const similarCount = useMemo(
+    () => allVisualMatches.filter((m) => m.match_type === "similar").length,
+    [allVisualMatches]
+  );
+
+  const detectedSubject = uploadRes?.detected_subject || urlRes?.detected_subject || null;
+  const meta = (uploadRes?.metadata || {}) as Record<string, unknown>;
+  const exif = (meta.exif || {}) as Record<string, unknown>;
+  const gps = (meta.gps || null) as { lat?: number; lon?: number } | null;
+  const tampering = (meta.tampering || null) as {
+    risk_level?: string;
+    signals?: string[];
+  } | null;
+
+  const isPreFilled = Boolean(uploadRes?.ephemeral_public_url || urlRes?.image_url);
+
+  const launchTopEngines = () => {
+    const topKeys = ["google_lens", "yandex_images", "bing_visual", "tineye"];
+    topKeys.forEach((k) => {
+      if (engines[k]) window.open(engines[k], "_blank", "noopener,noreferrer");
+    });
+  };
 
   return (
-    <section className="view on" id="v-images">
-      <div className="ph2">
+    <div style={{ maxWidth: 1320, margin: "0 auto", padding: "0 4px 36px" }}>
+      {/* Sleek Studio Header Bar */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 12,
+          marginBottom: 16,
+          padding: "14px 18px",
+          borderRadius: 12,
+          background: "linear-gradient(135deg, rgba(15,23,42,0.92), rgba(17,24,39,0.82))",
+          border: "1px solid rgba(148,163,184,0.16)",
+        }}
+      >
         <div>
-          <span className="lbl" style={{ color: "var(--ac)" }}>
-            VISUAL OSINT · REVERSE IMAGE SEARCH &amp; MEDIA FORENSICS
-          </span>
-          <h1 style={{ marginTop: 8 }}>
-            Trace any image.{" "}
-            <span style={{ color: "var(--ac)" }}>Find every appearance.</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                padding: "2px 8px",
+                borderRadius: 999,
+                background: "rgba(45,212,191,0.14)",
+                color: "#2dd4bf",
+                border: "1px solid rgba(45,212,191,0.3)",
+              }}
+            >
+              Visual OSINT Lab
+            </span>
+            <span style={{ fontSize: 11, color: "#94a3b8" }}>
+              Live Bing Visual Search · EXIF Forensics · 16+ Reverse Engines
+            </span>
+          </div>
+          <h1 style={{ margin: "6px 0 0", fontSize: 20, fontWeight: 700, color: "#f8fafc" }}>
+            Reverse Image Intelligence
           </h1>
-          <p>
-            Upload a photo from your device or paste an image URL to extract EXIF camera metadata,
-            GPS coordinates, perceptual dHash/SHA-256 fingerprints, live Wikimedia/Google Lens
-            matches, and 1-click reverse search across Google Lens, Yandex, Bing, TinEye &amp; SauceNAO.
-          </p>
         </div>
-      </div>
 
-      {/* Mode Switcher & Input Card */}
-      <div className="pan" style={{ marginBottom: 22 }}>
-        <div className="ph">
-          <h3>Image Input</h3>
-          <div className="seg" style={{ width: "auto" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "inline-flex",
+              padding: 3,
+              borderRadius: 9,
+              background: "rgba(15,23,42,0.85)",
+              border: "1px solid rgba(148,163,184,0.18)",
+            }}
+          >
             <button
               type="button"
-              className={mode === "upload" ? "on" : ""}
               onClick={() => setMode("upload")}
+              style={{
+                padding: "6px 12px",
+                borderRadius: 6,
+                border: "none",
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 600,
+                background: mode === "upload" ? "rgba(45,212,191,0.18)" : "transparent",
+                color: mode === "upload" ? "#2dd4bf" : "#94a3b8",
+              }}
             >
               Upload Photo
             </button>
             <button
               type="button"
-              className={mode === "url" ? "on" : ""}
               onClick={() => setMode("url")}
+              style={{
+                padding: "6px 12px",
+                borderRadius: 6,
+                border: "none",
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 600,
+                background: mode === "url" ? "rgba(45,212,191,0.18)" : "transparent",
+                color: mode === "url" ? "#2dd4bf" : "#94a3b8",
+              }}
             >
               Image URL
             </button>
           </div>
-        </div>
 
-        <div className="pb">
+          {hasResult && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("upload");
+                  fileInputRef.current?.click();
+                }}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(45,212,191,0.35)",
+                  background: "rgba(45,212,191,0.12)",
+                  color: "#5eead4",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                + New Photo
+              </button>
+              <button
+                type="button"
+                onClick={resetWorkspace}
+                style={{
+                  padding: "7px 10px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(148,163,184,0.2)",
+                  background: "transparent",
+                  color: "#94a3b8",
+                  fontSize: 12,
+                  cursor: "pointer",
+                }}
+              >
+                Clear
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Hidden file input always available for "+ New Photo" */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleFile(f);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Input Area: Expanded when empty, collapsed to compact URL bar if URL mode */}
+      {(!hasResult || mode === "url") && (
+        <div
+          style={{
+            marginBottom: 18,
+            padding: hasResult ? "12px 16px" : "22px 24px",
+            borderRadius: 12,
+            background: "rgba(15,23,42,0.72)",
+            border: "1px solid rgba(148,163,184,0.15)",
+          }}
+        >
           {mode === "upload" ? (
             <div
               onDragOver={(e) => {
                 e.preventDefault();
-                setDragOver(true);
+                setDragActive(true);
               }}
-              onDragLeave={() => setDragOver(false)}
+              onDragLeave={() => setDragActive(false)}
               onDrop={(e) => {
                 e.preventDefault();
-                setDragOver(false);
+                setDragActive(false);
                 const f = e.dataTransfer.files?.[0];
-                if (f) void handleFileSelected(f);
+                if (f) void handleFile(f);
               }}
               onClick={() => fileInputRef.current?.click()}
               style={{
-                border: `2px dashed ${dragOver ? "var(--ac)" : "var(--line2)"}`,
-                borderRadius: 12,
-                padding: "36px 24px",
+                border: `1.5px dashed ${dragActive ? "#2dd4bf" : "rgba(148,163,184,0.28)"}`,
+                background: dragActive ? "rgba(45,212,191,0.06)" : "rgba(2,6,23,0.45)",
+                borderRadius: 10,
+                padding: "30px 20px",
                 textAlign: "center",
                 cursor: "pointer",
-                background: dragOver ? "rgba(45,212,191,0.06)" : "var(--pan2)",
-                transition: "all 0.15s",
+                transition: "all 0.15s ease",
               }}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                style={{ display: "none" }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleFileSelected(f);
+              <div
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  margin: "0 auto 12px",
+                  display: "grid",
+                  placeItems: "center",
+                  background: "rgba(45,212,191,0.12)",
+                  border: "1px solid rgba(45,212,191,0.28)",
+                  color: "#2dd4bf",
+                  fontSize: 20,
                 }}
-              />
-              <div style={{ display: "inline-grid", placeItems: "center", width: 52, height: 52, borderRadius: "50%", background: "rgba(45,212,191,0.12)", color: "var(--ac)", marginBottom: 12 }}>
-                <Icon name="image" />
+              >
+                ⇪
               </div>
-              <h3 style={{ fontSize: 17, marginBottom: 6 }}>
-                {busy ? "Analyzing image & scanning visual fingerprints..." : "Drop an image here or click to upload"}
-              </h3>
-              <p className="mut" style={{ fontSize: 13 }}>
-                Supports JPG, PNG, WebP, GIF (up to 25 MB) · Extracts CDN Platform/Photo ID, EXIF, GPS, dHash, SHA-256 &amp; pre-fills 16+ visual engines (Google Lens, Yandex, Bing, Yahoo, TinEye, ImgOps 20+)
-              </p>
+              <div style={{ fontSize: 15, fontWeight: 600, color: "#f8fafc" }}>
+                {loading
+                  ? "Scanning live visual indexes & extracting forensics..."
+                  : "Drop an image here or click to upload"}
+              </div>
+              <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 6 }}>
+                JPG, PNG, WebP, GIF (up to 25 MB) · Automatic live Bing Visual Search + CDN Photo ID
+                + EXIF/GPS + 16+ pre-filled engines
+              </div>
               <label
-                className="row mut"
-                style={{ justifyContent: "center", gap: 8, marginTop: 12, fontSize: 12, cursor: "pointer" }}
                 onClick={(e) => e.stopPropagation()}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 7,
+                  marginTop: 14,
+                  padding: "5px 12px",
+                  borderRadius: 999,
+                  background: "rgba(15,23,42,0.9)",
+                  border: "1px solid rgba(148,163,184,0.2)",
+                  fontSize: 11.5,
+                  color: "#cbd5e1",
+                  cursor: "pointer",
+                }}
               >
                 <input
                   type="checkbox"
                   checked={enableRelay}
                   onChange={(e) => setEnableRelay(e.target.checked)}
                 />
-                Auto-prepare temporary 60-min link so Google Lens, Yandex, Bing, TinEye &amp; ImgOps search this exact photo in 1 click
+                <span>
+                  Auto-prepare 60-min link so Google Lens, Yandex, TinEye &amp; ImgOps pre-fill in 1
+                  click
+                </span>
               </label>
             </div>
           ) : (
-            <form onSubmit={handleUrlSearch} style={{ display: "grid", gap: 12 }}>
-              <div className="row" style={{ gap: 10 }}>
-                <input
-                  className="in"
-                  style={{ flex: 1 }}
-                  type="url"
-                  placeholder="https://example.com/photo.jpg"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  required
-                />
-                <button type="submit" className="btn pri" disabled={busy}>
-                  {busy ? "Searching..." : "Reverse Search Image"}
-                </button>
-              </div>
-              <label className="row mut" style={{ gap: 8, fontSize: 12.5, cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={runSerpApi}
-                  onChange={(e) => setRunSerpApi(e.target.checked)}
-                />
-                Query live Google Lens API automatically when SERPAPI_API_KEY is configured in Vault
-              </label>
+            <form
+              onSubmit={handleUrlSearch}
+              style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}
+            >
+              <input
+                type="url"
+                placeholder="Paste direct public image URL (https://.../photo.jpg)"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 260,
+                  padding: "10px 14px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(148,163,184,0.25)",
+                  background: "rgba(2,6,23,0.7)",
+                  color: "#f8fafc",
+                  fontSize: 13,
+                }}
+                required
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  padding: "10px 18px",
+                  borderRadius: 8,
+                  border: "none",
+                  background: "linear-gradient(135deg, #14b8a6, #0d9488)",
+                  color: "#042f2e",
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: "pointer",
+                }}
+              >
+                {loading ? "Searching..." : "Run Visual Search"}
+              </button>
             </form>
           )}
         </div>
-      </div>
+      )}
 
-      {/* Results Area */}
-      {(previewSrc || uploadRes || urlRes) && (
-        <div className="g2" style={{ alignItems: "start", gap: 20 }}>
-          {/* Left Column: Preview + Forensics */}
-          <div style={{ display: "grid", gap: 18 }}>
-            {previewSrc && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Target Image Preview</h3>
-                  {uploadRes && (
-                    <span className="tag m">
-                      {(uploadRes.size_bytes / 1024).toFixed(1)} KB
-                    </span>
-                  )}
-                </div>
-                <div className="pb" style={{ textAlign: "center" }}>
+      {error && (
+        <div
+          style={{
+            marginBottom: 16,
+            padding: "10px 14px",
+            borderRadius: 9,
+            background: "rgba(239,68,68,0.12)",
+            border: "1px solid rgba(239,68,68,0.35)",
+            color: "#fca5a5",
+            fontSize: 12.5,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Loading Indicator when replacing an existing image */}
+      {loading && hasResult && (
+        <div
+          style={{
+            marginBottom: 16,
+            padding: "12px 16px",
+            borderRadius: 10,
+            background: "rgba(45,212,191,0.08)",
+            border: "1px solid rgba(45,212,191,0.28)",
+            color: "#5eead4",
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          Running live visual reverse-image search &amp; forensic analysis...
+        </div>
+      )}
+
+      {/* 2-Column Forensic Studio Workspace */}
+      {hasResult && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(280px, 320px) minmax(0, 1fr)",
+            gap: 18,
+            alignItems: "start",
+          }}
+        >
+          {/* LEFT RAIL: Target Preview + Provenance + Forensics Verdict + Hashes */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            {/* Target Image Card */}
+            <div
+              style={{
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "rgba(15,23,42,0.85)",
+                border: "1px solid rgba(148,163,184,0.16)",
+              }}
+            >
+              <div
+                style={{
+                  background: "rgba(2,6,23,0.85)",
+                  padding: 14,
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  minHeight: 190,
+                }}
+              >
+                {previewSrc && (
                   <img
                     src={previewSrc}
                     alt="Target"
                     style={{
                       maxWidth: "100%",
-                      maxHeight: 320,
+                      maxHeight: 240,
                       borderRadius: 8,
-                      border: "1px solid var(--line)",
                       objectFit: "contain",
+                      boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
                     }}
                   />
+                )}
+              </div>
+
+              <div style={{ padding: "12px 14px", borderTop: "1px solid rgba(148,163,184,0.12)" }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#e2e8f0",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                  title={uploadRes?.filename || urlRes?.image_url || ""}
+                >
+                  {uploadRes?.filename || "Remote Image URL"}
                 </div>
+
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                  {Boolean(meta.width && meta.height) && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        padding: "2px 7px",
+                        borderRadius: 5,
+                        background: "rgba(148,163,184,0.12)",
+                        color: "#cbd5e1",
+                        fontFamily: "var(--mono)",
+                      }}
+                    >
+                      {String(meta.width)}×{String(meta.height)}
+                    </span>
+                  )}
+                  {uploadRes && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        padding: "2px 7px",
+                        borderRadius: 5,
+                        background: "rgba(148,163,184,0.12)",
+                        color: "#cbd5e1",
+                        fontFamily: "var(--mono)",
+                      }}
+                    >
+                      {(uploadRes.size_bytes / 1024).toFixed(1)} KB
+                    </span>
+                  )}
+                  {Boolean(meta.format) && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        padding: "2px 7px",
+                        borderRadius: 5,
+                        background: "rgba(45,212,191,0.12)",
+                        color: "#5eead4",
+                        fontFamily: "var(--mono)",
+                      }}
+                    >
+                      {String(meta.format)}
+                    </span>
+                  )}
+                </div>
+
+                {detectedSubject && (
+                  <div
+                    style={{
+                      marginTop: 10,
+                      padding: "7px 10px",
+                      borderRadius: 7,
+                      background: "rgba(56,189,248,0.1)",
+                      border: "1px solid rgba(56,189,248,0.28)",
+                      fontSize: 11.5,
+                      color: "#bae6fd",
+                    }}
+                  >
+                    <span style={{ color: "#38bdf8", fontWeight: 700 }}>Detected Subject: </span>
+                    {detectedSubject}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Platform Provenance Card (e.g. Facebook Photo ID) */}
+            {uploadRes?.provenance?.platform && (
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 12,
+                  background: "rgba(45,212,191,0.08)",
+                  border: "1px solid rgba(45,212,191,0.32)",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    color: "#2dd4bf",
+                  }}
+                >
+                  Platform Origin Detected
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
+                  {uploadRes.provenance.platform}
+                </div>
+                {uploadRes.provenance.photo_id && (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: "#cbd5e1",
+                      marginTop: 4,
+                      fontFamily: "var(--mono)",
+                    }}
+                  >
+                    ID: {uploadRes.provenance.photo_id}
+                  </div>
+                )}
+                {uploadRes.provenance.detail && (
+                  <div style={{ fontSize: 11.5, color: "#94a3b8", marginTop: 4, lineHeight: 1.45 }}>
+                    {uploadRes.provenance.detail}
+                  </div>
+                )}
+                {uploadRes.provenance.direct_url && (
+                  <a
+                    href={uploadRes.provenance.direct_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display: "inline-block",
+                      marginTop: 10,
+                      padding: "6px 12px",
+                      borderRadius: 7,
+                      background: "#14b8a6",
+                      color: "#042f2e",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textDecoration: "none",
+                    }}
+                  >
+                    Open Original Post / Photo ↗
+                  </a>
+                )}
               </div>
             )}
 
+            {/* Quick Forensic Summary + Hashes */}
             {uploadRes && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Cryptographic &amp; Perceptual Hashes</h3>
-                  <span className="tag ok">Forensic ID</span>
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 12,
+                  background: "rgba(15,23,42,0.85)",
+                  border: "1px solid rgba(148,163,184,0.16)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 10,
+                  }}
+                >
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: "#e2e8f0" }}>
+                    Forensic Fingerprints
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: "2px 7px",
+                      borderRadius: 999,
+                      background:
+                        tampering?.risk_level && tampering.risk_level !== "low"
+                          ? "rgba(245,158,11,0.16)"
+                          : "rgba(16,185,129,0.14)",
+                      color:
+                        tampering?.risk_level && tampering.risk_level !== "low"
+                          ? "#fbbf24"
+                          : "#34d399",
+                    }}
+                  >
+                    {tampering?.risk_level ? `RISK: ${tampering.risk_level.toUpperCase()}` : "CLEAN"}
+                  </span>
                 </div>
-                <div className="pb">
-                  <dl className="kv">
-                    <dt>File</dt>
-                    <dd className="m">{uploadRes.filename}</dd>
-                    {uploadRes.hashes.dhash && (
-                      <>
-                        <dt>dHash (Visual)</dt>
-                        <dd className="m">{uploadRes.hashes.dhash}</dd>
-                      </>
-                    )}
-                    <dt>SHA-256</dt>
-                    <dd className="m" style={{ wordBreak: "break-all", fontSize: 11.5 }}>
-                      {uploadRes.hashes.sha256}
-                    </dd>
-                    <dt>SHA-1</dt>
-                    <dd className="m" style={{ wordBreak: "break-all", fontSize: 11.5 }}>
-                      {uploadRes.hashes.sha1}
-                    </dd>
-                    <dt>MD5</dt>
-                    <dd className="m" style={{ fontSize: 11.5 }}>{uploadRes.hashes.md5}</dd>
-                  </dl>
-                </div>
-              </div>
-            )}
 
-            {(gpsLat !== null && gpsLon !== null) && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Embedded GPS Coordinates Found</h3>
-                  <span className="tag warn">Geolocation</span>
-                </div>
-                <div className="pb" style={{ display: "grid", gap: 10 }}>
-                  <div className="m" style={{ fontSize: 14 }}>
-                    {gpsLat.toFixed(6)}, {gpsLon.toFixed(6)}
-                  </div>
-                  <div className="row" style={{ gap: 8 }}>
-                    <a
-                      href={`https://www.openstreetmap.org/?mlat=${gpsLat}&mlon=${gpsLon}#map=15/${gpsLat}/${gpsLon}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn sm pri"
-                      style={{ textDecoration: "none" }}
+                {[
+                  { k: "dHash", v: uploadRes.hashes.dhash || "N/A" },
+                  { k: "SHA-256", v: uploadRes.hashes.sha256 },
+                  { k: "SHA-1", v: uploadRes.hashes.sha1 },
+                ].map((row) => (
+                  <div
+                    key={row.k}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      padding: "6px 0",
+                      borderTop: "1px solid rgba(148,163,184,0.1)",
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>
+                        {row.k}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontFamily: "var(--mono)",
+                          color: "#cbd5e1",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {row.v}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(row.k, row.v)}
+                      style={{
+                        flexShrink: 0,
+                        padding: "3px 8px",
+                        borderRadius: 5,
+                        border: "1px solid rgba(148,163,184,0.22)",
+                        background: "rgba(2,6,23,0.6)",
+                        color: copiedKey === row.k ? "#34d399" : "#94a3b8",
+                        fontSize: 10.5,
+                        cursor: "pointer",
+                      }}
                     >
-                      OpenStreetMap ↗
-                    </a>
-                    <a
-                      href={`https://www.google.com/maps?q=${gpsLat},${gpsLon}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn sm"
-                      style={{ textDecoration: "none" }}
-                    >
-                      Google Maps ↗
-                    </a>
+                      {copiedKey === row.k ? "Copied" : "Copy"}
+                    </button>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {Object.keys(exifObj).length > 0 && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>EXIF &amp; Device Metadata</h3>
-                  <span className="tag">{Object.keys(exifObj).length} tags</span>
-                </div>
-                <div className="pb">
-                  <dl className="kv">
-                    {Object.entries(exifObj)
-                      .slice(0, 18)
-                      .map(([k, v]) => (
-                        <React.Fragment key={k}>
-                          <dt>{k}</dt>
-                          <dd className="m" style={{ wordBreak: "break-word", fontSize: 12 }}>
-                            {typeof v === "object" ? JSON.stringify(v) : String(v)}
-                          </dd>
-                        </React.Fragment>
-                      ))}
-                  </dl>
-                </div>
+                ))}
               </div>
             )}
           </div>
 
-          {/* Right Column: Provenance, Live Matches & 16+ Pre-Filled Reverse Search Engines */}
-          <div style={{ display: "grid", gap: 18 }}>
-            {/* Detected Platform / CDN Filename Provenance (e.g. Facebook Photo ID!) */}
-            {uploadRes?.provenance && uploadRes.provenance.platform && (
-              <div className="pan" style={{ borderColor: "rgba(45,212,191,0.4)" }}>
-                <div className="ph">
-                  <h3>Detected Platform Origin</h3>
-                  <span className="tag ok">{uploadRes.provenance.platform}</span>
-                </div>
-                <div className="pb" style={{ display: "grid", gap: 10 }}>
-                  <p style={{ fontSize: 13, margin: 0 }}>{uploadRes.provenance.detail}</p>
-                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                    {uploadRes.provenance.photo_id && (
-                      <span className="tag m">Photo ID: {uploadRes.provenance.photo_id}</span>
-                    )}
-                    {uploadRes.provenance.captured_date && (
-                      <span className="tag m">Date: {uploadRes.provenance.captured_date}</span>
-                    )}
-                    {uploadRes.provenance.direct_url && (
-                      <a
-                        href={uploadRes.provenance.direct_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn sm pri"
-                        style={{ textDecoration: "none" }}
-                      >
-                        Open Original Post / Photo ↗
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Live Web Matches (Bing Index on Photo ID / Filename) */}
-            {uploadRes?.web_matches && uploadRes.web_matches.length > 0 && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Live Web &amp; Social Index Matches</h3>
-                  <span className="tag ok">{uploadRes.web_matches.length} found</span>
-                </div>
-                <div className="pb" style={{ display: "grid", gap: 8 }}>
-                  {uploadRes.web_matches.map((wm, idx) => (
-                    <a
-                      key={idx}
-                      href={wm.url}
-                      target="_blank"
-                      rel="noreferrer"
+          {/* RIGHT MAIN STAGE: Tabbed Results */}
+          <div
+            style={{
+              borderRadius: 12,
+              background: "rgba(15,23,42,0.82)",
+              border: "1px solid rgba(148,163,184,0.16)",
+              overflow: "hidden",
+            }}
+          >
+            {/* Stage Tab Bar */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 10,
+                padding: "10px 16px",
+                background: "rgba(2,6,23,0.55)",
+                borderBottom: "1px solid rgba(148,163,184,0.14)",
+              }}
+            >
+              <div style={{ display: "flex", gap: 6 }}>
+                {[
+                  {
+                    id: "matches" as const,
+                    label: "Live Visual Matches",
+                    badge: allVisualMatches.length,
+                  },
+                  {
+                    id: "engines" as const,
+                    label: "Reverse Engines",
+                    badge: Object.keys(engines).length,
+                  },
+                  ...(uploadRes
+                    ? [
+                        {
+                          id: "forensics" as const,
+                          label: "EXIF & Forensics",
+                          badge: Object.keys(exif).length,
+                        },
+                      ]
+                    : []),
+                ].map((t) => {
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveTab(t.id)}
                       style={{
-                        display: "block",
-                        padding: 10,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 7,
+                        padding: "7px 13px",
                         borderRadius: 8,
-                        border: "1px solid var(--line)",
-                        background: "var(--pan2)",
-                        textDecoration: "none",
-                        color: "inherit",
+                        border: active
+                          ? "1px solid rgba(45,212,191,0.38)"
+                          : "1px solid transparent",
+                        background: active ? "rgba(45,212,191,0.14)" : "transparent",
+                        color: active ? "#5eead4" : "#94a3b8",
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: "pointer",
                       }}
                     >
-                      <b style={{ display: "block", fontSize: 13 }}>{wm.title}</b>
-                      <div className="m mut" style={{ fontSize: 11.5, wordBreak: "break-all" }}>
-                        {wm.url}
-                      </div>
-                    </a>
-                  ))}
-                </div>
+                      <span>{t.label}</span>
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          padding: "1px 6px",
+                          borderRadius: 999,
+                          background: active ? "rgba(45,212,191,0.22)" : "rgba(148,163,184,0.14)",
+                          color: active ? "#2dd4bf" : "#cbd5e1",
+                          fontFamily: "var(--mono)",
+                        }}
+                      >
+                        {t.badge}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
 
-            {/* Live SerpAPI Google Lens Matches (URL OR Uploaded Photo!) */}
-            {(urlRes?.serpapi || uploadRes?.serpapi) && (() => {
-              const serp = urlRes?.serpapi || uploadRes?.serpapi;
-              const lensMatches = serp?.visual_matches || [];
-              return (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Live Google Lens Matches</h3>
-                  <span className={`tag ${lensMatches.length ? "ok" : ""}`}>
-                    {lensMatches.length} found
+              <button
+                type="button"
+                onClick={launchTopEngines}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 7,
+                  border: "1px solid rgba(56,189,248,0.35)",
+                  background: "rgba(56,189,248,0.12)",
+                  color: "#7dd3fc",
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Open Top 4 Engines ↗
+              </button>
+            </div>
+
+            {/* TAB 1: LIVE VISUAL MATCHES */}
+            {activeTab === "matches" && (
+              <div style={{ padding: 16 }}>
+                {/* Filter Strip */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    marginBottom: 14,
+                  }}
+                >
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {[
+                      { id: "all" as const, label: `All (${allVisualMatches.length})` },
+                      { id: "exact" as const, label: `Exact Pages (${exactCount})` },
+                      { id: "similar" as const, label: `Visually Similar (${similarCount})` },
+                    ].map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => setMatchFilter(pill.id)}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          border:
+                            matchFilter === pill.id
+                              ? "1px solid rgba(45,212,191,0.4)"
+                              : "1px solid rgba(148,163,184,0.2)",
+                          background:
+                            matchFilter === pill.id
+                              ? "rgba(45,212,191,0.14)"
+                              : "rgba(2,6,23,0.4)",
+                          color: matchFilter === pill.id ? "#5eead4" : "#94a3b8",
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: 11, color: "#64748b" }}>
+                    Powered by Live Bing Visual Index · Wikimedia SHA-1 · BYOK Google Lens
                   </span>
                 </div>
-                <div className="pb" style={{ display: "grid", gap: 10 }}>
-                  {lensMatches.length > 0 ? (
-                    lensMatches.map((m, i) => (
+
+                {filteredMatches.length === 0 ? (
+                  <div
+                    style={{
+                      padding: "36px 20px",
+                      textAlign: "center",
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.45)",
+                      border: "1px dashed rgba(148,163,184,0.2)",
+                    }}
+                  >
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "#e2e8f0" }}>
+                      No direct public web copies indexed on Bing Visual for this photo
+                    </div>
+                    <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 6 }}>
+                      Social platforms (Instagram, Facebook, TikTok) often restrict crawlers. Click
+                      below to run this exact photo on{" "}
+                      <strong style={{ color: "#5eead4" }}>Yandex Images</strong>,{" "}
+                      <strong style={{ color: "#38bdf8" }}>Google Lens</strong>, or{" "}
+                      <strong style={{ color: "#f472b6" }}>FaceCheck / PimEyes</strong>.
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "center",
+                        gap: 8,
+                        marginTop: 14,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      {["yandex_images", "google_lens", "tineye", "imgops_20_engines"].map(
+                        (k) =>
+                          engines[k] && (
+                            <a
+                              key={k}
+                              href={engines[k]}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{
+                                padding: "7px 14px",
+                                borderRadius: 8,
+                                background: "rgba(45,212,191,0.14)",
+                                border: "1px solid rgba(45,212,191,0.35)",
+                                color: "#5eead4",
+                                fontSize: 12,
+                                fontWeight: 600,
+                                textDecoration: "none",
+                              }}
+                            >
+                              Search on {ENGINE_CATALOG[k]?.label || k} ↗
+                            </a>
+                          )
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))",
+                      gap: 12,
+                    }}
+                  >
+                    {filteredMatches.map((m, idx) => (
                       <a
-                        key={i}
-                        href={m.link || "#"}
+                        key={`${m.url}-${idx}`}
+                        href={m.url}
                         target="_blank"
                         rel="noreferrer"
                         style={{
                           display: "flex",
                           gap: 12,
-                          alignItems: "center",
-                          padding: 10,
-                          borderRadius: 8,
-                          border: "1px solid var(--line)",
-                          background: "var(--pan2)",
+                          padding: 11,
+                          borderRadius: 10,
+                          background: "rgba(2,6,23,0.6)",
+                          border: "1px solid rgba(148,163,184,0.15)",
                           textDecoration: "none",
                           color: "inherit",
+                          transition: "border-color 0.15s ease",
                         }}
                       >
-                        {m.thumbnail && (
-                          <img
-                            src={m.thumbnail}
-                            alt=""
-                            style={{ width: 52, height: 52, borderRadius: 6, objectFit: "cover", flexShrink: 0 }}
-                          />
-                        )}
-                        <div style={{ minWidth: 0 }}>
-                          <b style={{ display: "block", fontSize: 13 }}>{m.title || m.source || "Visual Match"}</b>
-                          <div className="m mut" style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {m.link}
+                        <div
+                          style={{
+                            width: 68,
+                            height: 68,
+                            borderRadius: 8,
+                            overflow: "hidden",
+                            flexShrink: 0,
+                            background: "rgba(15,23,42,0.9)",
+                            border: "1px solid rgba(148,163,184,0.14)",
+                            display: "grid",
+                            placeItems: "center",
+                          }}
+                        >
+                          {m.thumbnail ? (
+                            <img
+                              src={m.thumbnail}
+                              alt=""
+                              loading="lazy"
+                              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: 18, color: "#475569" }}>⌕</span>
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            minWidth: 0,
+                            flex: 1,
+                            display: "flex",
+                            flexDirection: "column",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <div>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                marginBottom: 4,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 9.5,
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  padding: "1px 6px",
+                                  borderRadius: 4,
+                                  background:
+                                    m.match_type === "exact"
+                                      ? "rgba(16,185,129,0.16)"
+                                      : "rgba(56,189,248,0.14)",
+                                  color: m.match_type === "exact" ? "#34d399" : "#38bdf8",
+                                }}
+                              >
+                                {m.match_type === "exact" ? "Exact Page" : "Similar"}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: 10.5,
+                                  color: "#94a3b8",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {m.domain || m.source}
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                color: "#f1f5f9",
+                                lineHeight: 1.35,
+                                display: "-webkit-box",
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
+                              }}
+                            >
+                              {m.title}
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              marginTop: 6,
+                              fontSize: 10.5,
+                              color: "#64748b",
+                            }}
+                          >
+                            <span>{m.date_published || m.source}</span>
+                            <span style={{ color: "#2dd4bf", fontWeight: 600 }}>Open ↗</span>
                           </div>
                         </div>
                       </a>
-                    ))
-                  ) : (
-                    <div className="mut" style={{ fontSize: 12.5 }}>
-                      {serp?.reason || "Add SERPAPI_API_KEY in Vault for live inline Google Lens results, or click any pre-filled engine below (Yandex, Google Lens, Bing, TinEye, ImgOps 20+) to view matches immediately."}
-                    </div>
-                  )}
-                </div>
-              </div>
-              );
-            })()}
-
-            {/* Live Wikimedia Exact SHA-1 Matches */}
-            {uploadRes && uploadRes.wikimedia_matches.length > 0 && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Exact Wikimedia / Wikipedia Matches</h3>
-                  <span className="tag ok">{uploadRes.wikimedia_matches.length} exact</span>
-                </div>
-                <div className="pb" style={{ display: "grid", gap: 10 }}>
-                  {uploadRes.wikimedia_matches.map((wm, idx) => (
-                    <a
-                      key={idx}
-                      href={wm.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{
-                        display: "block",
-                        padding: 10,
-                        borderRadius: 8,
-                        border: "1px solid rgba(74,222,128,0.3)",
-                        background: "var(--pan2)",
-                        textDecoration: "none",
-                        color: "inherit",
-                      }}
-                    >
-                      <b style={{ display: "block", fontSize: 13 }}>{wm.title}</b>
-                      <div className="m mut" style={{ fontSize: 11.5 }}>{wm.url}</div>
-                    </a>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Multi-Engine Reverse Image Launchers */}
-            {activeEngines && (
-              <div className="pan">
-                <div className="ph">
-                  <h3>Reverse Image Search Engines</h3>
-                  <span className="tag ac">
-                    {mode === "url" ? "Direct URL Deep-Links" : "Upload & Match Engines"}
-                  </span>
+            {/* TAB 2: 16+ REVERSE ENGINES */}
+            {activeTab === "engines" && (
+              <div style={{ padding: 16 }}>
+                <div
+                  style={{
+                    marginBottom: 14,
+                    padding: "9px 12px",
+                    borderRadius: 8,
+                    background: isPreFilled
+                      ? "rgba(16,185,129,0.08)"
+                      : "rgba(148,163,184,0.08)",
+                    border: `1px solid ${isPreFilled ? "rgba(16,185,129,0.28)" : "rgba(148,163,184,0.18)"}`,
+                    fontSize: 12,
+                    color: isPreFilled ? "#6ee7b7" : "#cbd5e1",
+                  }}
+                >
+                  {isPreFilled
+                    ? "Ready: Every engine below is pre-filled with this exact image — click any card to view matches immediately."
+                    : "Manual mode: Public relay is disabled, so engine links open their upload pages."}
                 </div>
-                <div className="pb" style={{ display: "grid", gap: 10 }}>
-                  {mode === "upload" && (
-                    <div className="mut" style={{ fontSize: 12.5, marginBottom: 4 }}>
-                      For local files, click any visual search engine below to drop/search the photo across billions of indexed web pages (or switch to the <b>Image URL</b> tab for instant pre-filled deep-links):
+
+                {(
+                  [
+                    { key: "web_social", title: "Web, Social Media & Meta-Aggregators" },
+                    { key: "face_identity", title: "Face & Identity Recognition" },
+                    { key: "art_archives", title: "Artwork, Anime, Reddit & Regional Indexes" },
+                  ] as const
+                ).map((section) => {
+                  const items = Object.entries(engines).filter(
+                    ([k]) => (ENGINE_CATALOG[k]?.group || "web_social") === section.key
+                  );
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={section.key} style={{ marginBottom: 18 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.06em",
+                          color: "#94a3b8",
+                          marginBottom: 8,
+                        }}
+                      >
+                        {section.title}
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                          gap: 10,
+                        }}
+                      >
+                        {items.map(([key, url]) => {
+                          const info = ENGINE_CATALOG[key] || {
+                            label: key.replace(/_/g, " "),
+                            desc: "Reverse visual search engine",
+                            accent: "#38bdf8",
+                          };
+                          return (
+                            <a
+                              key={key}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{
+                                display: "block",
+                                padding: "11px 13px",
+                                borderRadius: 9,
+                                background: "rgba(2,6,23,0.58)",
+                                border: "1px solid rgba(148,163,184,0.16)",
+                                textDecoration: "none",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                }}
+                              >
+                                <span style={{ fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+                                  {info.label}
+                                </span>
+                                <span style={{ fontSize: 11, fontWeight: 700, color: info.accent }}>
+                                  Search ↗
+                                </span>
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 11,
+                                  color: "#94a3b8",
+                                  marginTop: 4,
+                                  lineHeight: 1.4,
+                                }}
+                              >
+                                {info.desc}
+                              </div>
+                            </a>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
-                    {Object.entries(activeEngines).map(([key, href]) => {
-                      const info = ENGINE_META[key] || {
-                        label: key.replace(/_/g, " ").toUpperCase(),
-                        desc: "Reverse visual search engine",
-                        color: "#2dd4bf",
-                      };
-                      return (
+                  );
+                })}
+              </div>
+            )}
+
+            {/* TAB 3: EXIF & FORENSICS */}
+            {activeTab === "forensics" && uploadRes && (
+              <div style={{ padding: 16 }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                    gap: 12,
+                    marginBottom: 16,
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 9,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.15)",
+                    }}
+                  >
+                    <div style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>
+                      TAMPERING / EDITING CHECK
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: "#f8fafc", marginTop: 4 }}>
+                      {tampering?.risk_level
+                        ? `${tampering.risk_level.toUpperCase()} Risk`
+                        : "No tampering indicators"}
+                    </div>
+                    {tampering?.signals && tampering.signals.length > 0 && (
+                      <ul
+                        style={{
+                          margin: "6px 0 0",
+                          paddingLeft: 16,
+                          fontSize: 11.5,
+                          color: "#fbbf24",
+                        }}
+                      >
+                        {tampering.signals.map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 9,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.15)",
+                    }}
+                  >
+                    <div style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>
+                      GPS GEOLOCATION
+                    </div>
+                    {gps && typeof gps.lat === "number" && typeof gps.lon === "number" ? (
+                      <>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontFamily: "var(--mono)",
+                            color: "#5eead4",
+                            marginTop: 4,
+                          }}
+                        >
+                          {gps.lat.toFixed(6)}, {gps.lon.toFixed(6)}
+                        </div>
                         <a
-                          key={key}
-                          href={href}
+                          href={`https://www.google.com/maps?q=${gps.lat},${gps.lon}`}
                           target="_blank"
                           rel="noreferrer"
                           style={{
-                            display: "grid",
-                            gap: 6,
-                            padding: 12,
-                            borderRadius: 10,
-                            border: "1px solid var(--line)",
-                            borderLeft: `3px solid ${info.color}`,
-                            background: "var(--pan2)",
-                            textDecoration: "none",
-                            color: "inherit",
+                            display: "inline-block",
+                            marginTop: 6,
+                            fontSize: 11.5,
+                            color: "#38bdf8",
                           }}
                         >
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <b style={{ fontSize: 13.5 }}>{info.label}</b>
-                            <span style={{ color: info.color, fontSize: 12 }}>Search ↗</span>
-                          </div>
-                          <span className="mut" style={{ fontSize: 11.5, lineHeight: 1.4 }}>
-                            {info.desc}
-                          </span>
+                          Open on Google Maps ↗
                         </a>
-                      );
-                    })}
+                      </>
+                    ) : (
+                      <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
+                        No GPS coordinates embedded (stripped by social platforms)
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    color: "#94a3b8",
+                    marginBottom: 8,
+                  }}
+                >
+                  Embedded EXIF Metadata ({Object.keys(exif).length} fields)
+                </div>
+
+                {Object.keys(exif).length === 0 ? (
+                  <div
+                    style={{
+                      padding: 16,
+                      borderRadius: 8,
+                      background: "rgba(2,6,23,0.45)",
+                      fontSize: 12,
+                      color: "#94a3b8",
+                    }}
+                  >
+                    No EXIF metadata found. Social media networks (Facebook, Instagram, WhatsApp,
+                    Pinterest) automatically strip camera EXIF headers on upload.
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                      gap: 8,
+                    }}
+                  >
+                    {Object.entries(exif).map(([k, v]) => (
+                      <div
+                        key={k}
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 7,
+                          background: "rgba(2,6,23,0.55)",
+                          border: "1px solid rgba(148,163,184,0.12)",
+                        }}
+                      >
+                        <div style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>{k}</div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: "#e2e8f0",
+                            marginTop: 2,
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {String(v)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

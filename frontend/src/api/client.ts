@@ -611,6 +611,21 @@ export const api = {
       request<{
         image_url: string;
         reverse_search_links: Record<string, string>;
+        detected_subject?: string | null;
+        exact_matches_count?: number;
+        similar_matches_count?: number;
+        visual_matches?: Array<{
+          title: string;
+          url: string;
+          domain?: string;
+          thumbnail?: string | null;
+          image_url?: string | null;
+          width?: number | null;
+          height?: number | null;
+          date_published?: string | null;
+          source: string;
+          match_type: "exact" | "similar";
+        }>;
         serpapi?: {
           configured: boolean;
           visual_matches: Array<{
@@ -647,6 +662,9 @@ export const api = {
           detail?: string;
         };
         ephemeral_public_url?: string | null;
+        detected_subject?: string | null;
+        exact_matches_count?: number;
+        similar_matches_count?: number;
         hashes: {
           sha256: string;
           sha1: string;
@@ -654,6 +672,18 @@ export const api = {
           dhash?: string | null;
         };
         metadata: Record<string, unknown>;
+        visual_matches?: Array<{
+          title: string;
+          url: string;
+          domain?: string;
+          thumbnail?: string | null;
+          image_url?: string | null;
+          width?: number | null;
+          height?: number | null;
+          date_published?: string | null;
+          source: string;
+          match_type: "exact" | "similar";
+        }>;
         wikimedia_matches: Array<{
           title: string;
           url: string;

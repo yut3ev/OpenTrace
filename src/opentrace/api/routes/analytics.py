@@ -204,16 +204,151 @@ def _build_expanded_visual_engines(public_url: str | None) -> dict[str, str]:
     }
 
 
+async def _run_bing_visual_search(
+    *,
+    image_bytes: bytes | None = None,
+    image_url: str | None = None,
+    filename: str = "upload.jpg",
+    content_type: str = "image/jpeg",
+) -> dict[str, Any]:
+    """Query Bing Visual Search Knowledge API directly (free, no key) for exact & similar pages."""
+    import json as json_lib
+    from urllib.parse import urlparse
+
+    endpoint = (
+        "https://www.bing.com/images/api/custom/knowledge?skey=1&safeSearch=Moderate&mkt=en-US"
+    )
+    exact_matches: list[dict[str, Any]] = []
+    similar_matches: list[dict[str, Any]] = []
+    detected_subject: str | None = None
+
+    if not image_bytes and not image_url:
+        return {
+            "exact_matches": exact_matches,
+            "similar_matches": similar_matches,
+            "detected_subject": detected_subject,
+        }
+
+    req_body: dict[str, Any] = {
+        "knowledgeRequest": {
+            "invokedSkills": [
+                "PagesIncluding",
+                "SimilarImages",
+                "BestRepresentativeQuery",
+                "Entities",
+            ]
+        }
+    }
+    if image_url and not image_bytes:
+        req_body["imageInfo"] = {"url": image_url}
+
+    files: dict[str, Any] = {
+        "knowledgeRequest": (None, json_lib.dumps(req_body), "application/json")
+    }
+    if image_bytes:
+        files["image"] = (filename or "upload.jpg", image_bytes, content_type or "image/jpeg")
+
+    try:
+        await validate_safe_url_async(endpoint)
+        async with create_safe_client(
+            timeout=httpx.Timeout(12.0, connect=4.0),
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept": "application/json, text/plain, */*",
+                "Referer": "https://www.bing.com/images/search",
+            },
+        ) as client:
+            resp = await client.post(endpoint, files=files)
+
+        if resp.status_code != 200:
+            return {
+                "exact_matches": exact_matches,
+                "similar_matches": similar_matches,
+                "detected_subject": detected_subject,
+            }
+
+        payload = resp.json()
+        seen_urls: set[str] = set()
+
+        def _parse_item(item: dict[str, Any], match_type: str) -> dict[str, Any] | None:
+            page_url = str(item.get("hostPageUrl") or item.get("webSearchUrl") or "").strip()
+            if not page_url.startswith(("http://", "https://")) or page_url in seen_urls:
+                return None
+            seen_urls.add(page_url)
+            domain = str(item.get("hostPageDomainFriendlyName") or "").strip() or (
+                urlparse(page_url).hostname or ""
+            ).removeprefix("www.")
+            title = str(item.get("name") or domain or "Matched Page").strip()
+            return {
+                "title": title[:160],
+                "url": page_url,
+                "domain": domain,
+                "thumbnail": str(item.get("thumbnailUrl") or "").strip() or None,
+                "image_url": str(item.get("contentUrl") or "").strip() or None,
+                "width": item.get("width"),
+                "height": item.get("height"),
+                "date_published": str(item.get("datePublished") or "")[:10] or None,
+                "source": "Bing Visual (Exact)"
+                if match_type == "exact"
+                else "Bing Visual (Similar)",
+                "match_type": match_type,
+            }
+
+        for tag in payload.get("tags") or []:
+            if not isinstance(tag, dict):
+                continue
+            tag_name = str(tag.get("displayName") or "").strip()
+            if tag_name and not detected_subject:
+                detected_subject = tag_name
+            for act in tag.get("actions") or []:
+                if not isinstance(act, dict):
+                    continue
+                atype = str(act.get("actionType") or "")
+                adata = act.get("data")
+                if atype == "BestRepresentativeQuery" and isinstance(act.get("displayName"), str):
+                    cand = act["displayName"].strip()
+                    if cand and not detected_subject:
+                        detected_subject = cand
+                elif atype == "PagesIncluding" and isinstance(adata, dict):
+                    for item in (adata.get("value") or [])[:15]:
+                        if isinstance(item, dict):
+                            parsed = _parse_item(item, "exact")
+                            if parsed:
+                                exact_matches.append(parsed)
+                elif atype == "VisualSearch" and isinstance(adata, dict):
+                    for item in (adata.get("value") or [])[:18]:
+                        if isinstance(item, dict):
+                            parsed = _parse_item(item, "similar")
+                            if parsed:
+                                similar_matches.append(parsed)
+    except Exception:
+        pass
+
+    return {
+        "exact_matches": exact_matches,
+        "similar_matches": similar_matches,
+        "detected_subject": detected_subject,
+    }
+
+
 @router.post("/reverse-image-search")
 async def reverse_image_lookup(payload: ReverseImageRequest) -> dict[str, Any]:
-    """Generate 16+ reverse-image search URLs and optionally query BYOK SerpAPI Google Lens."""
+    """Generate 16+ reverse-image search URLs, run live Bing Visual Search, and optionally query BYOK SerpAPI Google Lens."""
     links = _build_expanded_visual_engines(payload.image_url)
+    bing_visual = await _run_bing_visual_search(image_url=payload.image_url)
     serpapi_res: dict[str, Any] | None = None
     if payload.run_serpapi:
         serpapi_res = await serpapi_reverse_image_search(payload.image_url)
     return {
         "image_url": payload.image_url,
         "reverse_search_links": links,
+        "visual_matches": bing_visual["exact_matches"] + bing_visual["similar_matches"],
+        "exact_matches_count": len(bing_visual["exact_matches"]),
+        "similar_matches_count": len(bing_visual["similar_matches"]),
+        "detected_subject": bing_visual["detected_subject"],
         "serpapi": serpapi_res,
     }
 
@@ -223,10 +358,8 @@ async def reverse_image_upload(
     file: UploadFile = File(...),
     enable_public_relay: bool = True,
 ) -> dict[str, Any]:
-    """Analyze an uploaded image: EXIF/GPS/dHash + CDN filename provenance + live Wikimedia/Bing/SerpAPI + 16+ prefilled visual engines."""
-    import html as html_lib
-    import re
-    from urllib.parse import quote
+    """Analyze an uploaded image: EXIF/GPS/dHash + CDN provenance + live Bing Visual Search + Wikimedia/SerpAPI + 16+ prefilled engines."""
+    import asyncio
 
     raw = await file.read()
     if not raw or len(raw) > 25 * 1024 * 1024:
@@ -243,87 +376,48 @@ async def reverse_image_upload(
     md5_hex = hashlib.md5(raw).hexdigest()
 
     wikimedia_matches: list[dict[str, Any]] = []
-    web_matches: list[dict[str, Any]] = []
     ephemeral_url: str | None = None
     serpapi_res: dict[str, Any] | None = None
 
-    async with create_safe_client(
-        timeout=httpx.Timeout(8.0, connect=3.5),
-        headers={
-            "User-Agent": "OpenTrace-OSINT/1.0 (https://github.com/yut3ev/OpenTrace; public-osint)"
-        },
-    ) as client:
-        # 1. Live Wikimedia Commons exact SHA-1 match lookup
+    async def _query_wikimedia() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
         wm_url = (
             f"https://commons.wikimedia.org/w/api.php?action=query&list=allimages"
             f"&aisha1={sha1_hex}&ailimit=5&format=json"
         )
         try:
             await validate_safe_url_async(wm_url)
-            r = await client.get(wm_url)
-            if r.status_code == 200:
-                items = ((r.json().get("query") or {}).get("allimages")) or []
-                for it in items:
-                    if isinstance(it, dict):
-                        wikimedia_matches.append(
-                            {
-                                "title": str(it.get("name") or ""),
-                                "url": str(it.get("descriptionurl") or it.get("url") or ""),
-                                "image_url": str(it.get("url") or ""),
-                                "timestamp": str(it.get("timestamp") or ""),
-                            }
-                        )
+            async with create_safe_client(
+                timeout=httpx.Timeout(6.0, connect=3.0),
+                headers={"User-Agent": "OpenTrace-OSINT/1.0 (public-osint)"},
+            ) as client:
+                r = await client.get(wm_url)
+                if r.status_code == 200:
+                    items = ((r.json().get("query") or {}).get("allimages")) or []
+                    for it in items:
+                        if isinstance(it, dict):
+                            out.append(
+                                {
+                                    "title": str(it.get("name") or ""),
+                                    "url": str(it.get("descriptionurl") or it.get("url") or ""),
+                                    "image_url": str(it.get("url") or ""),
+                                    "timestamp": str(it.get("timestamp") or ""),
+                                }
+                            )
         except Exception:
             pass
+        return out
 
-        # 2. Live Bing Web Search for extracted Photo ID or unique filename stem
-        search_token = str(provenance.get("search_query") or "").strip()
-        if not search_token:
-            stem = fname.rsplit(".", 1)[0]
-            if len(stem) >= 10 and not stem.lower().startswith(
-                ("screenshot", "image", "photo", "img_")
-            ):
-                search_token = stem
-        if search_token:
-            quoted_token = quote(f'"{search_token}"')
-            b_url = f"https://www.bing.com/search?q={quoted_token}&count=8"
-            try:
-                await validate_safe_url_async(b_url)
-                rb = await client.get(
-                    b_url,
-                    headers={
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                    },
-                )
-                if rb.status_code == 200:
-                    blocks = re.findall(
-                        r'<li\s+class="b_algo"[^>]*>(.*?)</li>',
-                        rb.text[:260000],
-                        re.IGNORECASE | re.DOTALL,
-                    )
-                    for blk in blocks[:6]:
-                        m_a = re.search(
-                            r'<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
-                            blk,
-                            re.IGNORECASE | re.DOTALL,
-                        )
-                        if m_a:
-                            t_title = re.sub(
-                                r"<[^>]+>", " ", html_lib.unescape(m_a.group(2))
-                            ).strip()
-                            t_href = html_lib.unescape(m_a.group(1)).strip()
-                            if t_href.startswith(("http://", "https://")):
-                                web_matches.append(
-                                    {"title": t_title[:140], "url": t_href, "source": "Bing Index"}
-                                )
-            except Exception:
-                pass
-
-        # 3. Opt-in ephemeral 60-min public relay so Google Lens, Yandex, Bing Visual, TinEye, SauceNAO & ImgOps open pre-filled!
-        if enable_public_relay:
-            try:
-                relay_url = "https://tmpfiles.org/api/v1/upload"
-                await validate_safe_url_async(relay_url)
+    async def _upload_relay() -> str | None:
+        if not enable_public_relay:
+            return None
+        try:
+            relay_url = "https://tmpfiles.org/api/v1/upload"
+            await validate_safe_url_async(relay_url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                headers={"User-Agent": "OpenTrace-OSINT/1.0 (public-osint)"},
+            ) as client:
                 up_r = await client.post(
                     relay_url,
                     files={"file": (fname, raw, file.content_type or "image/jpeg")},
@@ -331,18 +425,33 @@ async def reverse_image_upload(
                 if up_r.status_code == 200:
                     raw_u = str(((up_r.json().get("data") or {}).get("url")) or "")
                     if raw_u.startswith("https://tmpfiles.org/"):
-                        ephemeral_url = raw_u.replace(
-                            "https://tmpfiles.org/", "https://tmpfiles.org/dl/", 1
-                        )
-                        serpapi_res = await serpapi_reverse_image_search(ephemeral_url)
-            except Exception:
-                ephemeral_url = None
+                        return raw_u.replace("https://tmpfiles.org/", "https://tmpfiles.org/dl/", 1)
+        except Exception:
+            return None
+        return None
+
+    # Run Bing Visual Search (direct image bytes), Wikimedia SHA-1, and optional ephemeral relay in parallel!
+    bing_visual, wikimedia_matches, ephemeral_url = await asyncio.gather(
+        _run_bing_visual_search(
+            image_bytes=raw,
+            filename=fname,
+            content_type=file.content_type or "image/jpeg",
+        ),
+        _query_wikimedia(),
+        _upload_relay(),
+    )
+
+    if ephemeral_url:
+        serpapi_res = await serpapi_reverse_image_search(ephemeral_url)
+
+    visual_matches = bing_visual["exact_matches"] + bing_visual["similar_matches"]
 
     return {
         "filename": fname,
         "size_bytes": len(raw),
         "provenance": provenance,
         "ephemeral_public_url": ephemeral_url,
+        "detected_subject": bing_visual["detected_subject"],
         "hashes": {
             "sha256": sha256_hex,
             "sha1": sha1_hex,
@@ -350,8 +459,11 @@ async def reverse_image_upload(
             "dhash": meta.get("dhash"),
         },
         "metadata": meta,
+        "visual_matches": visual_matches,
+        "exact_matches_count": len(bing_visual["exact_matches"]),
+        "similar_matches_count": len(bing_visual["similar_matches"]),
         "wikimedia_matches": wikimedia_matches,
-        "web_matches": web_matches,
+        "web_matches": [],
         "serpapi": serpapi_res,
         "upload_engines": _build_expanded_visual_engines(ephemeral_url),
     }
