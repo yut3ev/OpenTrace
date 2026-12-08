@@ -545,3 +545,186 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;backg
 @media(max-width:960px){.signin-shell{grid-template-columns:minmax(0,1fr)}.signin-form-side{grid-row:1;min-height:70vh;padding:54px 24px 42px}.signin-story{grid-row:2;min-height:auto;padding:26px 24px 32px;border-top:1px solid rgba(255,255,255,.09);border-right:0}.signin-radar-card,.signin-feature-list{display:none}.signin-intro{margin-top:0}}
 @media(max-width:640px){.signin-form-side{min-height:78vh;padding:42px 20px 36px}.signin-form h1{font-size:28px}.signin-options{font-size:12.5px}.signin-story{gap:16px;padding:22px 20px 28px}.signin-headline{font-size:34px}.signin-lead{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.signin-spinner{animation:none}}
+
+/* ===== Register Live Provisioning Card & Tactile Form Animations ===== */
+.reg-live-card {
+  background: linear-gradient(180deg, rgba(10, 22, 27, 0.92), rgba(6, 13, 17, 0.96));
+  border: 1px solid rgba(45, 212, 191, 0.22);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38);
+}
+.reg-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--mut);
+}
+.reg-live-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.reg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ac);
+  box-shadow: 0 0 10px var(--ac);
+  animation: regPulse 2s ease-in-out infinite;
+}
+.reg-dot.ready {
+  background: var(--ok);
+  box-shadow: 0 0 12px var(--ok);
+}
+@keyframes regPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+.reg-live-pct {
+  color: var(--ac);
+  font-weight: 700;
+  font-size: 12px;
+}
+.reg-progress-track {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+.reg-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #18c9ee, #2dd4bf, #4ade80);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.55);
+}
+.reg-steps {
+  display: grid;
+  gap: 8px;
+}
+.reg-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: rgba(255, 255, 255, 0.015);
+  transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease;
+}
+.reg-step.active {
+  border-color: rgba(45, 212, 191, 0.55);
+  background: rgba(45, 212, 191, 0.07);
+  transform: translateX(4px);
+}
+.reg-step.done {
+  border-color: rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.05);
+}
+.reg-step-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mut);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(0, 0, 0, 0.25);
+  transition: all 0.25s ease;
+}
+.reg-step.active .reg-step-badge {
+  color: var(--ac);
+  border-color: var(--ac);
+}
+.reg-step.done .reg-step-badge {
+  color: #041014;
+  background: var(--ok);
+  border-color: var(--ok);
+  animation: regPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes regPop {
+  0% { transform: scale(0.75); }
+  65% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.reg-step-body {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.reg-step-body b {
+  font-size: 13px;
+  color: var(--ink);
+}
+.reg-step-body small {
+  font-size: 11.5px;
+  color: var(--mut);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reg-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+.reg-specs-grid div {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+  border-radius: 8px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.reg-specs-grid b {
+  display: block;
+  font-size: 15px;
+  color: var(--ac);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.reg-specs-grid span {
+  font-size: 10px;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.reg-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reg-valid-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ok);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  animation: regPop 0.28s ease;
+}
+.reg-str-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.reg-str-lbl.s1 { color: var(--bad); }
+.reg-str-lbl.s2 { color: var(--warn); }
+.reg-str-lbl.s3 { color: var(--ac); }
+.reg-str-lbl.s4 { color: var(--ok); }
+.signin-input.is-valid {
+  border-color: rgba(74, 222, 128, 0.45);
+}
+.signin-submit.is-ready {
+  box-shadow: 0 0 26px rgba(45, 212, 191, 0.42);
+}

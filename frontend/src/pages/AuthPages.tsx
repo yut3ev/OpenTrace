@@ -5,11 +5,11 @@ import { RadarSvg } from "../components/RadarSvg";
 import type { User } from "../types";
 
 const AUTH_RADAR_NODES = [
-  { x: 188, y: 115, c: "#2dd4bf", t: "Social & Dev", u: "118+ NETWORKS" },
-  { x: 332, y: 115, c: "#60a5fa", t: "Email & DNS", u: "MAIL & RECORDS" },
-  { x: 378, y: 254, c: "#f5a524", t: "Telephony", u: "E.164" },
-  { x: 260, y: 340, c: "#a78bfa", t: "Passive Keys", u: "PUBLIC CRYPTO" },
-  { x: 142, y: 254, c: "#4ade80", t: "Research", u: "PUBLICATIONS" },
+  { x: 188, y: 115, c: "#2dd4bf", t: "Social & Dev", u: "868 NETWORKS" },
+  { x: 332, y: 115, c: "#60a5fa", t: "Email & DNS", u: "44 SOURCES" },
+  { x: 378, y: 254, c: "#f5a524", t: "Telephony", u: "20 ADAPTERS" },
+  { x: 260, y: 340, c: "#a78bfa", t: "Threat Intel", u: "148 SOURCES" },
+  { x: 142, y: 254, c: "#4ade80", t: "Research", u: "26 SOURCES" },
 ];
 
 const AUTH_RADAR_POINTS = [324, 36, 108, 180, 252].flatMap((bearing, cluster) =>
@@ -34,38 +34,38 @@ const AUTH_RADAR_POINTS = [324, 36, 108, 180, 252].flatMap((bearing, cluster) =>
 const AUTH_CLUSTERS = [
   {
     name: "Social & Dev Footprint",
-    summary: "118+ Networks",
-    description: "Profile existence checks, handle normalization and developer platforms.",
+    summary: "868 Networks",
+    description: "1,121 username adapters across GitHub, Reddit, Sherlock, Maigret, WhatsMyName & Social Intel.",
     color: "#2dd4bf",
-    chips: ["github", "gitlab", "npm", "pypi", "reddit", "+ more"],
+    chips: ["github", "gitlab", "npm", "pypi", "reddit", "telegram"],
   },
   {
     name: "Email & DNS Telemetry",
-    summary: "Mail & Records",
-    description: "MX, SPF, DKIM and DMARC records, mail providers and public domain signals.",
+    summary: "44 Sources",
+    description: "Avatar waterfall, activity hours, Gmail/Yahoo/Yandex/Microsoft profiling, PGP keys & BIMI/DMARC.",
     color: "#60a5fa",
-    chips: ["mx", "spf", "dkim", "dmarc", "whois", "rdap"],
+    chips: ["avatar", "activity", "pgp", "bimi", "saas-txt", "calendar"],
   },
   {
     name: "Telephony & Carrier",
-    summary: "E.164 Specs",
-    description: "Number normalization, carrier prefixes, number type and timezone metadata.",
+    summary: "20 Adapters",
+    description: "E.164 normalization, carrier prefixes, timezone inference, messaging bridge & exposure timeline.",
     color: "#f5a524",
-    chips: ["e164", "prefix", "region", "type", "timezone"],
+    chips: ["e164", "carrier", "hlr", "timezone", "timeline"],
   },
   {
-    name: "Passive Keyrings & Certs",
-    summary: "Public Crypto",
-    description: "Public key servers, certificate transparency and passive crypto records.",
+    name: "Threat-Intel Directory",
+    summary: "148 Sources",
+    description: "56 ransomware groups, 92 breach channels & 8 infostealer families (strictly metadata-only).",
     color: "#a78bfa",
-    chips: ["crt.sh", "pgp", "wkd", "keybase", "ocsp"],
+    chips: ["ransomware", "breaches", "stealers", "crt.sh", "stix-2.1"],
   },
   {
     name: "Scholarly & Academia",
-    summary: "Publications",
-    description: "Public author identifiers, publications and citation indexes.",
+    summary: "26 Sources",
+    description: "ORCID researchers, CrossRef citations, arXiv preprints, OpenAlex & corporate officer registries.",
     color: "#4ade80",
-    chips: ["orcid", "crossref", "openalex", "arxiv", "dblp"],
+    chips: ["orcid", "crossref", "openalex", "arxiv", "wayback"],
   },
 ];
 
@@ -358,21 +358,85 @@ export function RegisterPage({
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [serverErr, setServerErr] = useState("");
+  const [focusedField, setFocusedField] = useState<
+    "name" | "email" | "password" | "confirm" | "policy" | null
+  >(null);
 
+  const nameValid = /^[A-Za-z0-9_.\- ]{2,48}$/.test(name.trim());
+  const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
   const strength =
     (password.length >= 8 ? 1 : 0) +
     (/[A-Z]/.test(password) ? 1 : 0) +
     (/\d/.test(password) ? 1 : 0) +
     (/[^A-Za-z0-9]/.test(password) ? 1 : 0);
+  const pwValid = password.length >= 8 && confirm === password && confirm.length > 0;
+
+  const detectedProvider = (() => {
+    const dom = email.trim().toLowerCase().split("@")[1] || "";
+    if (!dom) return "";
+    if (dom === "gmail.com" || dom === "googlemail.com") return "Google / Gmail";
+    if (dom.includes("yahoo") || dom === "ymail.com" || dom === "rocketmail.com") return "Yahoo Mail";
+    if (dom.includes("yandex") || dom === "ya.ru") return "Yandex Mail";
+    if (dom.includes("outlook") || dom.includes("hotmail") || dom.includes("live.") || dom === "msn.com")
+      return "Microsoft";
+    if (dom.includes("proton") || dom === "pm.me") return "Proton Mail";
+    if (dom === "icloud.com" || dom === "me.com") return "Apple iCloud";
+    return dom;
+  })();
+
+  const readinessSteps = [
+    {
+      num: "01",
+      label: "Analyst Identity",
+      done: nameValid,
+      active: focusedField === "name",
+      detail: name.trim() ? `@${name.trim().replace(/\s+/g, "_").toLowerCase()}` : "Awaiting analyst handle",
+    },
+    {
+      num: "02",
+      label: "Account Routing",
+      done: emailValid,
+      active: focusedField === "email",
+      detail: emailValid ? `${detectedProvider || "Verified domain"}` : "Enter workspace email",
+    },
+    {
+      num: "03",
+      label: "Vault Passphrase",
+      done: pwValid,
+      active: focusedField === "password" || focusedField === "confirm",
+      detail: pwValid
+        ? strength >= 4
+          ? "Hardened key matched"
+          : strength >= 3
+            ? "Strong key matched"
+            : "Passphrase matched"
+        : password.length > 0
+          ? confirm.length > 0 && confirm !== password
+            ? "Confirmation mismatch"
+            : "Confirm passphrase to lock"
+          : "Min. 8 characters",
+    },
+    {
+      num: "04",
+      label: "Safe Harbor Clearance",
+      done: accepted,
+      active: focusedField === "policy",
+      detail: accepted ? "Lawful public-source scope confirmed" : "Confirm ethics & scope",
+    },
+  ];
+
+  const completedCount = readinessSteps.filter((s) => s.done).length;
+  const readinessPct = Math.round((completedCount / readinessSteps.length) * 100);
+  const strengthLabels = ["", "Weak", "Fair", "Strong", "Hardened"];
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setServerErr("");
     const nextErrs: Record<string, string> = {};
-    if (!/^[A-Za-z0-9_.\- ]{2,48}$/.test(name.trim())) {
+    if (!nameValid) {
       nextErrs.name = "2–48 characters (letters, numbers, spaces or underscores)";
     }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+    if (!emailValid) {
       nextErrs.email = "Enter a valid email address";
     }
     if (password.length < 8) {
@@ -404,91 +468,179 @@ export function RegisterPage({
   }
 
   return (
-    <section className="page on" id="p-register">
-      <div className="auth">
-        <div className="L2">
-          <div className="tag ac" style={{ alignSelf: "flex-start" }}>
-            FREE FOREVER · NO PAID KEYS
+    <section className="page on signin-page reg-page" id="p-register">
+      <div className="signin-shell">
+        <div className="signin-story">
+          <div
+            className="signin-brand"
+            aria-label="OpenTrace OSINT"
+            style={{ cursor: "pointer" }}
+            onClick={() => onNavigate("home")}
+          >
+            <LogoMark width={30} height={30} />
+            <span>
+              OpenTrace <em>OSINT</em>
+            </span>
           </div>
-          <h2>
-            Create your
-            <br />
-            <span style={{ color: "var(--ac)" }}>isolated workspace.</span>
-          </h2>
-          <p>Your investigations are visible only to you and can be deleted at any time.</p>
-          <ul>
+
+          <div className="signin-intro">
+            <h2 className="signin-headline">
+              Provision your
+              <br />
+              <span>isolated workspace.</span>
+            </h2>
+            <p className="signin-lead">
+              Dedicated single-tenant storage for multi-source investigations, interactive dossiers,
+              and cryptographic evidence provenance.
+            </p>
+          </div>
+
+          <div className="reg-live-card" aria-live="polite">
+            <div className="reg-live-head">
+              <div className="reg-live-title">
+                <i className={`reg-dot ${readinessPct === 100 ? "ready" : ""}`} />
+                <span>WORKSPACE PROVISIONING</span>
+              </div>
+              <span className="reg-live-pct">{readinessPct}%</span>
+            </div>
+
+            <div className="reg-progress-track">
+              <div className="reg-progress-fill" style={{ width: `${readinessPct}%` }} />
+            </div>
+
+            <div className="reg-steps">
+              {readinessSteps.map((step) => (
+                <div
+                  key={step.num}
+                  className={`reg-step ${step.done ? "done" : ""} ${step.active ? "active" : ""}`}
+                >
+                  <span className="reg-step-badge">
+                    {step.done ? <Icon name="check" /> : step.num}
+                  </span>
+                  <div className="reg-step-body">
+                    <b>{step.label}</b>
+                    <small>{step.detail}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="reg-specs-grid">
+              <div>
+                <b>1,241</b>
+                <span>OSINT Adapters</span>
+              </div>
+              <div>
+                <b>44</b>
+                <span>Email Sources</span>
+              </div>
+              <div>
+                <b>148</b>
+                <span>Threat Sources</span>
+              </div>
+              <div>
+                <b>AES-256</b>
+                <span>BYOK Vault</span>
+              </div>
+            </div>
+          </div>
+
+          <ul className="signin-feature-list">
             <li>
-              <Icon name="check" /> 1,180+ public source adapters, zero API keys
+              <Icon name="lock" /> Per-analyst tenant isolation with anti-enumeration 404 safeguards
             </li>
             <li>
-              <Icon name="check" /> JSON, CSV, GraphML and standalone HTML report exports
+              <Icon name="file" /> Interactive HTML dossiers, STIX 2.1, GraphML, CSV &amp; SHA-256 custody
             </li>
             <li>
-              <Icon name="check" /> Immediate account deletion on request
+              <Icon name="shield" /> Immediate account &amp; investigation erasure on request
             </li>
           </ul>
         </div>
 
-        <div className="R2">
-          <form className="fcard" id="rform" onSubmit={handleSubmit} noValidate>
+        <div className="signin-form-side">
+          <form className="signin-form reg-form" id="rform" onSubmit={handleSubmit} noValidate>
             <h1>Create account</h1>
-            <p className="sub">It takes less than a minute.</p>
+            <p className="signin-form-subtitle">
+              Configure your analyst credentials to initialize your workspace.
+            </p>
 
             {serverErr && (
-              <div
-                className="err"
-                style={{
-                  display: "block",
-                  marginBottom: 16,
-                  padding: "10px 12px",
-                  border: "1px solid rgba(248,113,113,.4)",
-                  background: "rgba(248,113,113,.08)",
-                }}
-              >
+              <div className="signin-server-error" role="alert">
                 {serverErr}
               </div>
             )}
 
-            <div className={`field ${errs.name ? "bad" : ""}`} id="rf1">
-              <span className="lbl">Username / Analyst Name</span>
+            <div className={`signin-field ${errs.name ? "is-bad" : ""}`} id="rf1">
+              <div className="reg-label-row">
+                <label htmlFor="ru">Username / Analyst Name</label>
+                {nameValid && <span className="reg-valid-pill">✓ Valid</span>}
+              </div>
               <input
-                className="in"
+                className={`signin-input ${errs.name ? "is-invalid" : nameValid ? "is-valid" : ""}`}
                 id="ru"
                 autoComplete="username"
                 placeholder="analyst01"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onFocus={() => setFocusedField("name")}
+                onBlur={() => setFocusedField(null)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (errs.name) setErrs((p) => ({ ...p, name: "" }));
+                }}
               />
-              <span className="err">{errs.name}</span>
+              {errs.name && <span className="signin-field-error">{errs.name}</span>}
             </div>
 
-            <div className={`field ${errs.email ? "bad" : ""}`} id="rf2">
-              <span className="lbl">Email</span>
+            <div className={`signin-field ${errs.email ? "is-bad" : ""}`} id="rf2">
+              <div className="reg-label-row">
+                <label htmlFor="re">Email</label>
+                {emailValid && (
+                  <span className="reg-valid-pill">✓ {detectedProvider || "Valid"}</span>
+                )}
+              </div>
               <input
-                className="in"
+                className={`signin-input ${errs.email ? "is-invalid" : emailValid ? "is-valid" : ""}`}
                 id="re"
                 type="email"
                 autoComplete="email"
+                spellCheck={false}
                 placeholder="analyst@example.org"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onFocus={() => setFocusedField("email")}
+                onBlur={() => setFocusedField(null)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errs.email) setErrs((p) => ({ ...p, email: "" }));
+                }}
               />
-              <span className="err">{errs.email}</span>
+              {errs.email && <span className="signin-field-error">{errs.email}</span>}
             </div>
 
-            <div className={`field ${errs.password ? "bad" : ""}`} id="rf3">
-              <span className="lbl">Password</span>
-              <div className="pw">
+            <div className={`signin-field ${errs.password ? "is-bad" : ""}`} id="rf3">
+              <div className="reg-label-row">
+                <label htmlFor="rp">Password</label>
+                {strength > 0 && (
+                  <span className={`reg-str-lbl s${strength}`}>{strengthLabels[strength]}</span>
+                )}
+              </div>
+              <div className="signin-password-wrap">
                 <input
-                  className="in"
+                  className={`signin-input signin-password-input ${errs.password ? "is-invalid" : password.length >= 8 ? "is-valid" : ""}`}
                   id="rp"
                   type={showPw ? "text" : "password"}
                   autoComplete="new-password"
                   placeholder="At least 8 characters"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={() => setFocusedField("password")}
+                  onBlur={() => setFocusedField(null)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errs.password) setErrs((p) => ({ ...p, password: "" }));
+                  }}
                 />
                 <button
+                  className="signin-eye-button"
                   type="button"
                   aria-label={showPw ? "Hide password" : "Show password"}
                   onClick={() => setShowPw((v) => !v)}
@@ -501,54 +653,86 @@ export function RegisterPage({
                   <i key={k} className={k < strength ? "on" : ""} />
                 ))}
               </div>
-              <span className="err">{errs.password}</span>
+              {errs.password && <span className="signin-field-error">{errs.password}</span>}
             </div>
 
-            <div className={`field ${errs.confirm ? "bad" : ""}`} id="rf4">
-              <span className="lbl">Confirm password</span>
+            <div className={`signin-field ${errs.confirm ? "is-bad" : ""}`} id="rf4">
+              <div className="reg-label-row">
+                <label htmlFor="rc">Confirm password</label>
+                {pwValid && <span className="reg-valid-pill">✓ Matched</span>}
+              </div>
               <input
-                className="in"
+                className={`signin-input ${errs.confirm ? "is-invalid" : pwValid ? "is-valid" : ""}`}
                 id="rc"
                 type="password"
                 autoComplete="new-password"
                 placeholder="Repeat password"
                 value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
+                onFocus={() => setFocusedField("confirm")}
+                onBlur={() => setFocusedField(null)}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  if (errs.confirm) setErrs((p) => ({ ...p, confirm: "" }));
+                }}
               />
-              <span className="err">{errs.confirm}</span>
+              {errs.confirm && <span className="signin-field-error">{errs.confirm}</span>}
             </div>
 
-            <div className={`field ${errs.accepted ? "bad" : ""}`} id="rf5">
-              <label className="chk">
+            <div className={`signin-field ${errs.accepted ? "is-bad" : ""}`} id="rf5">
+              <label
+                className="signin-remember"
+                style={{ alignItems: "flex-start", lineHeight: 1.45 }}
+                onMouseEnter={() => setFocusedField("policy")}
+                onMouseLeave={() => setFocusedField(null)}
+              >
                 <input
                   type="checkbox"
                   id="rt"
+                  style={{ marginTop: 3 }}
                   checked={accepted}
-                  onChange={(e) => setAccepted(e.target.checked)}
+                  onChange={(e) => {
+                    setAccepted(e.target.checked);
+                    if (errs.accepted) setErrs((p) => ({ ...p, accepted: "" }));
+                  }}
                 />
                 <span>
                   I will use OpenTrace for lawful purposes and have read the{" "}
-                  <a style={{ color: "var(--ac)", cursor: "pointer" }} onClick={() => onNavigate("ethics")}>
+                  <button
+                    type="button"
+                    className="signin-text-link"
+                    onClick={() => onNavigate("ethics")}
+                  >
                     Safe Harbor &amp; Ethics Policy
-                  </a>
+                  </button>
                   .
                 </span>
               </label>
-              <span className="err">{errs.accepted}</span>
+              {errs.accepted && <span className="signin-field-error">{errs.accepted}</span>}
             </div>
 
-            <button className="btn pri" style={{ width: "100%", padding: 14 }} disabled={busy}>
+            <button
+              className={`signin-submit ${readinessPct === 100 ? "is-ready" : ""}`}
+              type="submit"
+              disabled={busy}
+            >
               {busy ? (
                 <>
-                  <span className="spin" /> Creating account…
+                  <span className="signin-spinner" aria-hidden="true" /> Provisioning workspace…
                 </>
               ) : (
-                "Create account"
+                "Create workspace"
               )}
             </button>
 
-            <p className="alt">
-              Already have an account? <a onClick={() => onNavigate("login")}>Sign in</a>
+            <p className="signin-alt">
+              Already have an account?{" "}
+              <button
+                className="signin-text-link"
+                type="button"
+                onClick={() => onNavigate("login")}
+              >
+                Sign in
+              </button>
             </p>
           </form>
         </div>
