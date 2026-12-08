@@ -624,18 +624,29 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ image_url, run_serpapi }),
       }),
-    reverseImageUpload: async (file: File) => {
+    reverseImageUpload: async (file: File, enablePublicRelay = true) => {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch(`${API_PREFIX}/analytics/reverse-image-upload`, {
-        method: "POST",
-        body: form,
-        credentials: "include",
-      });
+      const res = await fetch(
+        `${API_PREFIX}/analytics/reverse-image-upload?enable_public_relay=${enablePublicRelay ? "true" : "false"}`,
+        {
+          method: "POST",
+          body: form,
+          credentials: "include",
+        }
+      );
       if (!res.ok) throw new Error(`Image upload analysis failed (${res.status})`);
       return res.json() as Promise<{
         filename: string;
         size_bytes: number;
+        provenance?: {
+          platform?: string;
+          photo_id?: string;
+          direct_url?: string;
+          captured_date?: string;
+          detail?: string;
+        };
+        ephemeral_public_url?: string | null;
         hashes: {
           sha256: string;
           sha1: string;
@@ -649,6 +660,21 @@ export const api = {
           image_url: string;
           timestamp: string;
         }>;
+        web_matches?: Array<{
+          title: string;
+          url: string;
+          source: string;
+        }>;
+        serpapi?: {
+          configured?: boolean;
+          reason?: string;
+          visual_matches?: Array<{
+            title?: string;
+            source?: string;
+            link?: string;
+            thumbnail?: string;
+          }>;
+        } | null;
         upload_engines: Record<string, string>;
       }>;
     },

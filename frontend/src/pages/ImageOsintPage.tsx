@@ -12,6 +12,11 @@ const ENGINE_META: Record<string, { label: string; desc: string; color: string }
     desc: "Web pages, social profiles, landmarks & exact visual matches",
     color: "#38bdf8",
   },
+  google_images: {
+    label: "Google Reverse Image",
+    desc: "Classic Google Image exact & similar web matches",
+    color: "#60a5fa",
+  },
   yandex: {
     label: "Yandex Images",
     desc: "Strongest face, avatar & cross-web visual matching engine",
@@ -42,10 +47,55 @@ const ENGINE_META: Record<string, { label: string; desc: string; color: string }
     desc: "Artwork, avatars, illustrations & social media uploads",
     color: "#f59e0b",
   },
+  yahoo_images: {
+    label: "Yahoo Images",
+    desc: "Yahoo global web image index",
+    color: "#c084fc",
+  },
+  imgops_meta: {
+    label: "ImgOps (20+ Engines)",
+    desc: "Meta-aggregator launching 20+ reverse image & forensic tools in 1 hub",
+    color: "#34d399",
+  },
+  iqdb: {
+    label: "IQDB",
+    desc: "Multi-service visual similarity index",
+    color: "#fb923c",
+  },
+  karmadecay_reddit: {
+    label: "KarmaDecay (Reddit)",
+    desc: "Finds where this image was posted across Reddit",
+    color: "#f97316",
+  },
   baidu_image: {
     label: "Baidu Visual",
     desc: "Asia-Pacific & global web image index",
     color: "#60a5fa",
+  },
+  sogou_visual: {
+    label: "Sogou Visual",
+    desc: "Chinese & international web visual match engine",
+    color: "#818cf8",
+  },
+  copyseeker: {
+    label: "CopySeeker",
+    desc: "Exact web duplicate & republished image tracker",
+    color: "#2dd4bf",
+  },
+  lenso_ai: {
+    label: "Lenso.ai",
+    desc: "AI visual & people/places reverse image finder",
+    color: "#38bdf8",
+  },
+  pimeyes: {
+    label: "PimEyes",
+    desc: "Public web face/photo appearance index",
+    color: "#f43f5e",
+  },
+  facecheck_id: {
+    label: "FaceCheck.ID",
+    desc: "Social & public web photo search engine",
+    color: "#ec4899",
   },
 };
 
@@ -54,6 +104,7 @@ export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const [imageUrl, setImageUrl] = useState("");
   const [runSerpApi, setRunSerpApi] = useState(true);
+  const [enableRelay, setEnableRelay] = useState(true);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -61,9 +112,23 @@ export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
   const [uploadRes, setUploadRes] = useState<{
     filename: string;
     size_bytes: number;
+    provenance?: {
+      platform?: string;
+      photo_id?: string;
+      direct_url?: string;
+      captured_date?: string;
+      detail?: string;
+    };
+    ephemeral_public_url?: string | null;
     hashes: { sha256: string; sha1: string; md5: string; dhash?: string | null };
     metadata: Record<string, unknown>;
     wikimedia_matches: Array<{ title: string; url: string; image_url: string; timestamp: string }>;
+    web_matches?: Array<{ title: string; url: string; source: string }>;
+    serpapi?: {
+      configured?: boolean;
+      reason?: string;
+      visual_matches?: Array<{ title?: string; source?: string; link?: string; thumbnail?: string }>;
+    } | null;
     upload_engines: Record<string, string>;
   } | null>(null);
 
@@ -92,15 +157,21 @@ export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
     setBusy(true);
     try {
       const [up, foren] = await Promise.all([
-        api.analytics.reverseImageUpload(file),
+        api.analytics.reverseImageUpload(file, enableRelay),
         api.geoint.mediaForensics(file).catch(() => null),
       ]);
       setUploadRes(up);
       if (foren) setForensicsRes(foren as Record<string, unknown>);
+      const liveHits =
+        up.wikimedia_matches.length +
+        (up.web_matches?.length || 0) +
+        (up.serpapi?.visual_matches?.length || 0);
       onToast(
-        up.wikimedia_matches.length > 0
-          ? `Image analyzed — ${up.wikimedia_matches.length} exact Wikimedia match(es) found!`
-          : "Image analyzed — EXIF, GPS, hashes & reverse search engines ready"
+        liveHits > 0
+          ? `Image analyzed — ${liveHits} live match(es) + 16 pre-filled visual engines ready!`
+          : up.ephemeral_public_url
+            ? "Image indexed — 16+ reverse search engines (Yandex, Google Lens, Bing, TinEye, ImgOps) pre-filled & ready!"
+            : "Image analyzed — EXIF, GPS, hashes & visual engines ready"
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Image analysis failed");
@@ -236,8 +307,20 @@ export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
                 {busy ? "Analyzing image & scanning visual fingerprints..." : "Drop an image here or click to upload"}
               </h3>
               <p className="mut" style={{ fontSize: 13 }}>
-                Supports JPG, PNG, WebP, GIF (up to 25 MB) · Extracts EXIF, GPS, dHash, SHA-256, tampering checks &amp; reverse search
+                Supports JPG, PNG, WebP, GIF (up to 25 MB) · Extracts CDN Platform/Photo ID, EXIF, GPS, dHash, SHA-256 &amp; pre-fills 16+ visual engines (Google Lens, Yandex, Bing, Yahoo, TinEye, ImgOps 20+)
               </p>
+              <label
+                className="row mut"
+                style={{ justifyContent: "center", gap: 8, marginTop: 12, fontSize: 12, cursor: "pointer" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  checked={enableRelay}
+                  onChange={(e) => setEnableRelay(e.target.checked)}
+                />
+                Auto-prepare temporary 60-min link so Google Lens, Yandex, Bing, TinEye &amp; ImgOps search this exact photo in 1 click
+              </label>
             </div>
           ) : (
             <form onSubmit={handleUrlSearch} style={{ display: "grid", gap: 12 }}>
@@ -388,11 +471,78 @@ export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
             )}
           </div>
 
-          {/* Right Column: Reverse Image Search Engines & Live Matches */}
+          {/* Right Column: Provenance, Live Matches & 16+ Pre-Filled Reverse Search Engines */}
           <div style={{ display: "grid", gap: 18 }}>
-            {/* Live SerpAPI Google Lens Matches */}
-            {urlRes?.serpapi && (() => {
-              const lensMatches = urlRes.serpapi.visual_matches || urlRes.serpapi.matches || [];
+            {/* Detected Platform / CDN Filename Provenance (e.g. Facebook Photo ID!) */}
+            {uploadRes?.provenance && uploadRes.provenance.platform && (
+              <div className="pan" style={{ borderColor: "rgba(45,212,191,0.4)" }}>
+                <div className="ph">
+                  <h3>Detected Platform Origin</h3>
+                  <span className="tag ok">{uploadRes.provenance.platform}</span>
+                </div>
+                <div className="pb" style={{ display: "grid", gap: 10 }}>
+                  <p style={{ fontSize: 13, margin: 0 }}>{uploadRes.provenance.detail}</p>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    {uploadRes.provenance.photo_id && (
+                      <span className="tag m">Photo ID: {uploadRes.provenance.photo_id}</span>
+                    )}
+                    {uploadRes.provenance.captured_date && (
+                      <span className="tag m">Date: {uploadRes.provenance.captured_date}</span>
+                    )}
+                    {uploadRes.provenance.direct_url && (
+                      <a
+                        href={uploadRes.provenance.direct_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn sm pri"
+                        style={{ textDecoration: "none" }}
+                      >
+                        Open Original Post / Photo ↗
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Live Web Matches (Bing Index on Photo ID / Filename) */}
+            {uploadRes?.web_matches && uploadRes.web_matches.length > 0 && (
+              <div className="pan">
+                <div className="ph">
+                  <h3>Live Web &amp; Social Index Matches</h3>
+                  <span className="tag ok">{uploadRes.web_matches.length} found</span>
+                </div>
+                <div className="pb" style={{ display: "grid", gap: 8 }}>
+                  {uploadRes.web_matches.map((wm, idx) => (
+                    <a
+                      key={idx}
+                      href={wm.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        display: "block",
+                        padding: 10,
+                        borderRadius: 8,
+                        border: "1px solid var(--line)",
+                        background: "var(--pan2)",
+                        textDecoration: "none",
+                        color: "inherit",
+                      }}
+                    >
+                      <b style={{ display: "block", fontSize: 13 }}>{wm.title}</b>
+                      <div className="m mut" style={{ fontSize: 11.5, wordBreak: "break-all" }}>
+                        {wm.url}
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Live SerpAPI Google Lens Matches (URL OR Uploaded Photo!) */}
+            {(urlRes?.serpapi || uploadRes?.serpapi) && (() => {
+              const serp = urlRes?.serpapi || uploadRes?.serpapi;
+              const lensMatches = serp?.visual_matches || [];
               return (
               <div className="pan">
                 <div className="ph">
@@ -437,8 +587,8 @@ export function ImageOsintPage({ onToast }: ImageOsintPageProps) {
                       </a>
                     ))
                   ) : (
-                    <div className="mut" style={{ fontSize: 13 }}>
-                      {urlRes.serpapi.reason || "Add SERPAPI_API_KEY in Vault for live inline Google Lens results, or use the direct visual search engines below."}
+                    <div className="mut" style={{ fontSize: 12.5 }}>
+                      {serp?.reason || "Add SERPAPI_API_KEY in Vault for live inline Google Lens results, or click any pre-filled engine below (Yandex, Google Lens, Bing, TinEye, ImgOps 20+) to view matches immediately."}
                     </div>
                   )}
                 </div>

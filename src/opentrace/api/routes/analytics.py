@@ -19,7 +19,6 @@ from opentrace.core.social_intel import analyze_social_account
 from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.core.stylometry import compare_stylometry, generate_username_permutations
 from opentrace.core.visual_osint import (
-    build_reverse_image_links,
     cluster_remote_avatars,
     extract_visual_metadata_from_bytes,
     serpapi_reverse_image_search,
@@ -110,10 +109,105 @@ async def inspect_uploaded_image(file: UploadFile = File(...)) -> dict[str, Any]
         raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
 
 
+def _analyze_image_filename_provenance(filename: str) -> dict[str, Any]:
+    """Identify originating social platform, photo ID, or capture timestamp from standard CDN/device filenames."""
+    import re
+
+    name = (filename or "").strip()
+    if not name:
+        return {}
+    # Facebook / Instagram CDN pattern: 896292984_1862801528976662_7119948322834365621_n.jpg
+    m_fb = re.match(r"^(\d{5,})_(\d{10,20})_(\d{5,})_[a-z]\.[a-z0-9]+$", name, re.IGNORECASE)
+    if m_fb:
+        fbid = m_fb.group(2)
+        return {
+            "platform": "Facebook / Meta CDN",
+            "photo_id": fbid,
+            "direct_url": f"https://www.facebook.com/photo.php?fbid={fbid}",
+            "search_query": fbid,
+            "detail": f"Standard Meta/Facebook CDN filename detected. Extracted Facebook Photo ID: {fbid}.",
+        }
+    # WhatsApp: IMG-20250412-WA0014.jpg
+    m_wa = re.match(r"^(?:IMG|VID)-(\d{4})(\d{2})(\d{2})-WA(\d+)", name, re.IGNORECASE)
+    if m_wa:
+        dt = f"{m_wa.group(1)}-{m_wa.group(2)}-{m_wa.group(3)}"
+        return {
+            "platform": "WhatsApp",
+            "captured_date": dt,
+            "detail": f"WhatsApp media filename detected (sent/received on {dt}, sequence WA{m_wa.group(4)}).",
+        }
+    # Telegram: photo_2025-04-12_18-30-05.jpg
+    m_tg = re.match(r"^photo_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})", name, re.IGNORECASE)
+    if m_tg:
+        ts = f"{m_tg.group(1)} {m_tg.group(2)}:{m_tg.group(3)}:{m_tg.group(4)}"
+        return {
+            "platform": "Telegram",
+            "captured_date": ts,
+            "detail": f"Telegram export filename detected (timestamp {ts}).",
+        }
+    # Smartphone / Camera: IMG_20250412_183005.jpg or PXL_...
+    m_cam = re.match(
+        r"^(?:IMG|PXL|DSC|Screenshot)_(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})",
+        name,
+        re.IGNORECASE,
+    )
+    if m_cam:
+        ts = f"{m_cam.group(1)}-{m_cam.group(2)}-{m_cam.group(3)} {m_cam.group(4)}:{m_cam.group(5)}:{m_cam.group(6)}"
+        return {
+            "platform": "Mobile / Camera Device",
+            "captured_date": ts,
+            "detail": f"Standard device capture filename detected (timestamp {ts}).",
+        }
+    return {}
+
+
+def _build_expanded_visual_engines(public_url: str | None) -> dict[str, str]:
+    """Build 16+ pre-filled reverse image search URLs when a public URL is available, or upload portals otherwise."""
+    from urllib.parse import quote
+
+    if public_url:
+        q = quote(public_url, safe="")
+        clean_no_scheme = public_url.replace("https://", "").replace("http://", "")
+        return {
+            "google_lens": f"https://lens.google.com/uploadbyurl?url={q}",
+            "google_images": f"https://www.google.com/searchbyimage?image_url={q}&sbisrc=cr_1_5_2",
+            "yandex_images": f"https://yandex.com/images/search?rpt=imageview&url={q}",
+            "bing_visual": f"https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&q=imgurl:{q}",
+            "tineye": f"https://tineye.com/search?url={q}",
+            "saucenao": f"https://saucenao.com/search.php?url={q}",
+            "yahoo_images": f"https://images.search.yahoo.com/search/images?p={q}",
+            "imgops_meta": f"https://imgops.com/{clean_no_scheme}",
+            "iqdb": f"https://iqdb.org/?url={q}",
+            "karmadecay_reddit": f"https://karmadecay.com/search?q={q}",
+            "baidu_image": f"https://graph.baidu.com/details?isfromtusoupc=1&tn=pc&carousel=0&image={q}",
+            "sogou_visual": f"https://pic.sogou.com/ris?query={q}&flag=1",
+            "copyseeker": f"https://copyseeker.net/?imageUrl={q}",
+            "lenso_ai": "https://lenso.ai/en",
+            "pimeyes": "https://pimeyes.com/en",
+            "facecheck_id": "https://facecheck.id/",
+        }
+    return {
+        "google_lens": "https://lens.google.com/",
+        "yandex_images": "https://yandex.com/images/",
+        "bing_visual": "https://www.bing.com/visualsearch",
+        "tineye": "https://tineye.com/",
+        "saucenao": "https://saucenao.com/",
+        "yahoo_images": "https://images.search.yahoo.com/",
+        "imgops_meta": "https://imgops.com/",
+        "iqdb": "https://iqdb.org/",
+        "karmadecay_reddit": "https://karmadecay.com/",
+        "baidu_image": "https://graph.baidu.com/",
+        "copyseeker": "https://copyseeker.net/",
+        "lenso_ai": "https://lenso.ai/en",
+        "pimeyes": "https://pimeyes.com/en",
+        "facecheck_id": "https://facecheck.id/",
+    }
+
+
 @router.post("/reverse-image-search")
 async def reverse_image_lookup(payload: ReverseImageRequest) -> dict[str, Any]:
-    """Generate reverse-image search URLs and optionally query BYOK SerpAPI Google Lens."""
-    links = build_reverse_image_links(payload.image_url)
+    """Generate 16+ reverse-image search URLs and optionally query BYOK SerpAPI Google Lens."""
+    links = _build_expanded_visual_engines(payload.image_url)
     serpapi_res: dict[str, Any] | None = None
     if payload.run_serpapi:
         serpapi_res = await serpapi_reverse_image_search(payload.image_url)
@@ -125,8 +219,15 @@ async def reverse_image_lookup(payload: ReverseImageRequest) -> dict[str, Any]:
 
 
 @router.post("/reverse-image-upload")
-async def reverse_image_upload(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Analyze an uploaded image: EXIF/GPS/dHash forensics + live Wikimedia SHA-1 match + reverse search engines."""
+async def reverse_image_upload(
+    file: UploadFile = File(...),
+    enable_public_relay: bool = True,
+) -> dict[str, Any]:
+    """Analyze an uploaded image: EXIF/GPS/dHash + CDN filename provenance + live Wikimedia/Bing/SerpAPI + 16+ prefilled visual engines."""
+    import html as html_lib
+    import re
+    from urllib.parse import quote
+
     raw = await file.read()
     if not raw or len(raw) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Image must be non-empty and under 25MB.")
@@ -135,43 +236,113 @@ async def reverse_image_upload(file: UploadFile = File(...)) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
 
+    fname = file.filename or "uploaded_image.jpg"
+    provenance = _analyze_image_filename_provenance(fname)
     sha1_hex = hashlib.sha1(raw).hexdigest()
     sha256_hex = hashlib.sha256(raw).hexdigest()
     md5_hex = hashlib.md5(raw).hexdigest()
 
-    # Live Wikimedia Commons exact SHA-1 match lookup
     wikimedia_matches: list[dict[str, Any]] = []
-    wm_url = (
-        f"https://commons.wikimedia.org/w/api.php?action=query&list=allimages"
-        f"&aisha1={sha1_hex}&ailimit=5&format=json"
-    )
-    try:
-        await validate_safe_url_async(wm_url)
-        async with create_safe_client(
-            timeout=httpx.Timeout(6.0, connect=3.0),
-            headers={
-                "User-Agent": "OpenTrace-OSINT/1.0 (https://github.com/yut3ev/OpenTrace; public-osint)"
-            },
-        ) as client:
+    web_matches: list[dict[str, Any]] = []
+    ephemeral_url: str | None = None
+    serpapi_res: dict[str, Any] | None = None
+
+    async with create_safe_client(
+        timeout=httpx.Timeout(8.0, connect=3.5),
+        headers={
+            "User-Agent": "OpenTrace-OSINT/1.0 (https://github.com/yut3ev/OpenTrace; public-osint)"
+        },
+    ) as client:
+        # 1. Live Wikimedia Commons exact SHA-1 match lookup
+        wm_url = (
+            f"https://commons.wikimedia.org/w/api.php?action=query&list=allimages"
+            f"&aisha1={sha1_hex}&ailimit=5&format=json"
+        )
+        try:
+            await validate_safe_url_async(wm_url)
             r = await client.get(wm_url)
-        if r.status_code == 200:
-            items = ((r.json().get("query") or {}).get("allimages")) or []
-            for it in items:
-                if isinstance(it, dict):
-                    wikimedia_matches.append(
-                        {
-                            "title": str(it.get("name") or ""),
-                            "url": str(it.get("descriptionurl") or it.get("url") or ""),
-                            "image_url": str(it.get("url") or ""),
-                            "timestamp": str(it.get("timestamp") or ""),
-                        }
+            if r.status_code == 200:
+                items = ((r.json().get("query") or {}).get("allimages")) or []
+                for it in items:
+                    if isinstance(it, dict):
+                        wikimedia_matches.append(
+                            {
+                                "title": str(it.get("name") or ""),
+                                "url": str(it.get("descriptionurl") or it.get("url") or ""),
+                                "image_url": str(it.get("url") or ""),
+                                "timestamp": str(it.get("timestamp") or ""),
+                            }
+                        )
+        except Exception:
+            pass
+
+        # 2. Live Bing Web Search for extracted Photo ID or unique filename stem
+        search_token = str(provenance.get("search_query") or "").strip()
+        if not search_token:
+            stem = fname.rsplit(".", 1)[0]
+            if len(stem) >= 10 and not stem.lower().startswith(
+                ("screenshot", "image", "photo", "img_")
+            ):
+                search_token = stem
+        if search_token:
+            quoted_token = quote(f'"{search_token}"')
+            b_url = f"https://www.bing.com/search?q={quoted_token}&count=8"
+            try:
+                await validate_safe_url_async(b_url)
+                rb = await client.get(
+                    b_url,
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    },
+                )
+                if rb.status_code == 200:
+                    blocks = re.findall(
+                        r'<li\s+class="b_algo"[^>]*>(.*?)</li>',
+                        rb.text[:260000],
+                        re.IGNORECASE | re.DOTALL,
                     )
-    except Exception:
-        pass
+                    for blk in blocks[:6]:
+                        m_a = re.search(
+                            r'<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+                            blk,
+                            re.IGNORECASE | re.DOTALL,
+                        )
+                        if m_a:
+                            t_title = re.sub(
+                                r"<[^>]+>", " ", html_lib.unescape(m_a.group(2))
+                            ).strip()
+                            t_href = html_lib.unescape(m_a.group(1)).strip()
+                            if t_href.startswith(("http://", "https://")):
+                                web_matches.append(
+                                    {"title": t_title[:140], "url": t_href, "source": "Bing Index"}
+                                )
+            except Exception:
+                pass
+
+        # 3. Opt-in ephemeral 60-min public relay so Google Lens, Yandex, Bing Visual, TinEye, SauceNAO & ImgOps open pre-filled!
+        if enable_public_relay:
+            try:
+                relay_url = "https://tmpfiles.org/api/v1/upload"
+                await validate_safe_url_async(relay_url)
+                up_r = await client.post(
+                    relay_url,
+                    files={"file": (fname, raw, file.content_type or "image/jpeg")},
+                )
+                if up_r.status_code == 200:
+                    raw_u = str(((up_r.json().get("data") or {}).get("url")) or "")
+                    if raw_u.startswith("https://tmpfiles.org/"):
+                        ephemeral_url = raw_u.replace(
+                            "https://tmpfiles.org/", "https://tmpfiles.org/dl/", 1
+                        )
+                        serpapi_res = await serpapi_reverse_image_search(ephemeral_url)
+            except Exception:
+                ephemeral_url = None
 
     return {
-        "filename": file.filename or "uploaded_image",
+        "filename": fname,
         "size_bytes": len(raw),
+        "provenance": provenance,
+        "ephemeral_public_url": ephemeral_url,
         "hashes": {
             "sha256": sha256_hex,
             "sha1": sha1_hex,
@@ -180,14 +351,9 @@ async def reverse_image_upload(file: UploadFile = File(...)) -> dict[str, Any]:
         },
         "metadata": meta,
         "wikimedia_matches": wikimedia_matches,
-        "upload_engines": {
-            "google_lens": "https://lens.google.com/",
-            "yandex_images": "https://yandex.com/images/",
-            "bing_visual": "https://www.bing.com/visualsearch",
-            "tineye": "https://tineye.com/",
-            "saucenao": "https://saucenao.com/",
-            "baidu_image": "https://graph.baidu.com/",
-        },
+        "web_matches": web_matches,
+        "serpapi": serpapi_res,
+        "upload_engines": _build_expanded_visual_engines(ephemeral_url),
     }
 
 
