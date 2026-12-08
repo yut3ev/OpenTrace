@@ -580,13 +580,17 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
                       overflow: "hidden",
                     }}
                   >
-                    {detailRows.map((row, idx) => (
+                    {detailRows.map((row, idx) => {
+                      const isComplexList =
+                        Array.isArray(row.value) &&
+                        row.value.some((el) => el !== null && typeof el === "object");
+                      return (
                       <div
                         key={row.key}
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "130px minmax(0, 1fr)",
-                          gap: 10,
+                          gridTemplateColumns: isComplexList ? "minmax(0, 1fr)" : "130px minmax(0, 1fr)",
+                          gap: isComplexList ? 8 : 10,
                           padding: "9px 12px",
                           borderTop: idx === 0 ? "none" : "1px solid var(--line)",
                           fontSize: 13,
@@ -619,35 +623,142 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
                               {row.value}
                             </a>
                           ) : Array.isArray(row.value) ? (
-                            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                              {row.value.slice(0, 12).map((el, i) => (
-                                <span key={i} className="tag" style={{ fontSize: 11.5 }}>
-                                  {typeof el === "object" ? JSON.stringify(el) : String(el)}
-                                </span>
-                              ))}
-                              {row.value.length > 12 && (
-                                <span className="mut" style={{ fontSize: 11.5 }}>
-                                  +{row.value.length - 12} more
-                                </span>
-                              )}
-                            </div>
+                            row.value.some((el) => el !== null && typeof el === "object") ? (
+                              <div style={{ display: "grid", gap: 8 }}>
+                                {row.value.map((el, i) => (
+                                  <div
+                                    key={i}
+                                    style={{
+                                      background: "var(--bg)",
+                                      border: "1px solid var(--line)",
+                                      borderRadius: 6,
+                                      padding: "8px 10px",
+                                      display: "grid",
+                                      gap: 4,
+                                      fontSize: 12,
+                                    }}
+                                  >
+                                    {el && typeof el === "object" ? (
+                                      Object.entries(el as Record<string, unknown>)
+                                        .filter(([, sv]) => sv !== null && sv !== undefined && sv !== "")
+                                        .map(([sk, sv]) => {
+                                          const sVal =
+                                            typeof sv === "object" ? JSON.stringify(sv) : String(sv);
+                                          const isUrl =
+                                            sVal.startsWith("http://") || sVal.startsWith("https://");
+                                          return (
+                                            <div
+                                              key={sk}
+                                              style={{
+                                                display: "grid",
+                                                gridTemplateColumns: "105px minmax(0, 1fr)",
+                                                gap: 6,
+                                                wordBreak: "break-word",
+                                              }}
+                                            >
+                                              <span className="mut" style={{ fontSize: 11 }}>
+                                                {humanizeKey(sk)}
+                                              </span>
+                                              {isUrl ? (
+                                                <a
+                                                  href={sVal}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="m"
+                                                  style={{ fontSize: 11.5, wordBreak: "break-all" }}
+                                                >
+                                                  {sVal}
+                                                </a>
+                                              ) : (
+                                                <span className="m" style={{ fontSize: 11.5, wordBreak: "break-word" }}>
+                                                  {sVal}
+                                                </span>
+                                              )}
+                                            </div>
+                                          );
+                                        })
+                                    ) : (
+                                      <span className="m">{String(el)}</span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                                {row.value.map((el, i) => {
+                                  const sVal = String(el);
+                                  const isUrl =
+                                    sVal.startsWith("http://") || sVal.startsWith("https://");
+                                  return isUrl ? (
+                                    <a
+                                      key={i}
+                                      href={sVal}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="tag"
+                                      style={{
+                                        fontSize: 11.5,
+                                        whiteSpace: "normal",
+                                        wordBreak: "break-all",
+                                        textDecoration: "none",
+                                        color: "var(--ac)",
+                                      }}
+                                    >
+                                      {sVal}
+                                    </a>
+                                  ) : (
+                                    <span
+                                      key={i}
+                                      className="tag"
+                                      style={{
+                                        fontSize: 11.5,
+                                        whiteSpace: "normal",
+                                        wordBreak: "break-word",
+                                        maxWidth: "100%",
+                                      }}
+                                    >
+                                      {sVal}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )
                           ) : typeof row.value === "object" ? (
                             <div style={{ display: "grid", gap: 4 }}>
                               {Object.entries(row.value as Record<string, unknown>)
-                                .slice(0, 8)
-                                .map(([sk, sv]) => (
-                                  <div key={sk} style={{ fontSize: 12 }}>
-                                    <span className="mut">{humanizeKey(sk)}: </span>
-                                    <span className="m">{String(sv)}</span>
-                                  </div>
-                                ))}
+                                .filter(([, sv]) => sv !== null && sv !== undefined && sv !== "")
+                                .map(([sk, sv]) => {
+                                  const sVal =
+                                    typeof sv === "object" ? JSON.stringify(sv) : String(sv);
+                                  const isUrl =
+                                    sVal.startsWith("http://") || sVal.startsWith("https://");
+                                  return (
+                                    <div key={sk} style={{ fontSize: 12, wordBreak: "break-word" }}>
+                                      <span className="mut">{humanizeKey(sk)}: </span>
+                                      {isUrl ? (
+                                        <a
+                                          href={sVal}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="m"
+                                          style={{ wordBreak: "break-all" }}
+                                        >
+                                          {sVal}
+                                        </a>
+                                      ) : (
+                                        <span className="m">{sVal}</span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                             </div>
                           ) : (
                             <span>{String(row.value)}</span>
                           )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
