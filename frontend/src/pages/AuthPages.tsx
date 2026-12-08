@@ -35,7 +35,7 @@ const AUTH_CLUSTERS = [
   {
     name: "Social & Dev Footprint",
     summary: "868 Networks",
-    description: "1,121 username adapters across GitHub, Reddit, Sherlock, Maigret, WhatsMyName & Social Intel.",
+    description: "1,126 username adapters across GitHub, X, Instagram, LinkedIn, Discord, TikTok, Sherlock, Maigret & WhatsMyName.",
     color: "#2dd4bf",
     chips: ["github", "gitlab", "npm", "pypi", "reddit", "telegram"],
   },
@@ -531,16 +531,16 @@ export function RegisterPage({
                 <span>OSINT Adapters</span>
               </div>
               <div>
-                <b>44</b>
-                <span>Email Sources</span>
+                <b>230</b>
+                <span>Email Service Checks</span>
+              </div>
+              <div>
+                <b>46</b>
+                <span>Phone Sources</span>
               </div>
               <div>
                 <b>148</b>
                 <span>Threat Sources</span>
-              </div>
-              <div>
-                <b>AES-256</b>
-                <span>BYOK Vault</span>
               </div>
             </div>
           </div>
