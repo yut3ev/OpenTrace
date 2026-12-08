@@ -120,6 +120,7 @@ export function ConsolePage({
   const [page, setPage] = useState(1);
 
   const abortRef = useRef<AbortController | null>(null);
+  const streamingIdRef = useRef<string | null>(null);
   const activeInvRef = useRef<Investigation | null>(activeInvestigation);
   activeInvRef.current = activeInvestigation;
 
@@ -158,8 +159,22 @@ export function ConsolePage({
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      streamingIdRef.current = null;
     };
   }, []);
+
+  // Automatically re-attach live progress polling & SSE when returning to a running investigation
+  useEffect(() => {
+    if (
+      activeInvestigation &&
+      (activeInvestigation.status === "running" ||
+        activeInvestigation.status === "queued") &&
+      streamingIdRef.current !== activeInvestigation.id
+    ) {
+      void startSseStream(activeInvestigation);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeInvestigation?.id, activeInvestigation?.status]);
 
   const enabledModulesForTarget = useMemo(() => {
     const activeTypes = new Set<TargetType>();
@@ -302,6 +317,7 @@ export function ConsolePage({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    streamingIdRef.current = initialInv.id;
 
     let currentInv: Investigation = {
       ...initialInv,
@@ -311,6 +327,51 @@ export function ConsolePage({
     const pendingFindings: Finding[] = [];
     let flushTimer: number | null = null;
     let streamFinished = false;
+
+    const totalTarget =
+      initialInv.summary?.metrics?.eligible ||
+      enabledModulesForTarget.length ||
+      1;
+    let completedModules = initialInv.summary?.metrics?.attempted || 0;
+    setStreamProgress({
+      completed: Math.min(completedModules, totalTarget),
+      total: totalTarget,
+    });
+
+    // Live 2-second progress & findings heartbeat alongside SSE (handles proxy buffering & tab switches)
+    const livePollId = window.setInterval(async () => {
+      if (controller.signal.aborted || streamFinished) return;
+      try {
+        const latest = await api.get(initialInv.id);
+        const att = latest.summary?.metrics?.attempted;
+        const elig = latest.summary?.metrics?.eligible || totalTarget;
+        if (typeof att === "number") {
+          completedModules = Math.max(completedModules, att);
+          setStreamProgress({
+            completed: Math.min(completedModules, elig),
+            total: elig,
+          });
+        }
+        if ((latest.findings?.length || 0) > currentInv.findings.length || latest.status !== currentInv.status) {
+          currentInv = latest;
+          latest.findings?.forEach((f) => seenIds.add(f.id));
+          onInvestigationUpdated(latest);
+        }
+        if (
+          latest.status === "completed" ||
+          latest.status === "partial" ||
+          latest.status === "failed" ||
+          latest.status === "cancelled"
+        ) {
+          streamFinished = true;
+          window.clearInterval(livePollId);
+          setStreamProgress(null);
+          controller.abort();
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 2000);
 
     const flush = () => {
       flushTimer = null;
@@ -328,12 +389,6 @@ export function ConsolePage({
         flushTimer = window.setTimeout(flush, 100);
       }
     };
-
-    const totalTarget =
-      initialInv.summary?.metrics?.eligible ||
-      enabledModulesForTarget.length ||
-      1;
-    let completedModules = 0;
 
     try {
       const token = authStorage.getToken();
@@ -445,6 +500,10 @@ export function ConsolePage({
         // Fallback polling if SSE disconnects before completion
       }
     } finally {
+      window.clearInterval(livePollId);
+      if (streamingIdRef.current === initialInv.id) {
+        streamingIdRef.current = null;
+      }
       if (flushTimer !== null) {
         clearTimeout(flushTimer);
         flush();
@@ -672,7 +731,14 @@ export function ConsolePage({
           Math.round((streamProgress.completed / streamProgress.total) * 100)
         )
       : isRunning
-        ? 25
+        ? Math.min(
+            99,
+            Math.round(
+              ((activeInvestigation?.summary?.metrics?.attempted || 0) /
+                Math.max(1, activeInvestigation?.summary?.metrics?.eligible || 1)) *
+                100
+            )
+          )
         : 100;
 
   return (

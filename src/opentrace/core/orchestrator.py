@@ -64,6 +64,7 @@ class InvestigationOrchestrator:
         self.event_bus = event_bus or EventBus()
         self.registry = registry or get_default_registry()
         self._active_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._live_progress: dict[str, dict[str, Any]] = {}
 
         if storage is not None:
             self.storage = storage
@@ -816,12 +817,23 @@ class InvestigationOrchestrator:
                     res["verification_status"] = VerificationStatus.unverified.value
                 return res
 
+            self._live_progress[inv_id] = {
+                "completed": 0,
+                "total": len(tasks),
+                "latest_source": "",
+                "findings": all_findings,
+            }
+
             def _on_module_result(
                 mod_id: str, findings: list[dict[str, Any]], status_str: str
             ) -> None:
                 module_statuses[mod_id] = status_str
                 for f in findings:
                     all_findings.append(_sanitize_finding(mod_id, f, inv_id))
+                live = self._live_progress.get(inv_id)
+                if live is not None:
+                    live["completed"] = len(module_statuses)
+                    live["latest_source"] = mod_id
 
             try:
                 await asyncio.wait_for(
@@ -1499,6 +1511,49 @@ class InvestigationOrchestrator:
             return cancelled_resp
         finally:
             self._active_tasks.pop(inv_id, None)
+            self._live_progress.pop(inv_id, None)
+
+    def enrich_live_record(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Overlay real-time in-memory progress & findings onto a running investigation record."""
+        inv_id = str(record.get("id") or "")
+        status = str(record.get("status") or "")
+        if status not in (InvestigationStatus.running.value, InvestigationStatus.queued.value):
+            return record
+
+        live = self._live_progress.get(inv_id)
+        active_task = self._active_tasks.get(inv_id)
+        out = dict(record)
+
+        if live is not None:
+            completed = int(live.get("completed", 0))
+            total = max(1, int(live.get("total", 1)))
+            findings_snap = list(live.get("findings") or [])
+            by_status: dict[str, int] = {}
+            for item in findings_snap:
+                st = str(item.get("status") or "unknown")
+                by_status[st] = by_status.get(st, 0) + 1
+            raw_sum = out.get("summary")
+            summary_copy: dict[str, Any] = dict(raw_sum) if isinstance(raw_sum, dict) else {}
+            raw_m = summary_copy.get("metrics")
+            metrics_copy: dict[str, Any] = dict(raw_m) if isinstance(raw_m, dict) else {}
+            metrics_copy["eligible"] = total
+            metrics_copy["attempted"] = completed
+            summary_copy["metrics"] = metrics_copy
+            summary_copy["total"] = len(findings_snap)
+            summary_copy["by_status"] = by_status
+            out["summary"] = summary_copy
+            out["findings"] = findings_snap
+            return out
+
+        # No active task in this process -> orphaned by an earlier server restart
+        if active_task is None or active_task.done():
+            out["status"] = InvestigationStatus.failed.value
+            existing_warnings = list(out.get("warnings") or [])
+            msg = "Investigation was interrupted by a server restart. Click Retry or launch a new scan."
+            if msg not in existing_warnings:
+                existing_warnings.append(msg)
+            out["warnings"] = existing_warnings
+        return out
 
     async def cancel_investigation(
         self, investigation_id: str, reason: str = "User cancelled investigation"

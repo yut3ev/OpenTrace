@@ -122,14 +122,15 @@ async def list_investigations(
 async def get_investigation(
     investigation_id: str,
     storage: Annotated[StorageBackend, Depends(get_storage)],
+    orchestrator: Annotated[InvestigationOrchestrator, Depends(get_orchestrator)],
     user: Annotated[dict[str, Any] | None, Depends(get_investigation_user)] = None,
 ) -> dict:  # type: ignore[type-arg]
-    """Retrieve an investigation by UUID, isolated by user ownership."""
+    """Retrieve an investigation by UUID, isolated by user ownership, with live progress overlay."""
     user_id = user["id"] if user else None
     record = await storage.get_investigation(investigation_id, user_id=user_id)
     if not record:
         raise InvestigationNotFoundError(investigation_id)
-    return record
+    return orchestrator.enrich_live_record(record)
 
 
 @router.delete("/{investigation_id}")
