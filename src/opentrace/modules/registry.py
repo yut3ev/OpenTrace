@@ -9,6 +9,7 @@ from opentrace.core.errors import ModuleError
 from opentrace.modules.base import OSINTModule
 from opentrace.modules.email.disposable import DisposableEmailModule
 from opentrace.modules.email.dns import EmailDNSModule
+from opentrace.modules.email.email_deep_intel_pack import get_email_deep_intel_modules
 from opentrace.modules.email.email_expansion_pack import get_email_expansion_modules
 from opentrace.modules.email.email_osint_pack import (
     EmailAliasRelayDetectorModule,
@@ -615,6 +616,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(EmailGravatarWkdPgpModule())
         for _email_exp_mod in get_email_expansion_modules():
             reg.register(_email_exp_mod)
+        for _email_deep_mod in get_email_deep_intel_modules():
+            reg.register(_email_deep_mod)
 
         # ------------------------------------------------------------------
         # PHONE ADAPTERS (Core & Extended)
