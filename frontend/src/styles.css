@@ -5,7 +5,7 @@
 @font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url('/fonts/jetbrains-mono-400.woff2') format('woff2')}
 @font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url('/fonts/jetbrains-mono-500.woff2') format('woff2')}
 
-:root{--bg:#0a0d11;--pan:#0c1015;--pan2:#10151c;--line:#242c36;--line2:#2b3440;--ink:#eef2f6;--mut:#8b96a5;--dim:#5a6573;--ac:#2dd4bf;--ac2:rgba(45,212,191,.12);--ok:#4ade80;--warn:#f5a524;--bad:#f87171;--info:#60a5fa;--vio:#a78bfa;--r:3px}
+:root{--bg:#050e17;--pan:#091622;--pan2:#0e2030;--line:rgba(94,185,220,.14);--line2:rgba(45,212,191,.22);--ink:#eef6fb;--mut:#8fa8bd;--dim:#5d788f;--ac:#2dd4bf;--ac2:rgba(45,212,191,.14);--ok:#4ade80;--warn:#f5a524;--bad:#f87171;--info:#38bdf8;--vio:#a78bfa;--r:6px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.55 Inter,system-ui,sans-serif;min-height:100vh;background-image:radial-gradient(#171d26 1.2px,transparent 1.2px);background-size:30px 30px}
@@ -14,7 +14,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--ac)}
 /* shell */
 .app{display:grid;grid-template-columns:262px 1fr;min-height:100vh}
-aside{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:rgba(10,13,17,.92);display:flex;flex-direction:column;padding:22px 0}
+aside{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:rgba(6,16,25,.84);backdrop-filter:blur(12px);display:flex;flex-direction:column;padding:22px 0}
 .logo{display:flex;align-items:center;gap:14px;padding:0 22px 22px;border-bottom:1px solid var(--line)}
 .logo b{font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.logo b em{font-style:normal;color:var(--ac)}
 .logo small{display:block;font:500 10px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:var(--dim);margin-top:5px}
@@ -377,10 +377,10 @@ body.compact td{padding-top:8px;padding-bottom:8px}body.compact .pb{padding:16px
 #p-home{overflow-x:clip}@media(max-width:760px){.biglogo{padding:40px 16px}.biglogo .bm{width:96px;height:96px}}
 .lgx{gap:14px}.lgx b{font-size:26px;letter-spacing:-.035em;white-space:nowrap}@media(max-width:760px){.lgx b{font-size:20px}.lgx svg{width:34px;height:34px}}
 .herologo{display:flex;align-items:center;gap:26px}.herologo svg{width:84px;height:84px;flex:none}.herologo b{font-size:clamp(30px,3.9vw,54px);font-weight:800;letter-spacing:-.04em;line-height:1;white-space:nowrap}.herologo em{font-style:normal;color:var(--ac)}@media(max-width:760px){.herologo{gap:14px}.herologo svg{width:64px;height:64px}}
-/* background v2: aurora + fading hairline grid + grain (no dots) */
-body{background-image:none!important;background-color:var(--bg)}
-body:before{background:radial-gradient(1100px 560px at 50% -12%,color-mix(in srgb,var(--ac) 22%,transparent),transparent 65%),radial-gradient(760px 520px at 0% 8%,color-mix(in srgb,var(--am) 5%,transparent),transparent 62%),radial-gradient(900px 600px at 105% 100%,color-mix(in srgb,var(--vi) 9%,transparent),transparent 62%),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.35) 100%)!important}
-body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:72px 72px;-webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 0%,#000 0,transparent 75%);mask-image:radial-gradient(ellipse 80% 70% at 50% 0%,#000 0,transparent 75%)}
+/* background v3: rich deep-ocean midnight-teal aurora + subtle dot horizon */
+body{background-color:#050e17;background-image:radial-gradient(1200px 620px at 18% -8%,rgba(45,212,191,.16),transparent 62%),radial-gradient(920px 580px at 88% 12%,rgba(56,189,248,.12),transparent 60%),radial-gradient(960px 640px at 52% 108%,rgba(16,185,129,.10),transparent 65%),linear-gradient(180deg,#06131f 0%,#050e17 55%,#040a12 100%)!important;background-attachment:fixed}
+body:before{background:radial-gradient(1100px 560px at 50% -12%,rgba(45,212,191,.18),transparent 65%),radial-gradient(760px 520px at 0% 10%,rgba(56,189,248,.09),transparent 62%),radial-gradient(900px 600px at 100% 100%,rgba(167,139,250,.09),transparent 62%)!important}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-image:radial-gradient(rgba(148,215,235,.09) 1px,transparent 1px);background-size:36px 36px;-webkit-mask-image:radial-gradient(ellipse 85% 75% at 50% 15%,#000 0,transparent 80%);mask-image:radial-gradient(ellipse 85% 75% at 50% 15%,#000 0,transparent 80%)}
 .noise{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.05;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
 
 
@@ -728,4 +728,52 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;backg
 }
 .signin-submit.is-ready {
   box-shadow: 0 0 26px rgba(45, 212, 191, 0.42);
+}
+
+/* Living Ocean-Teal Auth Atmosphere & Frosted Glass Form Card */
+.auth,
+.auth-signin {
+  position: relative;
+  background:
+    radial-gradient(980px 560px at 18% 12%, rgba(45, 212, 191, 0.18), transparent 62%),
+    radial-gradient(840px 540px at 84% 22%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(780px 520px at 50% 96%, rgba(16, 185, 129, 0.11), transparent 62%),
+    linear-gradient(155deg, #071926 0%, #05111b 52%, #040c14 100%);
+}
+.auth .L2 {
+  background:
+    radial-gradient(rgba(45, 212, 191, 0.16) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(10, 32, 46, 0.35), rgba(5, 15, 24, 0.2));
+  background-size: 28px 28px, 100% 100%;
+  border-right: 1px solid rgba(45, 212, 191, 0.16);
+}
+.auth .R2 {
+  background: radial-gradient(640px 460px at 50% 44%, rgba(45, 212, 191, 0.08), transparent 70%);
+}
+.signin-box {
+  background: linear-gradient(180deg, rgba(10, 26, 39, 0.82), rgba(6, 17, 27, 0.9));
+  border: 1px solid rgba(45, 212, 191, 0.24);
+  border-radius: 18px;
+  padding: 32px 30px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.46),
+    0 0 0 1px rgba(255, 255, 255, 0.03),
+    inset 0 1px 0 rgba(167, 243, 232, 0.16);
+  backdrop-filter: blur(14px);
+}
+.reg-card {
+  background: linear-gradient(180deg, rgba(10, 28, 42, 0.8), rgba(6, 17, 27, 0.88)) !important;
+  border: 1px solid rgba(45, 212, 191, 0.24) !important;
+  box-shadow:
+    0 20px 52px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(167, 243, 232, 0.14);
+  backdrop-filter: blur(12px);
+}
+.signin-input {
+  background: rgba(4, 13, 22, 0.72) !important;
+  border-color: rgba(125, 185, 215, 0.22) !important;
+}
+.signin-input:focus {
+  border-color: var(--ac) !important;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.16);
 }
