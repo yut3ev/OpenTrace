@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/adapters-1%2C272-blue.svg" alt="1,272 registered adapters" />
+  <img src="https://img.shields.io/badge/adapters-1%2C288-blue.svg" alt="1,288 registered adapters" />
   <img src="https://img.shields.io/badge/threat--intel--directory-148%20sources-teal.svg" alt="148 indexed threat-intel sources" />
   <img src="https://img.shields.io/badge/Python-3.11%2B-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/React-18.3%2B-61DAFB.svg?logo=react" alt="React 18" />
@@ -65,11 +65,11 @@ flowchart TD
 
 ## 4. Search Coverage & Integrations
 
-The current runtime registry contains **1,272 registered OSINT adapters** (including **1,126** username adapters across **873** canonical username targets, **46** phone, **44** email, **35** web/domain, **26** name/scholar, and **11** IP/infrastructure modules), alongside a **148-source Threat-Intel Directory** (**56** ransomware leak groups + **92** breach channels + **8** infostealer families).
+The current runtime registry contains **1,288 registered OSINT adapters** (including **1,134** username adapters across **881** canonical username targets, **46** phone, **44** email, **35** web/domain, **34** name/scholar, and **11** IP/infrastructure modules), alongside a **148-source Threat-Intel Directory** (**56** ransomware leak groups + **92** breach channels + **8** infostealer families).
 
 | Target | Examples of supported checks and sources |
 |:---|:---|
-| **Username (1,126)** | Public profiles across developer, social (X, Instagram, LinkedIn, Discord, TikTok), community, gaming, and creative platforms; WhatsMyName, Sherlock, Maigret (with opt-in 137+ NSFW catalog), Blackbird, GoSearch, Username Permutator & Immutable User-ID Pivot. |
+| **Username (1,134)** | Public profiles across developer, social (X, Instagram, LinkedIn, Discord, TikTok), community, gaming (Minecraft/Mojang, Modrinth, Speedrun.com, Monkeytype, Scratch, Codewars, AniList), and creative platforms; WhatsMyName, Sherlock, Maigret (with opt-in 137+ NSFW catalog), Blackbird, GoSearch, Username Permutator & Immutable User-ID Pivot. |
 | **Email (44 · 230-Service Engine)** | Native **230-service `email.registration_engine`** (non-intrusive, zero password-reset spam), **Email Avatar Waterfall** (Gravatar/Libravatar/GitHub/Unavatar + reverse-image), **Activity Hours & Timezone Profiler**, **Universal Provider Support** (Gmail · Yahoo · Yandex · Microsoft · iCloud · Proton · Mail.ru), Public Google Calendar, Keybase, Reddit/Dev.to Handle Pivot, DNS (MX/SPF/DMARC/BIMI/MTA-STS/SaaS Stack), OpenPGP/Ubuntu/Mailvelope, GitHub/GitLab/npm/PyPI/ORCID/HN, Wayback, breach metadata & k-anonymity. |
 | **Phone (46)** | E.164 normalization, MENA & global ITU carrier/regulator DBs, live DuckDuckGo web/social/PDF/burner-SMS indexing, ENUM E.164 NAPTR DNS, OpenStreetMap & Wikidata org directories, Reddit/HN mentions, multi-directory spam checks, authorized breach metadata (LeakCheck/DeHashed, zero raw dumps), 12-directory Caller-ID matrix, and official BYOK Telecom APIs (Twilio Lookup v2, Vonage Number Insight, AbstractAPI Phone, IPQualityScore, Numverify). |
 | **Name & Scholar (26)** | Public biographical, identity, and scholarly indexes such as Wikidata, Wikipedia, Crossref, arXiv, ORCID, OpenAlex, Semantic Scholar, and corporate registries. |

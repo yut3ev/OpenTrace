@@ -71,6 +71,7 @@ from opentrace.modules.people.free_people import (
 from opentrace.modules.people.name_intel_module import NameIntelligenceModule
 from opentrace.modules.people.openalex import OpenAlexAuthorModule
 from opentrace.modules.people.orcid_gdelt import GdeltNewsModule, OrcidPublicModule
+from opentrace.modules.people.people_expansion_pack import get_people_expansion_modules
 from opentrace.modules.people.wikipedia import WikipediaPersonModule
 from opentrace.modules.phone.exposure_timeline import PhoneExposureTimelineModule
 from opentrace.modules.phone.extended_phone import (
@@ -270,6 +271,7 @@ from opentrace.modules.usernames.social_osint import (
     MemoryLOLUsernameModule,
     ProtonMailUsernameModule,
 )
+from opentrace.modules.usernames.username_expansion_pack import get_username_expansion_modules
 from opentrace.modules.usernames.whatsmyname import load_curated_wmn_rules
 from opentrace.modules.web.archives_and_corporate import (
     CommonCrawlIndexModule,
@@ -594,6 +596,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(NexusModsUsernameModule())
         reg.register(ScratchForumUsernameModule())
         reg.register(SpeedrunWRUsernameModule())
+        for _uname_exp_mod in get_username_expansion_modules():
+            reg.register(_uname_exp_mod)
 
         # ------------------------------------------------------------------
         # EMAIL ADAPTERS (Core & Extended)
@@ -677,6 +681,8 @@ def get_default_registry() -> ModuleRegistry:
         reg.register(CompaniesHouseOfficerModule())
         reg.register(SecEdgarOfficerInsiderModule())
         reg.register(GleifLeiEntityOfficerModule())
+        for _people_exp_mod in get_people_expansion_modules():
+            reg.register(_people_exp_mod)
 
         # ------------------------------------------------------------------
         # WEB SEARCH & DOMAIN INTEL ADAPTERS

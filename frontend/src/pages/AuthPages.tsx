@@ -9,7 +9,7 @@ const AUTH_RADAR_NODES = [
   { x: 332, y: 115, c: "#60a5fa", t: "Email & DNS", u: "44 SOURCES" },
   { x: 378, y: 254, c: "#f5a524", t: "Telephony", u: "20 ADAPTERS" },
   { x: 260, y: 340, c: "#a78bfa", t: "Threat Intel", u: "148 SOURCES" },
-  { x: 142, y: 254, c: "#4ade80", t: "Research", u: "26 SOURCES" },
+  { x: 142, y: 254, c: "#4ade80", t: "Research", u: "34 SOURCES" },
 ];
 
 const AUTH_RADAR_POINTS = [324, 36, 108, 180, 252].flatMap((bearing, cluster) =>
@@ -35,7 +35,7 @@ const AUTH_CLUSTERS = [
   {
     name: "Social & Dev Footprint",
     summary: "868 Networks",
-    description: "1,126 username adapters across GitHub, X, Instagram, LinkedIn, Discord, TikTok, Sherlock, Maigret & WhatsMyName.",
+    description: "1,134 username adapters across GitHub, X, Instagram, LinkedIn, Discord, TikTok, Codewars, Modrinth, Speedrun, Sherlock, Maigret & WhatsMyName.",
     color: "#2dd4bf",
     chips: ["github", "gitlab", "npm", "pypi", "reddit", "telegram"],
   },
@@ -62,7 +62,7 @@ const AUTH_CLUSTERS = [
   },
   {
     name: "Scholarly & Academia",
-    summary: "26 Sources",
+    summary: "34 Sources",
     description: "ORCID researchers, CrossRef citations, arXiv preprints, OpenAlex & corporate officer registries.",
     color: "#4ade80",
     chips: ["orcid", "crossref", "openalex", "arxiv", "wayback"],
@@ -527,7 +527,7 @@ export function RegisterPage({
 
             <div className="reg-specs-grid">
               <div>
-                <b>1,272</b>
+                <b>1,288</b>
                 <span>OSINT Adapters</span>
               </div>
               <div>
