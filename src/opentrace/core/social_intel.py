@@ -327,6 +327,12 @@ async def _query_ddg_platform_index(
     try:
         await validate_safe_url_async(url)
         resp = await client.get(url)
+        if resp.status_code == 202:
+            return [], {
+                "source": "DuckDuckGo Public Index",
+                "status": "rate_limited",
+                "detail": "DuckDuckGo rate-limited automated query; use direct pivot links below.",
+            }
         if resp.status_code != 200 or "result__a" not in resp.text:
             return [], {
                 "source": "DuckDuckGo Public Index",
@@ -462,9 +468,13 @@ async def _query_wikidata_social_ids(
         "https://www.wikidata.org/w/api.php?action=wbsearchentities"
         f"&search={quote(clean)}&language=en&format=json&limit=3"
     )
+    wiki_headers = {
+        "User-Agent": "OpenTrace-OSINT/1.0 (https://github.com/yut3ev/OpenTrace; public-osint)",
+        "Accept": "application/json",
+    }
     try:
         await validate_safe_url_async(search_url)
-        sr = await client.get(search_url)
+        sr = await client.get(search_url, headers=wiki_headers)
         if sr.status_code != 200:
             return {}, {
                 "source": "Wikidata Official IDs",
@@ -491,7 +501,7 @@ async def _query_wikidata_social_ids(
             "&props=labels|descriptions|claims&languages=en&format=json"
         )
         await validate_safe_url_async(ent_url)
-        er = await client.get(ent_url)
+        er = await client.get(ent_url, headers=wiki_headers)
         if er.status_code != 200:
             return {}, {
                 "source": "Wikidata Official IDs",
@@ -525,6 +535,12 @@ async def _query_wikidata_social_ids(
             v = _claim_val(p_code)
             if v:
                 resolved[p_name] = v
+        p18_img = _claim_val("P18")
+        portrait_url = (
+            f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(p18_img)}?width=320"
+            if p18_img
+            else None
+        )
         label_en = ""
         labels = entity.get("labels")
         if isinstance(labels, dict) and isinstance(labels.get("en"), dict):
@@ -535,7 +551,7 @@ async def _query_wikidata_social_ids(
             desc_en = str(descs["en"].get("value") or "")
 
         target_handle = resolved.get(platform)
-        if not resolved:
+        if not resolved and not portrait_url:
             return {}, {
                 "source": "Wikidata Official IDs",
                 "status": "no_match",
@@ -547,10 +563,11 @@ async def _query_wikidata_social_ids(
             "description": desc_en,
             "social_handles": resolved,
             "matched_platform_handle": target_handle,
+            "portrait_url": portrait_url,
         }, {
             "source": "Wikidata Official IDs",
             "status": "found",
-            "detail": f"Resolved official IDs for {label_en or qid}: {', '.join(f'{k}:@{v}' for k, v in resolved.items())}.",
+            "detail": f"Resolved official IDs for {label_en or qid}: {', '.join(f'{k}:@{v}' for k, v in resolved.items()) or 'portrait'}.",
         }
     except Exception as exc:
         return {}, {
@@ -791,6 +808,8 @@ async def analyze_social_account(
                     display_name = str(wd_data["label"])
                 if not bio and wd_data.get("description"):
                     bio = str(wd_data["description"])
+                if not avatar_url and wd_data.get("portrait_url"):
+                    avatar_url = str(wd_data["portrait_url"])
                 discovered_profiles.append(
                     {
                         "platform": plat,
@@ -915,7 +934,15 @@ async def analyze_social_account(
                                 m_fb = _FB_FOLLOWERS_RE.search(d_val)
                                 if m_fb:
                                     followers = _parse_compact_number(m_fb.group(1))
-                        if i_val and "static.cdninstagram.com" not in i_val.lower():
+                        if i_val and not any(
+                            bad in i_val.lower()
+                            for bad in (
+                                "static.cdninstagram.com",
+                                "fb_icon",
+                                "facebook.com/images",
+                                "rsrc.php",
+                            )
+                        ):
                             avatar_url = i_val
                         got_any_public_data = any(
                             [
