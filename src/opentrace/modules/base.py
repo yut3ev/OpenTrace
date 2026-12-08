@@ -198,40 +198,60 @@ class BaseUsernameAdapter(OSINTModule):
         response: Any,
         username: str,  # response is httpx.Response
     ) -> dict[str, Any]:
-        """Extract structured fields like display_name, avatar_url, bio, etc."""
-        if self.is_json_api:
-            try:
-                data = response.json()
-                if isinstance(data, dict):
-                    return {
-                        "username": username,
-                        "profile_url": self.get_profile_url(username),
-                        "display_name": data.get("name") or data.get("display_name") or username,
-                        "bio": data.get("bio") or data.get("description"),
-                        "avatar_url": data.get("avatar_url") or data.get("avatar"),
-                        "location": data.get("location"),
-                        "website": data.get("website") or data.get("blog"),
-                    }
-            except Exception:
-                pass
-        else:
-            try:
-                from opentrace.core.html_extractor import extract_html_metadata
+        """Extract structured fields like display_name, avatar_url, bio, stats, and links from JSON or HTML."""
+        fallback_url = self.get_profile_url(username)
+        content_type = ""
+        try:
+            content_type = str(response.headers.get("content-type", "")).lower()
+        except Exception:
+            content_type = ""
+        body_snip = ""
+        try:
+            body_snip = (response.text or "").lstrip()[:2]
+        except Exception:
+            body_snip = ""
 
-                meta = extract_html_metadata(response.text, base_url=self.get_profile_url(username))
-                return {
-                    "username": username,
-                    "profile_url": meta.get("profile_url") or self.get_profile_url(username),
-                    "display_name": meta.get("display_name") or username,
-                    "bio": meta.get("bio"),
-                    "avatar_url": meta.get("avatar_url"),
-                    "site_name": meta.get("site_name") or self.metadata.source_name,
-                }
+        looks_json = (
+            self.is_json_api
+            or "application/json" in content_type
+            or "+json" in content_type
+            or body_snip.startswith(("{", "["))
+        )
+
+        if looks_json:
+            try:
+                from opentrace.core.html_extractor import extract_json_profile_metadata
+
+                payload = response.json()
+                extracted = extract_json_profile_metadata(
+                    payload, fallback_url=fallback_url, username=username
+                )
+                extracted.setdefault("site_name", self.metadata.source_name)
+                return extracted
             except Exception:
                 pass
+
+        try:
+            from opentrace.core.html_extractor import extract_html_metadata
+
+            meta = extract_html_metadata(response.text, base_url=fallback_url)
+            out: dict[str, Any] = {
+                "username": username,
+                "profile_url": meta.get("profile_url") or fallback_url,
+                "display_name": meta.get("display_name") or username,
+                "bio": meta.get("bio"),
+                "avatar_url": meta.get("avatar_url"),
+                "site_name": meta.get("site_name") or self.metadata.source_name,
+            }
+            for extra_key in ("location", "company", "job_title", "linked_socials"):
+                if meta.get(extra_key):
+                    out[extra_key] = meta[extra_key]
+            return out
+        except Exception:
+            pass
         return {
             "username": username,
-            "profile_url": self.get_profile_url(username),
+            "profile_url": fallback_url,
         }
 
     async def run(self, target: str, context: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -479,16 +499,45 @@ class BaseUsernameAdapter(OSINTModule):
 
                 extracted.setdefault("originating_engine", self.get_originating_engine())
                 extracted.setdefault("platform_definition", self.platform_definition)
+                disp = str(extracted.get("display_name") or "").strip()
+                bio_txt = str(extracted.get("bio") or "").strip()
+                loc_txt = str(extracted.get("location") or "").strip()
+                comp_txt = str(extracted.get("company") or "").strip()
+                summary_parts: list[str] = []
+                if disp and disp.lower() != target.lower():
+                    summary_parts.append(disp)
+                if loc_txt:
+                    summary_parts.append(loc_txt)
+                if comp_txt:
+                    summary_parts.append(comp_txt)
+                if isinstance(extracted.get("followers"), int):
+                    summary_parts.append(f"{extracted['followers']:,} followers")
+                if isinstance(extracted.get("public_repos"), int):
+                    summary_parts.append(f"{extracted['public_repos']:,} repos")
+                if bio_txt:
+                    summary_parts.append(bio_txt[:140])
+                rich_evidence = (
+                    " · ".join(summary_parts)
+                    if summary_parts
+                    else f"Confirmed public profile at {candidate_profile_url} (HTTP 200)."
+                )
+                rich_title = (
+                    f"{disp} (@{target}) on {self.metadata.source_name}"
+                    if disp and disp.lower() != target.lower()
+                    else f"Public profile found for '{target}' on {self.metadata.source_name}"
+                )
                 return [
                     {
                         **base,
+                        "profile_url": candidate_profile_url,
+                        "source_url": candidate_profile_url,
                         "status": FindingStatus.found.value,
                         "source_status": SourceStatus.succeeded.value,
                         "verification_status": VerificationStatus.verified.value,
                         "finding_type": "verified_account",
                         "url_verification_status": "verified_profile",
-                        "title": f"Public profile found for '{target}' on {self.metadata.source_name}",
-                        "evidence": f"Confirmed public profile at {candidate_profile_url} (HTTP 200).",
+                        "title": rich_title,
+                        "evidence": rich_evidence,
                         "confidence": Confidence.high.value,
                         "confidence_reasons": [
                             f"Verified public profile on {self.metadata.source_name} with confirmed profile evidence"

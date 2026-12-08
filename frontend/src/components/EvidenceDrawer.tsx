@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icons";
 import { SourceFavicon } from "./SourceFavicon";
 import type { Finding } from "../types";
@@ -22,7 +22,180 @@ interface EvidenceDrawerProps {
   onToast: (msg: string) => void;
 }
 
+// Internal / noisy keys hidden from the clean visual intelligence grid (still available in Raw JSON)
+const HIDDEN_KEYS = new Set([
+  "platform_definition",
+  "originating_engine",
+  "dataset_version",
+  "license",
+  "uri_check",
+  "url_main",
+  "e_code",
+  "e_string",
+  "m_string",
+  "http_status",
+  "status_code",
+  "avatar_url",
+  "avatar",
+  "profile_image",
+  "profile_image_url",
+  "picture",
+  "photo",
+  "display_name",
+  "bio",
+  "description",
+  "summary",
+  "profile_url",
+  "site_name",
+  "linked_socials",
+  "social_handles",
+  "verified",
+]);
+
+const LABEL_MAP: Record<string, string> = {
+  username: "Username",
+  handle: "Handle",
+  account_id: "Account ID",
+  name: "Name",
+  full_name: "Full Name",
+  location: "Location",
+  country: "Country",
+  city: "City",
+  region: "Region",
+  company: "Company / Org",
+  organization: "Organization",
+  job_title: "Role / Title",
+  website: "Website",
+  blog: "Blog / Website",
+  email: "Public Email",
+  created_at: "Joined",
+  joined: "Joined",
+  signup: "Signed Up",
+  last_online: "Last Seen",
+  followers: "Followers",
+  following: "Following",
+  public_repos: "Repositories",
+  activity_score: "Activity / Score",
+  honor: "Honor",
+  rank: "Rank",
+  reputation: "Reputation",
+  edit_count: "Edits",
+  completed_tests: "Tests Completed",
+  anime_count: "Anime Count",
+  manga_count: "Manga Count",
+  carrier: "Carrier",
+  line_type: "Line Type",
+  e164: "E.164 Format",
+  international: "International",
+  national: "National",
+  timezone: "Timezone",
+  timezones: "Timezones",
+  country_code: "Country Code",
+  mcc_mnc: "MCC / MNC",
+  mx_records: "MX Records",
+  spf: "SPF Record",
+  dmarc: "DMARC Policy",
+  breach_count: "Breaches",
+  breaches: "Breach Sources",
+  asn: "ASN",
+  isp: "ISP / Org",
+  ports: "Open Ports",
+  handles: "Matched Handles",
+  total_hits: "Total Mentions",
+  total: "Total Matches",
+  qid: "Wikidata ID",
+  mbid: "MusicBrainz ID",
+  birthday: "Birthday",
+};
+
+function humanizeKey(key: string): string {
+  if (LABEL_MAP[key]) return LABEL_MAP[key];
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function asCleanString(val: unknown): string | null {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
+function extractAvatarUrl(data: Record<string, unknown> | undefined): string | null {
+  if (!data) return null;
+  for (const k of ["avatar_url", "avatar", "profile_image", "profile_image_url", "picture", "photo"]) {
+    const v = asCleanString(data[k]);
+    if (v && (v.startsWith("http://") || v.startsWith("https://"))) return v;
+  }
+  return null;
+}
+
+function extractLinkedSocials(data: Record<string, unknown> | undefined): Array<{ label: string; url: string }> {
+  if (!data) return [];
+  const out: Array<{ label: string; url: string }> = [];
+  const seen = new Set<string>();
+
+  const pushLink = (label: string, rawUrl: string) => {
+    const u = rawUrl.trim();
+    if (!u || seen.has(u)) return;
+    const href = u.startsWith("http://") || u.startsWith("https://") ? u : `https://${u}`;
+    seen.add(u);
+    out.push({ label, url: href });
+  };
+
+  const ls = data.linked_socials;
+  if (Array.isArray(ls)) {
+    for (const entry of ls) {
+      if (typeof entry === "string" && entry.trim()) {
+        try {
+          const host = new URL(entry).hostname.replace(/^www\./, "");
+          pushLink(host, entry);
+        } catch {
+          pushLink("Link", entry);
+        }
+      }
+    }
+  } else if (ls && typeof ls === "object") {
+    for (const [k, v] of Object.entries(ls as Record<string, unknown>)) {
+      if (typeof v === "string" && v.trim()) pushLink(humanizeKey(k), v);
+    }
+  }
+
+  const sh = data.social_handles;
+  if (sh && typeof sh === "object" && !Array.isArray(sh)) {
+    const prefixMap: Record<string, string> = {
+      twitter: "https://x.com/",
+      x: "https://x.com/",
+      github: "https://github.com/",
+      instagram: "https://instagram.com/",
+      telegram: "https://t.me/",
+      youtube: "https://youtube.com/channel/",
+      linkedin: "https://linkedin.com/in/",
+    };
+    for (const [k, v] of Object.entries(sh as Record<string, unknown>)) {
+      if (typeof v === "string" && v.trim()) {
+        const clean = v.trim().replace(/^@/, "");
+        const base = prefixMap[k.toLowerCase()];
+        const href = v.startsWith("http") ? v : base ? `${base}${clean}` : "";
+        if (href) pushLink(`${humanizeKey(k)}: @${clean}`, href);
+      }
+    }
+  }
+
+  return out;
+}
+
 export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) {
+  const [showRawJson, setShowRawJson] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setShowRawJson(false);
+    setAvatarFailed(false);
+  }, [item?.finding?.id, item?.title]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && item) {
@@ -34,14 +207,23 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
   }, [item, onClose]);
 
   const f = item?.finding;
+  const data = (f?.data && typeof f.data === "object" ? f.data : {}) as Record<string, unknown>;
   const st = f ? normalizeFindingStatus(f) : null;
   const cat = f ? mapToReferenceCategory(undefined, f.target_type) : "Registries & Identity";
-  const url = f ? f.profile_url || f.public_evidence_url || f.source_url || "" : "";
+
+  // Prefer human profile_url from data if present over raw API URL
+  const dataProfileUrl = asCleanString(data.profile_url);
+  const url = f
+    ? (dataProfileUrl && !dataProfileUrl.includes("api.github.com")
+        ? dataProfileUrl
+        : f.profile_url || f.public_evidence_url || f.source_url || dataProfileUrl || "")
+    : "";
+
   const httpStatus =
-    f && typeof f.data?.http_status === "number"
-      ? f.data.http_status
-      : f && typeof f.data?.status_code === "number"
-      ? f.data.status_code
+    f && typeof data.http_status === "number"
+      ? data.http_status
+      : f && typeof data.status_code === "number"
+      ? data.status_code
       : f?.status === "found"
       ? 200
       : f?.status === "not_found"
@@ -51,6 +233,66 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
       : f?.source_status === "rate_limited"
       ? 429
       : null;
+
+  const avatarUrl = extractAvatarUrl(data);
+  const displayName =
+    asCleanString(data.display_name) ||
+    asCleanString(data.full_name) ||
+    asCleanString(data.name) ||
+    f?.title ||
+    "";
+  const handle =
+    asCleanString(data.username) ||
+    asCleanString(data.handle) ||
+    f?.matched_identifier ||
+    "";
+  const bio =
+    asCleanString(data.bio) ||
+    asCleanString(data.description) ||
+    asCleanString(data.summary) ||
+    null;
+  const isVerified = data.verified === true;
+  const linkedSocials = extractLinkedSocials(data);
+
+  // Extract highlight metrics strip
+  const metrics: Array<{ label: string; value: string }> = [];
+  const metricDefs: Array<[string, string]> = [
+    ["followers", "Followers"],
+    ["following", "Following"],
+    ["public_repos", "Repos"],
+    ["reputation", "Reputation"],
+    ["honor", "Honor"],
+    ["edit_count", "Edits"],
+    ["activity_score", "Activity"],
+    ["completed_tests", "Tests"],
+    ["total_hits", "Mentions"],
+    ["breach_count", "Breaches"],
+  ];
+  for (const [k, label] of metricDefs) {
+    const v = data[k];
+    if (typeof v === "number" && !Number.isNaN(v)) {
+      metrics.push({ label, value: v.toLocaleString() });
+    }
+  }
+  const joinedStr = asCleanString(data.created_at) || asCleanString(data.joined) || asCleanString(data.signup);
+  if (joinedStr) {
+    metrics.push({ label: "Joined", value: joinedStr.slice(0, 10) });
+  }
+  const locStr = asCleanString(data.location) || asCleanString(data.country);
+  if (locStr && metrics.length < 4) {
+    metrics.push({ label: "Location", value: locStr });
+  }
+
+  // Build clean structured attribute rows (excluding hidden & already-shown metric keys)
+  const metricKeySet = new Set(metricDefs.map(([k]) => k));
+  const detailRows: Array<{ key: string; label: string; value: unknown }> = [];
+  for (const [k, v] of Object.entries(data)) {
+    if (HIDDEN_KEYS.has(k) || metricKeySet.has(k)) continue;
+    if (v === null || v === undefined || v === "") continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    if (typeof v === "object" && !Array.isArray(v) && Object.keys(v as object).length === 0) continue;
+    detailRows.push({ key: k, label: humanizeKey(k), value: v });
+  }
 
   const jsonPayload = f
     ? JSON.stringify(
@@ -72,6 +314,21 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
       )
     : "";
 
+  const summaryText = f
+    ? [
+        `${f.source_name} — ${displayName}`,
+        handle ? `Handle/Target: ${handle}` : "",
+        bio ? `Bio: ${bio}` : "",
+        ...detailRows
+          .filter((r) => typeof r.value === "string" || typeof r.value === "number")
+          .slice(0, 8)
+          .map((r) => `${r.label}: ${String(r.value)}`),
+        url ? `URL: ${url}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
+
   return (
     <div className={`dr ${item ? "on" : ""}`} id="dr" aria-hidden={!item}>
       <div className="dr-b" onClick={onClose} />
@@ -80,7 +337,7 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
           <div className="row" style={{ gap: 10, alignItems: "center", minWidth: 0 }}>
             {f && (
               <SourceFavicon
-                url={f.profile_url || f.public_evidence_url}
+                url={url || f.profile_url || f.public_evidence_url}
                 fallbackUrl={f.source_url}
                 name={f.source_name}
                 color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
@@ -95,82 +352,375 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
             <Icon name="x" />
           </button>
         </div>
+
         <div className="dr-c" id="drc">
           {f && st ? (
             <>
-              <div className="row" style={{ marginBottom: 18 }}>
-                <span className={`st ${st.cssClass}`}>{st.label}</span>
-                <span className="tag">
-                  <span
-                    className="cdot"
-                    style={{ background: CATEGORY_COLOR_MAP[cat] || "var(--ac)", marginRight: 6 }}
-                  />
-                  {cat}
-                </span>
-              </div>
-              <h3 style={{ fontSize: 20, marginBottom: 6 }}>{f.title}</h3>
-              <p className="mut" style={{ marginBottom: 22 }}>
-                {f.evidence}
-              </p>
-              <dl className="kv" style={{ marginBottom: 22 }}>
-                <dt>Module</dt>
-                <dd className="m">{f.module_id}</dd>
-                <dt>Confidence</dt>
-                <dd>{f.confidence}</dd>
-                <dt>HTTP</dt>
-                <dd className="m">{httpStatus ?? "—"}</dd>
-                <dt>Observed</dt>
-                <dd className="m">{formatUtcTimestamp(f.observed_at)}</dd>
-                {url && (
-                  <>
-                    <dt>URL</dt>
-                    <dd className="m" style={{ wordBreak: "break-all", fontSize: 12.5 }}>
-                      <a href={url} target="_blank" rel="noopener noreferrer">
-                        {url}
-                      </a>
-                    </dd>
-                  </>
+              {/* 1. Profile Hero Card */}
+              <div
+                style={{
+                  background: "var(--pan2)",
+                  border: "1px solid var(--line2)",
+                  borderRadius: 10,
+                  padding: 18,
+                  marginBottom: 18,
+                }}
+              >
+                <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+                  {avatarUrl && !avatarFailed ? (
+                    <img
+                      src={avatarUrl}
+                      alt={displayName}
+                      onError={() => setAvatarFailed(true)}
+                      style={{
+                        width: 64,
+                        height: 64,
+                        borderRadius: "50%",
+                        objectFit: "cover",
+                        border: "2px solid var(--ac)",
+                        flexShrink: 0,
+                        background: "var(--bg)",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 56,
+                        height: 56,
+                        borderRadius: "50%",
+                        display: "grid",
+                        placeItems: "center",
+                        background: "var(--bg)",
+                        border: "1px solid var(--line2)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <SourceFavicon
+                        url={url || f.profile_url}
+                        fallbackUrl={f.source_url}
+                        name={f.source_name}
+                        color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                        size={30}
+                      />
+                    </div>
+                  )}
+
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="row" style={{ gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+                      <span className={`st ${st.cssClass}`}>{st.label}</span>
+                      <span className="tag">
+                        <span
+                          className="cdot"
+                          style={{ background: CATEGORY_COLOR_MAP[cat] || "var(--ac)", marginRight: 6 }}
+                        />
+                        {cat}
+                      </span>
+                      {isVerified && (
+                        <span
+                          className="tag"
+                          style={{ color: "var(--ok)", borderColor: "rgba(74,222,128,.35)" }}
+                        >
+                          Verified
+                        </span>
+                      )}
+                    </div>
+
+                    <h3
+                      style={{
+                        fontSize: 19,
+                        lineHeight: 1.25,
+                        marginBottom: 3,
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {displayName}
+                    </h3>
+
+                    {handle && handle.toLowerCase() !== displayName.toLowerCase() && (
+                      <div className="m mut" style={{ fontSize: 12.5, marginBottom: 6 }}>
+                        {f.target_type === "username" ? `@${handle.replace(/^@/, "")}` : handle}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {(bio || f.evidence) && (
+                  <p
+                    style={{
+                      marginTop: 12,
+                      paddingTop: 12,
+                      borderTop: "1px solid var(--line)",
+                      color: bio ? "var(--ink)" : "var(--mut)",
+                      fontSize: 13.5,
+                      lineHeight: 1.55,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {bio || f.evidence}
+                  </p>
                 )}
-              </dl>
+
+                <div className="row" style={{ gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+                  {url && (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn sm pri"
+                      style={{ textDecoration: "none" }}
+                    >
+                      Open Profile ↗
+                    </a>
+                  )}
+                  <button
+                    className="btn sm"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(summaryText);
+                      onToast("Profile summary copied");
+                    }}
+                  >
+                    <Icon name="copy" /> Copy Summary
+                  </button>
+                  {url && (
+                    <button
+                      className="btn sm ghost"
+                      id="dcu"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(url);
+                        onToast("URL copied");
+                      }}
+                    >
+                      Copy URL
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 2. Key Metrics Strip */}
+              {metrics.length > 0 && (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${Math.min(metrics.length, 3)}, minmax(0, 1fr))`,
+                    gap: 8,
+                    marginBottom: 18,
+                  }}
+                >
+                  {metrics.slice(0, 6).map((m) => (
+                    <div
+                      key={m.label}
+                      style={{
+                        background: "var(--pan2)",
+                        border: "1px solid var(--line)",
+                        borderRadius: 8,
+                        padding: "10px 12px",
+                      }}
+                    >
+                      <div className="lbl" style={{ fontSize: 10, color: "var(--dim)", marginBottom: 4 }}>
+                        {m.label}
+                      </div>
+                      <div
+                        className="m"
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 600,
+                          color: "var(--ink)",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={m.value}
+                      >
+                        {m.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 3. Linked Accounts / External Profiles */}
+              {linkedSocials.length > 0 && (
+                <div style={{ marginBottom: 18 }}>
+                  <span className="lbl" style={{ display: "block", marginBottom: 8 }}>
+                    Linked Accounts
+                  </span>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    {linkedSocials.map((ls) => (
+                      <a
+                        key={ls.url}
+                        href={ls.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tag"
+                        style={{
+                          textDecoration: "none",
+                          color: "var(--ac)",
+                          borderColor: "rgba(45,212,191,.35)",
+                          padding: "5px 10px",
+                        }}
+                      >
+                        {ls.label} ↗
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Structured Profile & Intelligence Details */}
+              {detailRows.length > 0 && (
+                <div style={{ marginBottom: 18 }}>
+                  <span className="lbl" style={{ display: "block", marginBottom: 8 }}>
+                    Extracted Profile Details
+                  </span>
+                  <div
+                    style={{
+                      background: "var(--pan2)",
+                      border: "1px solid var(--line)",
+                      borderRadius: 8,
+                      overflow: "hidden",
+                    }}
+                  >
+                    {detailRows.map((row, idx) => (
+                      <div
+                        key={row.key}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "130px minmax(0, 1fr)",
+                          gap: 10,
+                          padding: "9px 12px",
+                          borderTop: idx === 0 ? "none" : "1px solid var(--line)",
+                          fontSize: 13,
+                          alignItems: "start",
+                        }}
+                      >
+                        <span className="mut" style={{ fontSize: 12, fontWeight: 500 }}>
+                          {row.label}
+                        </span>
+                        <div style={{ wordBreak: "break-word", color: "var(--ink)" }}>
+                          {typeof row.value === "boolean" ? (
+                            <span
+                              className="tag"
+                              style={{
+                                color: row.value ? "var(--ok)" : "var(--mut)",
+                                borderColor: row.value ? "rgba(74,222,128,.35)" : "var(--line2)",
+                              }}
+                            >
+                              {row.value ? "Yes" : "No"}
+                            </span>
+                          ) : typeof row.value === "string" &&
+                            (row.value.startsWith("http://") || row.value.startsWith("https://")) ? (
+                            <a
+                              href={row.value}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="m"
+                              style={{ fontSize: 12 }}
+                            >
+                              {row.value}
+                            </a>
+                          ) : Array.isArray(row.value) ? (
+                            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                              {row.value.slice(0, 12).map((el, i) => (
+                                <span key={i} className="tag" style={{ fontSize: 11.5 }}>
+                                  {typeof el === "object" ? JSON.stringify(el) : String(el)}
+                                </span>
+                              ))}
+                              {row.value.length > 12 && (
+                                <span className="mut" style={{ fontSize: 11.5 }}>
+                                  +{row.value.length - 12} more
+                                </span>
+                              )}
+                            </div>
+                          ) : typeof row.value === "object" ? (
+                            <div style={{ display: "grid", gap: 4 }}>
+                              {Object.entries(row.value as Record<string, unknown>)
+                                .slice(0, 8)
+                                .map(([sk, sv]) => (
+                                  <div key={sk} style={{ fontSize: 12 }}>
+                                    <span className="mut">{humanizeKey(sk)}: </span>
+                                    <span className="m">{String(sv)}</span>
+                                  </div>
+                                ))}
+                            </div>
+                          ) : (
+                            <span>{String(row.value)}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 5. Compact Verification & Audit Provenance */}
+              <div style={{ marginBottom: 18 }}>
+                <span className="lbl" style={{ display: "block", marginBottom: 8 }}>
+                  Verification Metadata
+                </span>
+                <dl className="kv">
+                  <dt>Module</dt>
+                  <dd className="m" style={{ fontSize: 12 }}>{f.module_id}</dd>
+                  <dt>Confidence</dt>
+                  <dd>{f.confidence}</dd>
+                  <dt>HTTP</dt>
+                  <dd className="m">{httpStatus ?? "—"}</dd>
+                  <dt>Observed</dt>
+                  <dd className="m" style={{ fontSize: 12 }}>{formatUtcTimestamp(f.observed_at)}</dd>
+                </dl>
+              </div>
+
               {f.limitations && f.limitations.length > 0 && (
                 <div style={{ marginBottom: 18 }}>
                   <span className="lbl">Limitations</span>
-                  <ul style={{ margin: "8px 0 0 18px", color: "var(--mut)", fontSize: 13 }}>
+                  <ul style={{ margin: "8px 0 0 18px", color: "var(--mut)", fontSize: 12.5 }}>
                     {f.limitations.map((lim, i) => (
                       <li key={i}>{lim}</li>
                     ))}
                   </ul>
                 </div>
               )}
-              <span className="lbl">Evidence data</span>
-              <pre
-                className="code mt"
-                style={{ marginTop: 10, whiteSpace: "pre-wrap", wordBreak: "break-all" }}
+
+              {/* 6. Collapsible Raw JSON Accordion (Hidden by Default) */}
+              <div
+                style={{
+                  borderTop: "1px solid var(--line)",
+                  paddingTop: 14,
+                }}
               >
-                {jsonPayload}
-              </pre>
-              <div className="row mt">
-                <button
-                  className="btn sm"
-                  id="dcp"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(jsonPayload);
-                    onToast("Evidence JSON copied");
-                  }}
-                >
-                  <Icon name="copy" /> Copy JSON
-                </button>
-                {url && (
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => setShowRawJson((v) => !v)}
+                    style={{ paddingLeft: 0 }}
+                  >
+                    {showRawJson ? "Hide Raw Forensic JSON ▴" : "Show Raw Forensic JSON ▾"}
+                  </button>
                   <button
                     className="btn sm"
-                    id="dcu"
+                    id="dcp"
                     onClick={() => {
-                      void navigator.clipboard?.writeText(url);
-                      onToast("URL copied");
+                      void navigator.clipboard?.writeText(jsonPayload);
+                      onToast("Evidence JSON copied");
                     }}
                   >
-                    Copy URL
+                    <Icon name="copy" /> Copy JSON
                   </button>
+                </div>
+                {showRawJson && (
+                  <pre
+                    className="code mt"
+                    style={{
+                      marginTop: 10,
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-all",
+                      fontSize: 11.5,
+                      maxHeight: 360,
+                      overflow: "auto",
+                    }}
+                  >
+                    {jsonPayload}
+                  </pre>
                 )}
               </div>
             </>

@@ -1915,6 +1915,24 @@ export function ConsolePage({
                               : undefined,
                             f.target_type
                           );
+                        const rowData = (f.data && typeof f.data === "object" ? f.data : {}) as Record<string, unknown>;
+                        const rowAvatar =
+                          typeof rowData.avatar_url === "string" && rowData.avatar_url.startsWith("http")
+                            ? rowData.avatar_url
+                            : typeof rowData.avatar === "string" && rowData.avatar.startsWith("http")
+                              ? rowData.avatar
+                              : null;
+                        const rowBio =
+                          typeof rowData.bio === "string" && rowData.bio.trim()
+                            ? rowData.bio.trim()
+                            : null;
+                        const rowDisplayName =
+                          typeof rowData.display_name === "string" && rowData.display_name.trim()
+                            ? rowData.display_name.trim()
+                            : null;
+                        const rowSummary = rowBio
+                          ? `${rowDisplayName ? `${rowDisplayName} — ` : ""}${rowBio}`
+                          : f.evidence || f.title;
                         return (
                           <tr
                             key={f.id}
@@ -1928,7 +1946,11 @@ export function ConsolePage({
                             </td>
                             <td>
                               <SourceFavicon
-                                url={f.profile_url || f.public_evidence_url}
+                                url={
+                                  (typeof rowData.profile_url === "string" && rowData.profile_url) ||
+                                  f.profile_url ||
+                                  f.public_evidence_url
+                                }
                                 fallbackUrl={f.source_url}
                                 name={f.source_name}
                                 color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
@@ -1946,16 +1968,37 @@ export function ConsolePage({
                               />
                               {cat}
                             </td>
-                            <td
-                              className="mut"
-                              style={{
-                                maxWidth: 280,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {f.title || f.evidence}
+                            <td style={{ maxWidth: 320 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                                {rowAvatar && (
+                                  <img
+                                    src={rowAvatar}
+                                    alt=""
+                                    onError={(e) => {
+                                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                                    }}
+                                    style={{
+                                      width: 24,
+                                      height: 24,
+                                      borderRadius: "50%",
+                                      objectFit: "cover",
+                                      border: "1px solid var(--line2)",
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                )}
+                                <span
+                                  className="mut"
+                                  style={{
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                  title={rowSummary}
+                                >
+                                  {rowSummary}
+                                </span>
+                              </div>
                             </td>
                             <td className="m">{f.confidence}</td>
                             <td>
