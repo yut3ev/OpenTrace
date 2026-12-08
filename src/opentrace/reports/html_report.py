@@ -793,11 +793,13 @@ def export_html(investigation: dict[str, Any]) -> str:
 <div class="shell">
   <aside class="sidebar">
     <div class="sb-brand">
-      <svg width="34" height="36" viewBox="0 0 62 66" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M62 3H3V63H62" stroke="#2dd4bf" stroke-width="3.6"/>
-        <circle cx="14" cy="50" r="4.2" stroke="currentColor" stroke-width="2.8"/>
-        <path d="M14 46V33H31V46H50V24" stroke="currentColor" stroke-width="2.8"/>
-        <circle cx="50" cy="17" r="4.6" fill="#2dd4bf"/>
+      <svg width="38" height="38" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+        <rect width="512" height="512" rx="112" fill="#0B0E13"/>
+        <rect x="104" y="104" width="304" height="304" rx="10" fill="none" stroke="#2DD4BF" stroke-width="16"/>
+        <path d="M150 340 V282 H208 V322 H338 V210" fill="none" stroke="#F4F6FA" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="150" cy="362" r="17" fill="none" stroke="#F4F6FA" stroke-width="10"/>
+        <path d="M338 178 L370 219 A52 52 0 1 0 306 219 Z" fill="#2DD4BF" stroke="#2DD4BF" stroke-width="8" stroke-linejoin="round"/>
+        <circle cx="354" cy="158" r="6.5" fill="#0B0E13"/>
       </svg>
       <div>
         <b>OpenTrace OSINT</b>
