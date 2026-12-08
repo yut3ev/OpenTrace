@@ -450,14 +450,14 @@ class CrossrefAuthorEmailModule(OSINTModule):
             return [
                 {
                     **base,
-                    "status": FindingStatus.error.value,
-                    "source_status": SourceStatus.error.value,
+                    "status": FindingStatus.unknown.value,
+                    "source_status": SourceStatus.unavailable.value,
                     "verification_status": VerificationStatus.unverified.value,
-                    "title": "Error connecting to CrossRef API",
-                    "evidence": f"Request failed: {type(exc).__name__}: {str(exc)}",
+                    "title": "CrossRef API temporarily unavailable",
+                    "evidence": f"Request failed: {type(exc).__name__}: {str(exc) or 'timeout'}",
                     "confidence": Confidence.none.value,
-                    "confidence_reasons": ["Network transport error"],
-                    "data": {"error": str(exc)},
+                    "confidence_reasons": ["Upstream API unavailable"],
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                     "evidence_hash": compute_evidence_hash(url, None, "error"),
                 }
             ]

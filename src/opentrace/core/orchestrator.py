@@ -166,14 +166,26 @@ class InvestigationOrchestrator:
                 else:
                     mods_for_type = self.registry.list_for_target(target_type)
 
+                quick_user_count = 0
                 for mod in mods_for_type:
-                    # Quick profile: cap huge 1,100+ username sweep to fast/canonical (<=5s),
-                    # while keeping all free/configured modules (<=10s) for email/phone/web/name/ip!
-                    quick_timeout_cap = 5.0 if target_type == TargetType.username else 10.0
-                    if profile == "quick" and (
-                        mod.metadata.timeout > quick_timeout_cap or not mod.is_configured()
-                    ):
-                        continue
+                    # Quick profile: run top 100 fast/canonical username platforms (skipping 400+ bulk engines)
+                    # and all free/configured modules (<=10s) for email/phone/web/name/ip!
+                    if profile == "quick":
+                        if not mod.is_configured():
+                            continue
+                        if target_type == TargetType.username:
+                            if mod.metadata.id in (
+                                "username.sherlock_engine",
+                                "username.maigret_engine",
+                            ):
+                                continue
+                            if mod.metadata.timeout > 10.0:
+                                continue
+                            if quick_user_count >= 100:
+                                continue
+                            quick_user_count += 1
+                        elif mod.metadata.timeout > 10.0:
+                            continue
                     if profile == "standard" and not mod.is_configured():
                         warnings.append(
                             f"Source '{mod.metadata.id}' skipped in standard profile: requires API key."

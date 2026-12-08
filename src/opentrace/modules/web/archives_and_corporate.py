@@ -451,7 +451,10 @@ class WebRdapDomainModule(OSINTModule):
         url = f"https://rdap.org/domain/{clean}"
         try:
             validate_safe_url(url)
-            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                follow_redirects=True,
+            ) as client:
                 res = await client.get(
                     url, headers={"Accept": "application/rdap+json, application/json"}
                 )
@@ -498,11 +501,13 @@ class WebRdapDomainModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -660,11 +665,13 @@ class WebDnsRecordModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -731,11 +738,13 @@ class WebDnssecValidatorModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -764,7 +773,10 @@ class WebCrtShCertificateModule(OSINTModule):
         url = f"https://crt.sh/?q={clean}&output=json"
         try:
             validate_safe_url(url)
-            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                follow_redirects=True,
+            ) as client:
                 res = await client.get(url)
             if res.status_code == 200:
                 data = res.json()
@@ -820,11 +832,13 @@ class WebCrtShCertificateModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -853,7 +867,10 @@ class WebUrlscanIntelligenceModule(OSINTModule):
         url = f"https://urlscan.io/api/v1/search/?q=domain:{clean}&size=3"
         try:
             validate_safe_url(url)
-            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                follow_redirects=True,
+            ) as client:
                 res = await client.get(url)
             if res.status_code == 200:
                 data = res.json()
@@ -903,11 +920,13 @@ class WebUrlscanIntelligenceModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -936,7 +955,10 @@ class WebHackerTargetDnsModule(OSINTModule):
         url = f"https://api.hackertarget.com/dnslookup/?q={clean}"
         try:
             validate_safe_url(url)
-            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                follow_redirects=True,
+            ) as client:
                 res = await client.get(url)
             if res.status_code == 200 and "error" not in res.text.lower():
                 lines = [line.strip() for line in res.text.splitlines() if line.strip()]
@@ -972,11 +994,13 @@ class WebHackerTargetDnsModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -1005,7 +1029,10 @@ class WebAlienVaultOtxModule(OSINTModule):
         url = f"https://otx.alienvault.com/api/v1/indicators/domain/{clean}/passive_dns"
         try:
             validate_safe_url(url)
-            async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            async with create_safe_client(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                follow_redirects=True,
+            ) as client:
                 res = await client.get(url)
             if res.status_code == 200:
                 data = res.json()
@@ -1049,11 +1076,13 @@ class WebAlienVaultOtxModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -1120,11 +1149,13 @@ class WebSecurityTxtModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
@@ -1198,11 +1229,13 @@ class WebRobotsSitemapModule(OSINTModule):
         except Exception as exc:
             return [
                 {
-                    "status": FindingStatus.error.value,
+                    "status": FindingStatus.unknown.value,
                     "target_type": TargetType.web.value,
                     "target_value": clean,
-                    "source_status": SourceStatus.error.value,
-                    "data": {"error": str(exc)},
+                    "source_status": SourceStatus.unavailable.value,
+                    "title": f"{self.metadata.source_name} temporarily unavailable ({clean})",
+                    "evidence": f"{type(exc).__name__}: {str(exc) or 'upstream timeout'}",
+                    "data": {"reason": f"{type(exc).__name__}: {str(exc) or 'timeout'}"},
                 }
             ]
 
