@@ -146,6 +146,7 @@ class ForceSimulation {
   alpha = 1;
   hover: GraphNode | null = null;
   sel: GraphNode | null = null;
+  searchQuery = "";
   paused = false;
   alive = true;
   dirty = true;
@@ -325,6 +326,88 @@ class ForceSimulation {
     this.dirty = true;
   }
 
+  applyRadialLayout() {
+    const N = this.nodes;
+    if (N.length === 0) return;
+    const target = N.find((n) => n.type === "t") || N[0];
+    target.x = 0;
+    target.y = 0;
+    target.vx = 0;
+    target.vy = 0;
+
+    const hubs = N.filter((n) => n.type === "h");
+    const hubRadius = Math.max(170, hubs.length * 26);
+    hubs.forEach((h, i) => {
+      const ang = (i / Math.max(1, hubs.length)) * Math.PI * 2 - Math.PI / 2;
+      h.x = Math.cos(ang) * hubRadius;
+      h.y = Math.sin(ang) * hubRadius;
+      h.vx = 0;
+      h.vy = 0;
+    });
+
+    // Position leaves cleanly around their connected hub or outer ring
+    const others = N.filter((n) => n !== target && n.type !== "h");
+    const byHub = new Map<GraphNode, GraphNode[]>();
+    const unattached: GraphNode[] = [];
+    others.forEach((nd) => {
+      const nbs = this.nb.get(nd);
+      const parentHub = nbs ? Array.from(nbs).find((x) => x.type === "h") : undefined;
+      if (parentHub) {
+        const list = byHub.get(parentHub) || [];
+        list.push(nd);
+        byHub.set(parentHub, list);
+      } else {
+        unattached.push(nd);
+      }
+    });
+
+    byHub.forEach((children, hub) => {
+      const baseAngle = Math.atan2(hub.y, hub.x);
+      const spread = Math.min(Math.PI * 1.1, children.length * 0.24);
+      children.forEach((ch, idx) => {
+        const offset =
+          children.length === 1
+            ? 0
+            : (idx / (children.length - 1) - 0.5) * spread;
+        const r = 105 + (idx % 3) * 34;
+        ch.x = hub.x + Math.cos(baseAngle + offset) * r;
+        ch.y = hub.y + Math.sin(baseAngle + offset) * r;
+        ch.vx = 0;
+        ch.vy = 0;
+      });
+    });
+
+    const outerR = hubRadius + 150;
+    unattached.forEach((nd, i) => {
+      const ang = (i / Math.max(1, unattached.length)) * Math.PI * 2;
+      nd.x = Math.cos(ang) * outerR;
+      nd.y = Math.sin(ang) * outerR;
+      nd.vx = 0;
+      nd.vy = 0;
+    });
+
+    this.alpha = 0;
+    this.fit();
+  }
+
+  setSearch(q: string) {
+    this.searchQuery = q.trim().toLowerCase();
+    this.dirty = true;
+  }
+
+  focusSearchMatch() {
+    if (!this.searchQuery) return;
+    const hit = this.nodes.find((n) =>
+      n.label.toLowerCase().includes(this.searchQuery)
+    );
+    if (!hit) return;
+    this.k = Math.max(this.k, 1.35);
+    this.px = this.W / 2 - hit.x * this.k;
+    this.py = this.H / 2 - hit.y * this.k;
+    this.select(hit);
+    this.dirty = true;
+  }
+
   reheat(a = 0.6) {
     this.alpha = Math.max(this.alpha, a);
     this.dirty = true;
@@ -406,7 +489,7 @@ class ForceSimulation {
           const [wx, wy] = this.world(e);
           down.n.x = wx;
           down.n.y = wy;
-          this.alpha = Math.max(this.alpha, 0.35);
+          this.alpha = Math.max(this.alpha, 0.16);
         } else if (!down.n) {
           this.px = down.px + e.clientX - down.x;
           this.py = down.py + e.clientY - down.y;
@@ -490,9 +573,11 @@ class ForceSimulation {
     } else if (n.type === "c") {
       sub = n.customKind || "custom entity";
     }
+    const rawX = e.clientX - r.left;
+    const rawY = e.clientY - r.top;
     this.onTooltip({
-      x: e.clientX - r.left,
-      y: e.clientY - r.top,
+      x: Math.max(10, Math.min(this.W - 210, rawX)),
+      y: Math.max(10, Math.min(this.H - 64, rawY)),
       title: n.label,
       sub,
     });
@@ -652,14 +737,34 @@ class ForceSimulation {
     };
     const ord = [...this.nodes].sort((a, b) => rank[a.type] - rank[b.type]);
 
+    const q = this.searchQuery;
+    const isSearchHit = (n: GraphNode) =>
+      Boolean(q && n.label.toLowerCase().includes(q));
+
     ord.forEach((n) => {
-      const on = inF(n);
-      c.globalAlpha = on ? 1 : 0.15;
+      const on = q ? isSearchHit(n) || n.type === "t" : inF(n);
+      c.globalAlpha = on ? 1 : 0.14;
 
       if (n.type === "t") {
+        // Tactical dual radar halo rings around primary target
+        c.save();
+        c.strokeStyle = n.color;
+        c.globalAlpha = on ? 0.16 : 0.05;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r + 18, 0, Math.PI * 2);
+        c.stroke();
+        c.globalAlpha = on ? 0.28 : 0.08;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.arc(n.x, n.y, n.r + 9, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+
         c.shadowColor = n.color;
-        c.shadowBlur = 26;
-        c.fillStyle = "#0c0d12";
+        c.shadowBlur = 28;
+        c.fillStyle = "#091119";
         c.beginPath();
         c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
         c.fill();
@@ -668,27 +773,46 @@ class ForceSimulation {
         c.strokeStyle = n.color;
         c.stroke();
         c.fillStyle = n.color;
+        c.globalAlpha = on ? 0.22 : 0.08;
         c.beginPath();
-        c.arc(n.x, n.y, 8, 0, Math.PI * 2);
+        c.arc(n.x, n.y, n.r - 5, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = on ? 1 : 0.14;
+        c.beginPath();
+        c.arc(n.x, n.y, 7.5, 0, Math.PI * 2);
         c.fill();
       } else if (n.type === "h") {
-        c.fillStyle = "#0c0d12";
+        c.fillStyle = "#0a1018";
         c.beginPath();
-        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.arc(n.x, n.y, n.r + 2, 0, Math.PI * 2);
         c.fill();
-        c.lineWidth = 2.5;
+        c.lineWidth = 2.4;
         c.strokeStyle = n.color;
         c.stroke();
         c.fillStyle = n.color;
+        c.globalAlpha = on ? 0.18 : 0.06;
         c.beginPath();
-        c.arc(n.x, n.y, 4, 0, Math.PI * 2);
+        c.arc(n.x, n.y, n.r - 2, 0, Math.PI * 2);
         c.fill();
+        c.globalAlpha = on ? 1 : 0.14;
+        if (n.count) {
+          c.fillStyle = "#eef2f6";
+          c.font = `700 ${9.5}px 'JetBrains Mono', monospace`;
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillText(String(n.count), n.x, n.y + 0.5);
+          c.textBaseline = "alphabetic";
+        } else {
+          c.beginPath();
+          c.arc(n.x, n.y, 4, 0, Math.PI * 2);
+          c.fill();
+        }
       } else if (n.type === "a") {
-        c.fillStyle = "#0c0d12";
+        c.fillStyle = "#0b1018";
         c.strokeStyle = n.color;
-        c.lineWidth = 1.8;
+        c.lineWidth = 2;
         c.beginPath();
-        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.arc(n.x, n.y, n.r + 1, 0, Math.PI * 2);
         c.fill();
         c.stroke();
       } else if (n.type === "u") {
@@ -696,8 +820,8 @@ class ForceSimulation {
         c.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
       } else if (n.type === "c") {
         c.shadowColor = n.color;
-        c.shadowBlur = 14;
-        c.fillStyle = "#0c0d12";
+        c.shadowBlur = 16;
+        c.fillStyle = "#0b1018";
         c.beginPath();
         c.moveTo(n.x, n.y - n.r);
         c.lineTo(n.x + n.r, n.y);
@@ -706,24 +830,33 @@ class ForceSimulation {
         c.closePath();
         c.fill();
         c.shadowBlur = 0;
-        c.lineWidth = 2.2;
+        c.lineWidth = 2.4;
         c.strokeStyle = n.color;
         c.stroke();
       } else {
+        const rr = n.bucket === "found" ? n.r + 1.5 : n.r;
         if (n.bucket === "found") {
-          c.globalAlpha *= 0.25;
+          c.globalAlpha *= 0.24;
           c.fillStyle = n.color;
           c.beginPath();
-          c.arc(n.x, n.y, n.r + 4, 0, Math.PI * 2);
+          c.arc(n.x, n.y, rr + 5, 0, Math.PI * 2);
           c.fill();
-          c.globalAlpha = on ? 1 : 0.15;
+          c.globalAlpha = on ? 1 : 0.14;
         }
         c.fillStyle = n.color;
         c.beginPath();
-        c.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        c.arc(n.x, n.y, rr, 0, Math.PI * 2);
         c.fill();
-        c.lineWidth = 1.5;
-        c.strokeStyle = "#090b10";
+        c.lineWidth = 1.6;
+        c.strokeStyle = "#080c12";
+        c.stroke();
+      }
+
+      if (isSearchHit(n)) {
+        c.strokeStyle = "#facc15";
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.arc(n.x, n.y, n.r + 7, 0, Math.PI * 2);
         c.stroke();
       }
 
@@ -821,8 +954,21 @@ class ForceSimulation {
           return;
         }
         placed.push([x0, y0, x0 + w, y0 + h]);
-        c.fillStyle = "rgba(9,11,16,.82)";
-        c.fillRect(x0, y0, w, h);
+        const rad = 4 * fs;
+        c.fillStyle = "rgba(8,12,18,0.88)";
+        c.strokeStyle =
+          n === this.sel || n === this.hover || isSearchHit(n)
+            ? n.color
+            : "rgba(148,163,184,0.22)";
+        c.lineWidth = 0.9 * fs;
+        c.beginPath();
+        if (typeof c.roundRect === "function") {
+          c.roundRect(x0, y0, w, h, rad);
+        } else {
+          c.rect(x0, y0, w, h);
+        }
+        c.fill();
+        c.stroke();
         c.fillStyle = col;
         c.fillText(txt, n.x, y);
       });
@@ -1347,6 +1493,14 @@ export function ForceGraphCanvas({
     return { nodes, links, corr };
   }, [investigation, targetLabel, cfg.st, cfg.ent, cfg.corr, edits]);
 
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+  const [graphSearch, setGraphSearch] = useState("");
+
+  useEffect(() => {
+    simRef.current?.setSearch(graphSearch);
+  }, [graphSearch]);
+
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv) return;
@@ -1361,7 +1515,7 @@ export function ForceGraphCanvas({
       graphBuilt.corr,
       cfgRef,
       (n) => setSelectedNodeId(n ? n.id : null),
-      onToast,
+      (msg) => onToastRef.current(msg),
       setTooltip
     );
     simRef.current = sim;
@@ -1371,7 +1525,7 @@ export function ForceGraphCanvas({
       sim.destroy();
       simRef.current = null;
     };
-  }, [graphBuilt, onToast]);
+  }, [graphBuilt]);
 
   const selectedNode = useMemo(
     () => graphBuilt.nodes.find((n) => n.id === selectedNodeId) || null,
@@ -1558,7 +1712,28 @@ export function ForceGraphCanvas({
             {graphBuilt.nodes.length} NODES · {graphBuilt.links.length} LINKS
           </span>
         </div>
-        <div className="row">
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <input
+            className="in"
+            style={{ width: 175, padding: "5px 10px", fontSize: 12 }}
+            placeholder="Search node & press Enter..."
+            value={graphSearch}
+            onChange={(e) => setGraphSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") simRef.current?.focusSearchMatch();
+            }}
+          />
+          <button
+            className="btn sm"
+            onClick={() => {
+              simRef.current?.applyRadialLayout();
+              onToastRef.current("Applied clean radial constellation layout");
+            }}
+            type="button"
+            title="Organize into clean radial rings"
+          >
+            Radial Layout
+          </button>
           <button
             className={`btn sm ${showAddNode ? "pri" : ""}`}
             onClick={() => setShowAddNode((v) => !v)}
@@ -1701,6 +1876,13 @@ export function ForceGraphCanvas({
                   onClick={() => simRef.current?.fit()}
                 >
                   <Icon name="fit" />
+                </button>
+                <button
+                  type="button"
+                  title="Radial constellation layout"
+                  onClick={() => simRef.current?.applyRadialLayout()}
+                >
+                  ◎
                 </button>
               </div>
             </div>

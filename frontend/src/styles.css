@@ -349,8 +349,9 @@ tr.vf td{background:color-mix(in srgb,var(--ok) 8%,transparent);transition:backg
 .nf{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:60px 20px}.nf h1{font-size:96px;letter-spacing:-.05em;line-height:1;color:var(--ac)}.nf p{color:var(--mut);margin:14px 0 26px;max-width:420px}
 .ok-box{border:1px solid rgba(74,222,128,.35);background:rgba(74,222,128,.06);padding:18px;color:var(--ok);font-size:14px;display:none}.ok-box.on{display:block}
 /* graph v2 */
-.gcv{cursor:grab;height:640px;background:radial-gradient(circle at 50% 50%,#10131b,#090b10 75%)}.gcv canvas{display:block;width:100%;height:100%}.gcv.drag{cursor:grabbing}.gcv.hov{cursor:pointer}
-.gcv:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:44px 44px;pointer-events:none}
+.gcv{cursor:grab;height:660px;border-radius:12px;background:radial-gradient(ellipse at 50% 42%,rgba(45,212,191,.07),#090d14 68%,#06090f 100%);box-shadow:inset 0 0 0 1px rgba(45,212,191,.08)}.gcv canvas{display:block;width:100%;height:100%}.gcv.drag{cursor:grabbing}.gcv.hov{cursor:pointer}
+.gtools{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:6px;z-index:3}.gtools button{width:34px;height:34px;border-radius:8px;background:rgba(10,15,24,.84);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.1);color:var(--mut);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all .15s}.gtools button:hover{color:var(--ac);border-color:var(--ac);background:rgba(45,212,191,.12)}
+.gtip{border-radius:8px;backdrop-filter:blur(10px);box-shadow:0 12px 32px rgba(0,0,0,.55)}
 .phys{display:grid;gap:16px}.phys .row{gap:8px}
 .nbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.nbs button{background:none;border:1px solid var(--line2);color:var(--mut);padding:5px 8px;font:500 11px/1 'JetBrains Mono',monospace;cursor:pointer}.nbs button:hover{color:var(--ac);border-color:var(--ac)}
 /* gauge */
