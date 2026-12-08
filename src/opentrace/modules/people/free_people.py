@@ -188,7 +188,7 @@ class SemanticScholarAuthorModule(OSINTModule):
         fid = str(uuid.uuid4())
 
         encoded = quote_plus(target)
-        url = f"https://api.semanticscholar.org/graph/v1/author/search?query={encoded}&fields=name,aliases,affiliations,paperCount,citationCount,hIndex&limit=3"
+        url = f"https://api.semanticscholar.org/graph/v1/author/search?query={encoded}&fields=name,affiliations,paperCount,citationCount,hIndex,url&limit=3"
 
         base: dict[str, Any] = {
             "id": fid,

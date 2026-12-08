@@ -267,25 +267,23 @@ async def test_sherlock_rule_classification_and_false_positive_guards(tmp_path: 
     assert report["attempted"] == 11
     assert report["remaining"] == 0
     assert report["found"] == 1
-    assert report["inconclusive"] == 1  # HomepageRedirectSite retained as candidate
+    assert report["inconclusive"] == 0
     assert (
-        report["not_found"] == 4
-    )  # DevMissing, Soft404Site, MessageNotFoundSite, ResponseUrlMissing
+        report["not_found"] == 5
+    )  # DevMissing, Soft404Site, MessageNotFoundSite, ResponseUrlMissing, HomepageRedirectSite
     assert report["blocked"] == 2  # CaptchaBlockedSite, LoginGateSite
     assert report["rate_limited"] == 1  # RateLimitedSite
     assert report["timeout"] == 1  # TimeoutSite
     assert report["skipped"] == 1  # RegexRejectedSite
 
-    # Findings retain found + inconclusive candidates without fabricating dates/ownership
-    assert len(findings) == 2
+    # Findings retain confirmed found accounts without fabricating dates/ownership
+    assert len(findings) == 1
     by_name = {f["source_name"]: f for f in findings}
     assert by_name["DevFound"]["status"] == "found"
     assert by_name["DevFound"]["verification_status"] == "verified"
     assert by_name["DevFound"]["confidence"] == "high"
     assert by_name["DevFound"]["source_id"].startswith("sherlock.site.")
-    assert by_name["HomepageRedirectSite"]["status"] == "unknown"
-    assert by_name["HomepageRedirectSite"]["verification_status"] == "candidate"
-    assert by_name["HomepageRedirectSite"]["finding_type"] == "candidate_account"
+    assert "HomepageRedirectSite" not in by_name
 
 
 @pytest.mark.asyncio
@@ -443,7 +441,7 @@ async def test_orchestrator_end_to_end_persistence_and_dossier_profile(
 
     assert resp.sherlock_execution is not None
     assert resp.sherlock_execution["found"] == 1
-    assert resp.sherlock_execution["inconclusive"] == 1
+    assert resp.sherlock_execution["not_found"] == 1
     assert resp.summary.metrics.attempted == 1
     assert resp.summary.metrics.succeeded == 1
 

@@ -141,12 +141,29 @@ class DblpAuthorModule(OSINTModule):
                             "evidence_hash": compute_evidence_hash(url, 200, "empty"),
                         }
                     ]
+            elif res.status_code in (202, 403, 429):
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown.value,
+                        "source_status": (
+                            SourceStatus.rate_limited.value
+                            if res.status_code == 429
+                            else SourceStatus.blocked.value
+                        ),
+                        "title": f"DBLP API bot/rate check (HTTP {res.status_code})",
+                        "evidence": f"DBLP returned HTTP {res.status_code} (automated verification or rate limit).",
+                        "confidence": Confidence.none.value,
+                        "data": {"status_code": res.status_code},
+                        "evidence_hash": compute_evidence_hash(url, res.status_code, "blocked"),
+                    }
+                ]
             else:
                 return [
                     {
                         **base,
                         "status": FindingStatus.unknown.value,
-                        "source_status": SourceStatus.error.value,
+                        "source_status": SourceStatus.unavailable.value,
                         "title": f"DBLP API returned status {res.status_code}",
                         "evidence": f"HTTP {res.status_code} received from {url}.",
                         "confidence": Confidence.none.value,

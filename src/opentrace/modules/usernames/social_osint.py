@@ -379,6 +379,30 @@ class ProtonMailUsernameModule(OSINTModule):
                     }
                 ]
 
+            # ProtonMail HKP anti-enumeration policy returns synthetic Ed25519 decoy keys
+            # (`pub:<40-hex>:22::<ts>::` — algorithm 22 with empty key bit-length) for every
+            # non-existent @protonmail.com address. Never mark synthetic decoy keys as found.
+            pub_lines = [ln.strip() for ln in res.text.splitlines() if ln.startswith("pub:")]
+            is_synthetic_decoy = bool(pub_lines) and all(
+                len(ln.split(":")) >= 5 and ln.split(":")[2] == "22" and ln.split(":")[3] == ""
+                for ln in pub_lines
+            )
+            if is_synthetic_decoy:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.not_found,
+                        "source_status": SourceStatus.no_match,
+                        "confidence": Confidence.low,
+                        "verification_status": VerificationStatus.unverified,
+                        "summary": (
+                            f"ProtonMail HKP returned a synthetic anti-enumeration placeholder key "
+                            f"for {email_addr}; account existence is unverified."
+                        ),
+                        "data": {"email": email_addr, "anti_enumeration_decoy": True},
+                    }
+                ]
+
             if res.status_code != 200:
                 return [
                     {

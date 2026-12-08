@@ -123,9 +123,12 @@ class BoundedScheduler:
                     )
                     for attempt in range(max_attempts):
                         try:
+                            # Give the module's internal httpx.Timeout (+ DNS check) a +2.5s
+                            # grace buffer so slow upstream APIs return a graceful unavailable
+                            # finding instead of triggering a hard scheduler TimeoutError.
                             raw_findings = await asyncio.wait_for(
                                 module.run(target, context=ctx),
-                                timeout=timeout,
+                                timeout=timeout + 2.5,
                             )
                             last_transient = None
                             break

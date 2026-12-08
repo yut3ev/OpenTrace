@@ -245,7 +245,7 @@ async def test_maigret_rules_dedup_and_engine_resolution(tmp_path: Path) -> None
     assert rep["eligible_for_investigation"] == 3
     assert rep["attempted"] == 3
     assert rep["found"] == 1
-    assert rep["inconclusive"] == 1
+    assert rep["not_found"] == 1  # Homepage redirect cleanly classified as not_found
     assert rep["rate_limited"] == 1
     assert rep["profiles_with_extracted_metadata"] == 1
 

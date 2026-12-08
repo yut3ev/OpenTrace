@@ -57,8 +57,8 @@ def test_profile_enricher_aggregation() -> None:
     assert profile.biographies[0].value == "Lead Security Architect"
     assert len(profile.locations) >= 1
 
-    # Verify timeline is ordered by timestamp
-    assert len(profile.timeline) >= 4  # 2 creation events + 2 observation events
+    # Verify timeline only includes real historical events (no synthetic scan-time observation noise)
+    assert len(profile.timeline) == 2  # 2 real creation events
     creation_events = [
         e for e in profile.timeline if e.timestamp_kind == TimestampKind.actual_creation
     ]

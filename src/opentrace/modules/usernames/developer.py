@@ -429,7 +429,8 @@ class NpmUsernameModule(OSINTModule):
         inv_id = (context or {}).get("investigation_id", "")
         observed_at = datetime.now(UTC)
         url = f"https://www.npmjs.com/~{target}"
-        headers = {"User-Agent": settings.user_agent, "Accept": "text/html"}
+        api_url = f"https://registry.npmjs.org/-/v1/search?text=maintainer:{target}&size=10"
+        headers = {"User-Agent": settings.user_agent, "Accept": "application/json"}
         fid = str(uuid.uuid4())
         base = {
             "id": fid,
@@ -451,10 +452,30 @@ class NpmUsernameModule(OSINTModule):
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=5.0), follow_redirects=True
             ) as client:
-                res = await client.get(url, headers=headers)
+                res = await client.get(api_url, headers=headers)
 
             if res.status_code == 200:
-                if f"~{target}" in res.text or "packages" in res.text.lower():
+                payload = res.json()
+                total = int(payload.get("total") or 0)
+                objs = payload.get("objects") or []
+                if total > 0 and objs:
+                    pkg_names = [
+                        o.get("package", {}).get("name")
+                        for o in objs[:8]
+                        if isinstance(o, dict) and isinstance(o.get("package"), dict)
+                    ]
+                    first_pkg = objs[0].get("package", {}) if isinstance(objs[0], dict) else {}
+                    maintainers = first_pkg.get("maintainers") or []
+                    matched_email = next(
+                        (
+                            m.get("email")
+                            for m in maintainers
+                            if isinstance(m, dict)
+                            and str(m.get("username", "")).lower() == target.lower()
+                            and m.get("email")
+                        ),
+                        None,
+                    )
                     return [
                         {
                             **base,
@@ -462,12 +483,24 @@ class NpmUsernameModule(OSINTModule):
                             "source_status": SourceStatus.succeeded.value,
                             "verification_status": VerificationStatus.verified.value,
                             "display_name": target,
-                            "title": f"npm maintainer '{target}' found",
-                            "evidence": f"Confirmed public npm profile at {url}.",
+                            "title": f"npm maintainer '{target}' ({total} packages)",
+                            "evidence": (
+                                f"Confirmed public npm maintainer at {url} with {total} published "
+                                f"package(s): {', '.join(p for p in pkg_names[:5] if p)}."
+                            ),
                             "confidence": Confidence.high.value,
-                            "confidence_reasons": ["HTTP 200 and npm handle verified in page DOM"],
-                            "data": {"profile_url": url},
-                            "evidence_hash": compute_evidence_hash(url, 200, f"npm:{target}"),
+                            "confidence_reasons": [
+                                "Verified via official npm Registry Search API (maintainer match)"
+                            ],
+                            "data": {
+                                "profile_url": url,
+                                "packages_count": total,
+                                "top_packages": [p for p in pkg_names if p],
+                                "public_email": matched_email,
+                            },
+                            "evidence_hash": compute_evidence_hash(
+                                api_url, 200, f"npm:{target}:{total}"
+                            ),
                         }
                     ]
                 else:
@@ -478,10 +511,10 @@ class NpmUsernameModule(OSINTModule):
                             "source_status": SourceStatus.no_match.value,
                             "verification_status": VerificationStatus.unverified.value,
                             "title": f"npm maintainer '{target}' not found",
-                            "evidence": "npm returned 200 but handle text was not present in response.",
+                            "evidence": f"npm Registry Search API returned 0 packages maintained by '{target}'.",
                             "confidence": Confidence.medium.value,
-                            "data": {"status_code": 200, "soft_404": True},
-                            "evidence_hash": compute_evidence_hash(url, 200, "soft_404"),
+                            "data": {"status_code": 200, "packages_count": 0},
+                            "evidence_hash": compute_evidence_hash(api_url, 200, "not_found"),
                         }
                     ]
             elif res.status_code == 404:
@@ -492,11 +525,28 @@ class NpmUsernameModule(OSINTModule):
                         "source_status": SourceStatus.no_match.value,
                         "verification_status": VerificationStatus.unverified.value,
                         "title": f"npm user '{target}' not found",
-                        "evidence": f"npm returned 404 Not Found at {url}.",
+                        "evidence": f"npm returned 404 Not Found at {api_url}.",
                         "confidence": Confidence.medium.value,
                         "confidence_reasons": ["HTTP 404 Not Found"],
                         "data": {"status_code": 404},
-                        "evidence_hash": compute_evidence_hash(url, 404, "not_found"),
+                        "evidence_hash": compute_evidence_hash(api_url, 404, "not_found"),
+                    }
+                ]
+            elif res.status_code in (403, 429):
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown.value,
+                        "source_status": (
+                            SourceStatus.rate_limited.value
+                            if res.status_code == 429
+                            else SourceStatus.blocked.value
+                        ),
+                        "title": f"npm check restricted (HTTP {res.status_code})",
+                        "evidence": f"HTTP {res.status_code} received from {api_url}.",
+                        "confidence": Confidence.none.value,
+                        "data": {"status_code": res.status_code},
+                        "evidence_hash": compute_evidence_hash(api_url, res.status_code, "blocked"),
                     }
                 ]
             else:
@@ -504,12 +554,12 @@ class NpmUsernameModule(OSINTModule):
                     {
                         **base,
                         "status": FindingStatus.unknown.value,
-                        "source_status": SourceStatus.error.value,
+                        "source_status": SourceStatus.unavailable.value,
                         "title": f"npm returned status {res.status_code}",
-                        "evidence": f"HTTP {res.status_code} received from {url}.",
+                        "evidence": f"HTTP {res.status_code} received from {api_url}.",
                         "confidence": Confidence.none.value,
                         "data": {"status_code": res.status_code},
-                        "evidence_hash": compute_evidence_hash(url, res.status_code, "unknown"),
+                        "evidence_hash": compute_evidence_hash(api_url, res.status_code, "unknown"),
                     }
                 ]
         except Exception as exc:

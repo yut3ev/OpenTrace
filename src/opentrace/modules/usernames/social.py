@@ -367,6 +367,19 @@ class RedditUsernameModule(OSINTModule):
                         "evidence_hash": compute_evidence_hash(url, 404, "not_found"),
                     }
                 ]
+            elif res.status_code == 403:
+                return [
+                    {
+                        **base,
+                        "status": FindingStatus.unknown.value,
+                        "source_status": SourceStatus.blocked.value,
+                        "title": f"Reddit access restricted for 'u/{target}' (HTTP 403)",
+                        "evidence": "Reddit restricted unauthenticated JSON lookup (HTTP 403).",
+                        "confidence": Confidence.none.value,
+                        "data": {"status_code": 403},
+                        "evidence_hash": compute_evidence_hash(url, 403, "blocked"),
+                    }
+                ]
             elif res.status_code == 429:
                 return [
                     {

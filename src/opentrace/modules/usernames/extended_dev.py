@@ -123,6 +123,7 @@ class PackagistUsernameModule(BaseUsernameAdapter):
     url_pattern = "https://packagist.org/packages/list.json?vendor={username}"
     profile_url_pattern = "https://packagist.org/packages/{username}/"
     is_json_api = True
+    soft_404_indicators = ['"packageNames":[]', '"packageNames": []']
 
     def extract_profile_data(self, response: Any, username: str) -> dict[str, Any]:
         try:

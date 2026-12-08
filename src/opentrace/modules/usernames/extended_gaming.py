@@ -148,6 +148,7 @@ class DuolingoUsernameModule(BaseUsernameAdapter):
     url_pattern = "https://www.duolingo.com/2017-06-30/users?username={username}"
     profile_url_pattern = "https://www.duolingo.com/profile/{username}"
     is_json_api = True
+    soft_404_indicators = ['"users":[]', '"users": []']
 
     def extract_profile_data(self, response: Any, username: str) -> dict[str, Any]:
         try:

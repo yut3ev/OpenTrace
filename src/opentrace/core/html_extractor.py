@@ -130,11 +130,11 @@ def detect_universal_soft_404(html_content: str, username: str = "") -> tuple[bo
         if phrase in low:
             return True, f"Soft-404 / unavailable page phrase matched: '{phrase}'"
 
-    # Check page <title> for explicit 404 / error / directory titles
+    # Check page <title> for explicit 404 / error / directory / undefined-SPA titles
     t_match = TITLE_PATTERN.search(snippet)
     if t_match:
         ptitle = html.unescape(t_match.group(1).strip()).lower()
-        if any(
+        if ptitle.startswith("undefined") or any(
             bad in ptitle
             for bad in (
                 "404",
@@ -149,9 +149,25 @@ def detect_universal_soft_404(html_content: str, username: str = "") -> tuple[bo
         ):
             return True, f"Soft-404 page title: '{ptitle[:80]}'"
 
-    # If HTML response does not even mention the target username anywhere, it cannot confirm a profile
-    if username and len(username) >= 3 and username.lower() not in low:
-        return True, f"Target username '{username}' does not appear anywhere in HTTP 200 response"
+    # For HTML pages (never JSON APIs), verify either the username (or its alphanumeric form)
+    # OR concrete profile metadata (og:title, data-user-id, etc.) is present so generic
+    # catch-all SPA shells don't produce false positives while real display-name profiles pass.
+    stripped_low = low.lstrip()
+    is_json_body = stripped_low.startswith(("{", "["))
+    if not is_json_body and username and len(username) >= 3 and username.lower() not in low:
+        compact_user = re.sub(r"[^a-z0-9]", "", username.lower())
+        compact_body = re.sub(r"[^a-z0-9]", "", low[:12000])
+        has_compact_match = len(compact_user) >= 3 and compact_user in compact_body
+        has_profile_signals = (
+            "data-user-id=" in low
+            or 'property="profile:username"' in low
+            or 'content="profile"' in low
+        )
+        if not has_compact_match and not has_profile_signals:
+            return (
+                True,
+                f"Target username '{username}' does not appear anywhere in HTTP 200 HTML response",
+            )
 
     return False, ""
 

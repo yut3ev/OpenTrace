@@ -76,7 +76,14 @@ class DuckDuckGoInstantModule(OSINTModule):
                 resp = await client.get(url)
 
             if resp.status_code == 200:
-                data = resp.json()
+                if not resp.text or not resp.text.strip():
+                    data: dict[str, Any] = {}
+                else:
+                    try:
+                        parsed_json = resp.json()
+                        data = parsed_json if isinstance(parsed_json, dict) else {}
+                    except ValueError:
+                        data = {}
                 heading = data.get("Heading", "")
                 abstract = data.get("Abstract", "")
                 abstract_url = data.get("AbstractURL", "")

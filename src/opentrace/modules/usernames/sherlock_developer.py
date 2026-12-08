@@ -87,6 +87,8 @@ class GeeksforGeeksUsernameModule(BaseUsernameAdapter):
         "The requested user does not exist",
         "No such user",
         "User Profile Not Found",
+        "undefined   | GeeksforGeeks",
+        "undefined | GeeksforGeeks",
     ]
 
 
