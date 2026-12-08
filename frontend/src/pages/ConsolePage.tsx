@@ -24,7 +24,7 @@ import {
 const TARGET_TYPES: Array<{ id: TargetType; label: string; desc: string }> = [
   { id: "username", label: "Username", desc: "Social & developer platforms" },
   { id: "email", label: "Email", desc: "44 sources: Gmail/Yahoo/Yandex/MS, avatars, activity & breach metadata" },
-  { id: "phone", label: "Phone", desc: "42 sources: MENA/Global carriers, spam, OSM, ENUM & breach metadata" },
+  { id: "phone", label: "Phone", desc: "46 sources: MENA/Global carriers, Twilio/Vonage/IPQS BYOK, spam, OSM, ENUM & breach metadata" },
   { id: "name", label: "Full Name", desc: "Public registries, Wikidata & people search" },
   { id: "web", label: "Domain / Web", desc: "WHOIS, DNS, TLS, CT logs & live web search" },
   { id: "ip", label: "IP Address", desc: "ASN, RDAP, BGP routing, geolocation & CTI" },

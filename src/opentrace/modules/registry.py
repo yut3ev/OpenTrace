@@ -100,6 +100,7 @@ from opentrace.modules.phone.phone_osint_pack import (
     PhonePublicPaymentHintsModule,
 )
 from opentrace.modules.phone.provider import AuthorizedPhoneLookupModule
+from opentrace.modules.phone.telecom_byok_pack import get_telecom_byok_modules
 from opentrace.modules.security.cloud_secret_scanner import CloudSecretExposureModule
 from opentrace.modules.security.infostealer_intel import InfoStealerBreachMetadataModule
 from opentrace.modules.security.leaker_breach import LeakerBreachMetadataModule
@@ -648,6 +649,8 @@ def get_default_registry() -> ModuleRegistry:
             reg.register(_phone_exp_mod)
         for _phone_deep_mod in get_phone_deep_intel_modules():
             reg.register(_phone_deep_mod)
+        for _telecom_byok_mod in get_telecom_byok_modules():
+            reg.register(_telecom_byok_mod)
 
         # ------------------------------------------------------------------
         # PEOPLE & PUBLIC SCHOLAR ADAPTERS (Core & Extended)

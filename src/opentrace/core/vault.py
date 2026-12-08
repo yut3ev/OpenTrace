@@ -53,6 +53,11 @@ SUPPORTED_BYOK_KEYS: list[dict[str, str]] = [
         "label": "Vonage API Secret",
         "scope": "Phone MNP Number Insight",
     },
+    {
+        "name": "IPQS_API_KEY",
+        "label": "IPQualityScore Phone",
+        "scope": "Phone Fraud, VoIP & Carrier",
+    },
 ]
 
 _ALLOWED_KEY_NAMES = {item["name"] for item in SUPPORTED_BYOK_KEYS}

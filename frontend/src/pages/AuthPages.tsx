@@ -527,7 +527,7 @@ export function RegisterPage({
 
             <div className="reg-specs-grid">
               <div>
-                <b>1,263</b>
+                <b>1,267</b>
                 <span>OSINT Adapters</span>
               </div>
               <div>
