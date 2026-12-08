@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Icon } from "./Icons";
+import { SourceFavicon } from "./SourceFavicon";
 import type { Finding } from "../types";
 import {
   CATEGORY_COLOR_MAP,
@@ -76,7 +77,20 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
       <div className="dr-b" onClick={onClose} />
       <div className="dr-p" role="dialog" aria-modal="true" aria-labelledby="drt">
         <div className="dr-h">
-          <b id="drt">{item?.title || "Evidence"}</b>
+          <div className="row" style={{ gap: 10, alignItems: "center", minWidth: 0 }}>
+            {f && (
+              <SourceFavicon
+                url={f.profile_url || f.public_evidence_url}
+                fallbackUrl={f.source_url}
+                name={f.source_name}
+                color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                size={24}
+              />
+            )}
+            <b id="drt" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {item?.title || "Evidence"}
+            </b>
+          </div>
           <button className="btn sm ghost" id="drx" onClick={onClose} aria-label="Close drawer">
             <Icon name="x" />
           </button>

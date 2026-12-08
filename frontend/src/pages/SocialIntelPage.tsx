@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { SourceFavicon } from "../components/SourceFavicon";
 
 type SocialPlatform = "facebook" | "instagram" | "telegram";
 type SocialInputType = "auto" | "username" | "email" | "phone" | "name";
@@ -539,6 +540,7 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                   >
                     <div style={{ flex: 1, minWidth: 240 }}>
                       <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <SourceFavicon url={prof.url} name={prof.platform} size={20} />
                         <b>{prof.title || `@${prof.handle}`}</b>
                         <span className="tag ac">{prof.source}</span>
                         {prof.handle && <span className="mut m">@{prof.handle}</span>}

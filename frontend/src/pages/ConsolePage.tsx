@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API_PREFIX, api, authStorage } from "../api/client";
 import { Icon } from "../components/Icons";
+import { SourceFavicon } from "../components/SourceFavicon";
 import type {
   DryRunResponse,
   Finding,
@@ -1926,8 +1927,14 @@ export function ConsolePage({
                               </span>
                             </td>
                             <td>
-                              <b>{f.source_name}</b>
-                              <small>{f.module_id}</small>
+                              <SourceFavicon
+                                url={f.profile_url || f.public_evidence_url}
+                                fallbackUrl={f.source_url}
+                                name={f.source_name}
+                                color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                                size={22}
+                                showDomain
+                              />
                             </td>
                             <td>
                               <span

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { Icon } from "../components/Icons";
+import { SourceFavicon } from "../components/SourceFavicon";
 import type {
   DirectSearchSource,
   ManifestSource,
@@ -556,11 +557,13 @@ export function SourcesModulesPage({
                   return (
                     <tr key={s.id}>
                       <td>
-                        <b>{s.name}</b>
-                        <small>
-                          {s.id}
-                          {s.provider ? ` · ${s.provider}` : ""}
-                        </small>
+                        <SourceFavicon
+                          url={s.source_url}
+                          name={s.name}
+                          color={CATEGORY_COLOR_MAP[refCat] || "#2dd4bf"}
+                          size={22}
+                          showDomain
+                        />
                       </td>
                       <td>
                         <span
@@ -619,8 +622,12 @@ export function SourcesModulesPage({
                           <small>v{m.version}</small>
                         </td>
                         <td>
-                          <b>{m.name}</b>
-                          <small>{m.source}</small>
+                          <SourceFavicon
+                            url={m.source}
+                            name={m.name}
+                            size={22}
+                            showDomain
+                          />
                         </td>
                         <td className="mut">{m.supported_targets.join(", ")}</td>
                         <td>
@@ -663,12 +670,13 @@ export function SourcesModulesPage({
                   return (
                     <tr key={d.id}>
                       <td>
-                        <b>{d.source_name}</b>
-                        <small>
-                          <a href={d.official_url} target="_blank" rel="noopener noreferrer">
-                            {d.official_url}
-                          </a>
-                        </small>
+                        <SourceFavicon
+                          url={d.official_url}
+                          name={d.source_name}
+                          color={CATEGORY_COLOR_MAP[refCat] || "#2dd4bf"}
+                          size={22}
+                          showDomain
+                        />
                       </td>
                       <td>
                         <span

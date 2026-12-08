@@ -4,6 +4,7 @@ import { ForceGraphCanvas } from "../components/ForceGraphCanvas";
 import { PivotCanvasWhiteboard } from "../components/PivotCanvasWhiteboard";
 import { GeoMapCanvas, type GeoPointData } from "../components/GeoMapCanvas";
 import { Icon } from "../components/Icons";
+import { SourceFavicon } from "../components/SourceFavicon";
 import type {
   DirectSearchLink,
   EmailRegistrationExecutionReport,
@@ -997,7 +998,14 @@ export function DossierPage({
                           onClick={() => onSelectFinding(f)}
                         >
                           <td>
-                            <b>{f.source_name}</b>
+                            <SourceFavicon
+                              url={f.profile_url || f.public_evidence_url}
+                              fallbackUrl={f.source_url}
+                              name={f.source_name}
+                              color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                              size={22}
+                              showDomain
+                            />
                           </td>
                           <td>
                             <code>
@@ -1106,7 +1114,14 @@ export function DossierPage({
                           onClick={() => onSelectFinding(f)}
                         >
                           <td>
-                            <b>{f.source_name}</b>
+                            <SourceFavicon
+                              url={f.profile_url || f.public_evidence_url}
+                              fallbackUrl={f.source_url}
+                              name={f.source_name}
+                              color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                              size={22}
+                              showDomain
+                            />
                           </td>
                           <td>
                             <code>
