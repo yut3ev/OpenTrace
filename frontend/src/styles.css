@@ -5,7 +5,7 @@
 @font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url('/fonts/jetbrains-mono-400.woff2') format('woff2')}
 @font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url('/fonts/jetbrains-mono-500.woff2') format('woff2')}
 
-:root{--bg:#050e17;--pan:#091622;--pan2:#0e2030;--line:rgba(94,185,220,.14);--line2:rgba(45,212,191,.22);--ink:#eef6fb;--mut:#8fa8bd;--dim:#5d788f;--ac:#2dd4bf;--ac2:rgba(45,212,191,.14);--ok:#4ade80;--warn:#f5a524;--bad:#f87171;--info:#38bdf8;--vio:#a78bfa;--r:6px}
+:root{--bg:#0f131a;--pan:#151a23;--pan2:#1b222e;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.13);--ink:#f1f5f9;--mut:#94a3b8;--dim:#64748b;--ac:#2dd4bf;--ac2:rgba(45,212,191,.12);--ok:#4ade80;--warn:#f5a524;--bad:#f87171;--info:#38bdf8;--vio:#a78bfa;--r:6px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.55 Inter,system-ui,sans-serif;min-height:100vh;background-image:radial-gradient(#171d26 1.2px,transparent 1.2px);background-size:30px 30px}
@@ -14,7 +14,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--ac)}
 /* shell */
 .app{display:grid;grid-template-columns:262px 1fr;min-height:100vh}
-aside{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:rgba(6,16,25,.84);backdrop-filter:blur(12px);display:flex;flex-direction:column;padding:22px 0}
+aside{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:rgba(17,22,31,.92);backdrop-filter:blur(12px);display:flex;flex-direction:column;padding:22px 0}
 .logo{display:flex;align-items:center;gap:14px;padding:0 22px 22px;border-bottom:1px solid var(--line)}
 .logo b{font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.logo b em{font-style:normal;color:var(--ac)}
 .logo small{display:block;font:500 10px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:var(--dim);margin-top:5px}
@@ -28,7 +28,7 @@ aside{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);back
 .side-foot{padding:16px 22px 0;border-top:1px solid var(--line);font:500 11px/1.9 'JetBrains Mono',monospace;color:var(--dim);letter-spacing:.06em}
 .side-foot span{color:var(--ok)}
 main{min-width:0}
-.top{height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 36px;border-bottom:1px solid var(--line);background:rgba(10,13,17,.85);position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+.top{height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 36px;border-bottom:1px solid var(--line);background:rgba(17,22,31,.88);position:sticky;top:0;z-index:20;backdrop-filter:blur(12px)}
 .crumb{font:500 12px/1 'JetBrains Mono',monospace;letter-spacing:.12em;color:var(--mut);display:flex;gap:10px;align-items:center;white-space:nowrap}
 .crumb b{color:var(--ink);font-weight:500}
 .sq{width:9px;height:9px;background:var(--ac);display:inline-block}
@@ -377,11 +377,11 @@ body.compact td{padding-top:8px;padding-bottom:8px}body.compact .pb{padding:16px
 #p-home{overflow-x:clip}@media(max-width:760px){.biglogo{padding:40px 16px}.biglogo .bm{width:96px;height:96px}}
 .lgx{gap:14px}.lgx b{font-size:26px;letter-spacing:-.035em;white-space:nowrap}@media(max-width:760px){.lgx b{font-size:20px}.lgx svg{width:34px;height:34px}}
 .herologo{display:flex;align-items:center;gap:26px}.herologo svg{width:84px;height:84px;flex:none}.herologo b{font-size:clamp(30px,3.9vw,54px);font-weight:800;letter-spacing:-.04em;line-height:1;white-space:nowrap}.herologo em{font-style:normal;color:var(--ac)}@media(max-width:760px){.herologo{gap:14px}.herologo svg{width:64px;height:64px}}
-/* background v3: rich deep-ocean midnight-teal aurora + subtle dot horizon */
-body{background-color:#071826;background-image:radial-gradient(1200px 640px at 16% -6%,rgba(45,212,191,.22),transparent 60%),radial-gradient(960px 600px at 88% 12%,rgba(56,189,248,.18),transparent 58%),radial-gradient(960px 640px at 52% 108%,rgba(16,185,129,.14),transparent 64%),linear-gradient(160deg,#0a2235 0%,#061522 52%,#040e18 100%)!important;background-attachment:fixed}
-body:before{background:radial-gradient(1100px 560px at 50% -12%,rgba(45,212,191,.18),transparent 65%),radial-gradient(760px 520px at 0% 10%,rgba(56,189,248,.09),transparent 62%),radial-gradient(900px 600px at 100% 100%,rgba(167,139,250,.09),transparent 62%)!important}
-body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-image:radial-gradient(rgba(148,215,235,.09) 1px,transparent 1px);background-size:36px 36px;-webkit-mask-image:radial-gradient(ellipse 85% 75% at 50% 15%,#000 0,transparent 80%);mask-image:radial-gradient(ellipse 85% 75% at 50% 15%,#000 0,transparent 80%)}
-.noise{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.05;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+/* background v4: Linear / Stripe Midnight Slate — refined charcoal-slate + subtle top ambient light + architectural hairline grid */
+body{background-color:#0f131a;background-image:radial-gradient(960px 440px at 50% -10%,rgba(255,255,255,.055),transparent 68%),linear-gradient(180deg,#131822 0%,#0f131a 55%,#0c1016 100%)!important;background-attachment:fixed}
+body:before{background:none!important}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(ellipse 80% 65% at 50% 0%,#000 0,transparent 82%);mask-image:radial-gradient(ellipse 80% 65% at 50% 0%,#000 0,transparent 82%)}
+.noise{display:none}
 
 
 /* Accessible focus ring using --ac */
@@ -730,62 +730,56 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;backg
   box-shadow: 0 0 26px rgba(45, 212, 191, 0.42);
 }
 
-/* Living Ocean-Teal Auth Atmosphere & Frosted Glass Form Card */
+/* Linear / Stripe Midnight Slate Auth Surface & Crisp Elevated Card */
 .signin-page,
 .reg-page,
 .auth,
 .auth-signin {
   position: relative;
   background:
-    radial-gradient(1000px 620px at 14% 10%, rgba(45, 212, 191, 0.24), transparent 60%),
-    radial-gradient(880px 580px at 88% 18%, rgba(56, 189, 248, 0.20), transparent 58%),
-    radial-gradient(820px 560px at 52% 98%, rgba(16, 185, 129, 0.16), transparent 62%),
-    linear-gradient(145deg, #0b263b 0%, #071928 48%, #05111c 100%) !important;
-  color: #eef6fb;
+    radial-gradient(920px 460px at 50% -12%, rgba(255, 255, 255, 0.05), transparent 68%),
+    linear-gradient(180deg, #131822 0%, #0f131a 55%, #0c1016 100%) !important;
+  color: #f1f5f9;
 }
 .signin-story,
 .auth .L2 {
   background:
-    radial-gradient(rgba(45, 212, 191, 0.18) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(13, 42, 62, 0.42), rgba(6, 20, 33, 0.26)) !important;
-  background-size: 28px 28px, 100% 100% !important;
-  border-right: 1px solid rgba(45, 212, 191, 0.22) !important;
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(21, 27, 38, 0.72) 0%, rgba(15, 19, 26, 0.85) 100%) !important;
+  background-size: 44px 44px, 44px 44px, 100% 100% !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 .signin-form-side,
 .auth .R2 {
-  background:
-    radial-gradient(680px 500px at 50% 42%, rgba(45, 212, 191, 0.14), transparent 68%),
-    radial-gradient(520px 420px at 85% 85%, rgba(56, 189, 248, 0.12), transparent 65%) !important;
+  background: radial-gradient(620px 460px at 50% 42%, rgba(255, 255, 255, 0.028), transparent 72%) !important;
 }
 .signin-form,
 .signin-box {
   width: min(444px, 100%);
-  background: linear-gradient(180deg, rgba(12, 34, 52, 0.84), rgba(7, 22, 35, 0.90));
-  border: 1px solid rgba(45, 212, 191, 0.28);
-  border-radius: 18px;
+  background: #151a23;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 14px;
   padding: 34px 32px;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.46),
-    0 0 40px rgba(45, 212, 191, 0.08),
-    inset 0 1px 0 rgba(167, 243, 232, 0.20);
-  backdrop-filter: blur(16px);
+    0 20px 50px rgba(0, 0, 0, 0.42),
+    0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  backdrop-filter: blur(10px);
 }
 .reg-live-card,
 .signin-radar-card,
 .reg-card {
-  background: linear-gradient(180deg, rgba(12, 34, 52, 0.78), rgba(7, 22, 35, 0.88)) !important;
-  border: 1px solid rgba(45, 212, 191, 0.28) !important;
+  background: #151a23 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
   box-shadow:
-    0 20px 52px rgba(0, 0, 0, 0.40),
-    0 0 32px rgba(45, 212, 191, 0.07),
-    inset 0 1px 0 rgba(167, 243, 232, 0.18);
-  backdrop-filter: blur(14px);
+    0 16px 40px rgba(0, 0, 0, 0.34),
+    0 1px 0 rgba(255, 255, 255, 0.05) inset;
 }
 .signin-input {
-  background: rgba(5, 18, 30, 0.78) !important;
-  border-color: rgba(125, 195, 225, 0.26) !important;
+  background: #0d1118 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 .signin-input:focus {
   border-color: var(--ac) !important;
-  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.20);
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.16);
 }
