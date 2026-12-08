@@ -195,6 +195,7 @@ class SocialAnalyzeRequest(BaseModel):
 
     platform: str = Field(..., pattern="^(facebook|instagram|telegram)$")
     handle_or_url: str = Field(..., min_length=2, max_length=300)
+    input_type: str = Field(default="auto", pattern="^(auto|username|email|phone|name|url)$")
     followers: int | None = Field(default=None, ge=0)
     following: int | None = Field(default=None, ge=0)
     posts: int | None = Field(default=None, ge=0)
@@ -210,6 +211,7 @@ async def analyze_social_profile_endpoint(payload: SocialAnalyzeRequest) -> dict
         return await analyze_social_account(
             payload.platform,
             payload.handle_or_url,
+            input_type=payload.input_type,
             followers=payload.followers,
             following=payload.following,
             posts=payload.posts,

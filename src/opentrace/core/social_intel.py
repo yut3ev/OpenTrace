@@ -1,16 +1,31 @@
-"""Social Profile Deep Intel & Authenticity Analyzer for Facebook, Instagram, and Telegram."""
+"""Social Profile Deep Intel & Authenticity Analyzer for Facebook, Instagram, and Telegram.
+
+Supports multi-input queries (username, profile URL, email, phone number, or full name)
+and enriches results using lawful public sources: direct public metadata, DuckDuckGo
+public search index, Wayback Machine CDX archives, Wikidata official social IDs,
+Gravatar/GitHub/Unavatar public avatars, and MENA/global phone & email intel.
+"""
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import html
 import re
+from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import httpx
 
 from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.core.visual_osint import build_reverse_image_links
+from opentrace.modules.email.email_deep_intel_pack import classify_email_provider
+from opentrace.modules.phone.phone_expansion_pack import (
+    _MENA_CARRIER_PREFIXES,
+    _normalize_e164,
+    _phone_format_variants,
+)
 
 _OG_TITLE_RE = re.compile(
     r'<meta[^>]+(?:property|name)=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']'
@@ -29,18 +44,12 @@ _OG_IMAGE_RE = re.compile(
 )
 _GENERIC_SHELL_TITLES = {"instagram", "facebook", "log in", "login", "log in or sign up"}
 
-
-def _first_group(match: re.Match[str] | None) -> str:
-    if not match:
-        return ""
-    for g in match.groups():
-        if g:
-            return html.unescape(g).strip()
-    return ""
-
-
 _IG_COUNTS_RE = re.compile(
     r"([\d.,]+[KMB]?)\s+Followers,\s+([\d.,]+[KMB]?)\s+Following,\s+([\d.,]+[KMB]?)\s+Posts",
+    re.IGNORECASE,
+)
+_FB_FOLLOWERS_RE = re.compile(
+    r"([\d.,]+[KMB]?)\s+(?:followers|likes|people follow this)",
     re.IGNORECASE,
 )
 _TG_TITLE_RE = re.compile(
@@ -63,8 +72,19 @@ _TG_FWD_RE = re.compile(
     r'class=["\']tgme_widget_message_forwarded_from_name["\'][^>]*href=["\']([^"\']+)["\']',
     re.IGNORECASE,
 )
+_DDG_LINK_RE = re.compile(
+    r'<a[^>]+class=["\']result__a["\'][^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+    re.IGNORECASE | re.DOTALL,
+)
+_DDG_SNIPPET_RE = re.compile(
+    r'<a[^>]+class=["\']result__snippet["\'][^>]*>(.*?)</a>'
+    r'|<div[^>]+class=["\']result__snippet["\'][^>]*>(.*?)</div>',
+    re.IGNORECASE | re.DOTALL,
+)
 _MENTION_RE = re.compile(r"@([A-Za-z0-9_]{4,32})")
 _URL_RE = re.compile(r"https?://[^\s\"'<>]{6,200}")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PHONE_RE = re.compile(r"^\+?[\d\s().-]{7,22}$")
 
 _SCAM_KEYWORDS = (
     "guaranteed profit",
@@ -76,6 +96,27 @@ _SCAM_KEYWORDS = (
     "dm for recovery",
     "official support desk",
 )
+
+_PLATFORM_DOMAINS: dict[str, str] = {
+    "facebook": "facebook.com",
+    "instagram": "instagram.com",
+    "telegram": "t.me",
+}
+
+_WIKIDATA_PROPS: dict[str, str] = {
+    "instagram": "P2003",
+    "facebook": "P2013",
+    "telegram": "P3789",
+}
+
+
+def _first_group(match: re.Match[str] | None) -> str:
+    if not match:
+        return ""
+    for g in match.groups():
+        if g:
+            return html.unescape(g).strip()
+    return ""
 
 
 def _strip_tags(raw: str) -> str:
@@ -102,6 +143,28 @@ def _parse_compact_number(raw: str) -> int | None:
         return None
 
 
+def detect_social_input_type(raw: str, requested: str = "auto") -> str:
+    """Detect whether the user entered a username, URL, email, phone number, or full name."""
+    req = (requested or "auto").strip().lower()
+    if req in ("username", "email", "phone", "name", "url"):
+        return req
+    s = raw.strip()
+    if not s:
+        return "username"
+    if s.startswith(("http://", "https://")) or any(
+        dom in s.lower() for dom in ("facebook.com/", "instagram.com/", "t.me/", "telegram.me/")
+    ):
+        return "url"
+    if _EMAIL_RE.match(s):
+        return "email"
+    digits = re.sub(r"\D", "", s)
+    if _PHONE_RE.match(s) and 7 <= len(digits) <= 15:
+        return "phone"
+    if " " in s or any(ord(ch) > 127 for ch in s):
+        return "name"
+    return "username"
+
+
 def normalize_social_handle(platform: str, handle_or_url: str) -> str:
     """Extract clean handle/slug from either a raw username or full profile URL."""
     s = handle_or_url.strip()
@@ -114,7 +177,32 @@ def normalize_social_handle(platform: str, handle_or_url: str) -> str:
             if parts[0].lower() == "profile.php":
                 return s
             return parts[0].lstrip("@")
+    for prefix in (
+        "www.instagram.com/",
+        "instagram.com/",
+        "www.facebook.com/",
+        "facebook.com/",
+        "m.facebook.com/",
+        "t.me/s/",
+        "t.me/",
+        "telegram.me/",
+    ):
+        if s.lower().startswith(prefix):
+            return s[len(prefix) :].split("/")[0].split("?")[0].lstrip("@")
     return s.lstrip("@").strip("/")
+
+
+def _extract_ddg_target_url(href: str) -> str:
+    """Unwrap DuckDuckGo redirect links (`//duckduckgo.com/l/?uddg=...`)."""
+    raw = html.unescape(href).strip()
+    if "uddg=" in raw:
+        qs = parse_qs(urlparse(raw).query)
+        vals = qs.get("uddg")
+        if vals:
+            return unquote(vals[0])
+    if raw.startswith("//"):
+        return f"https:{raw}"
+    return raw
 
 
 def _score_authenticity_signals(
@@ -132,14 +220,12 @@ def _score_authenticity_signals(
     red_flags: list[str] = []
     positive_signals: list[str] = []
 
-    # 1. Handle entropy / trailing random digit check (common in cloned/bot accounts)
     if re.search(r"\d{5,}$", handle):
         risk += 18
         red_flags.append(
             "Handle ends with 5+ consecutive digits (common in auto-generated or cloned profiles)."
         )
 
-    # 2. Follower / Following / Engagement heuristics
     engagement_rate: float | None = None
     if followers is not None and following is not None:
         if followers >= 1000 and following > followers * 2:
@@ -182,7 +268,6 @@ def _score_authenticity_signals(
                 f"Established account age ({account_age_days // 365}+ year(s))."
             )
 
-    # 3. Bio scam / impersonation phrasing
     low_bio = bio.lower()
     matched_scam = [kw for kw in _SCAM_KEYWORDS if kw in low_bio]
     if matched_scam:
@@ -225,10 +310,331 @@ def _score_authenticity_signals(
     }
 
 
+async def _query_ddg_platform_index(
+    client: httpx.AsyncClient,
+    platform: str,
+    query_terms: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Query DuckDuckGo public HTML index for platform-specific indexed profile cards."""
+    domain = _PLATFORM_DOMAINS[platform]
+    clean_terms = [t.strip() for t in query_terms if t.strip()]
+    if not clean_terms:
+        return [], {"source": "DuckDuckGo Public Index", "status": "skipped", "detail": "No query"}
+    expr = f'site:{domain} "{clean_terms[0]}"'
+    if len(clean_terms) > 1 and clean_terms[1].lower() != clean_terms[0].lower():
+        expr = f'site:{domain} ("{clean_terms[0]}" OR "{clean_terms[1]}")'
+    url = f"https://html.duckduckgo.com/html/?q={quote(expr)}"
+    try:
+        await validate_safe_url_async(url)
+        resp = await client.get(url)
+        if resp.status_code != 200 or "result__a" not in resp.text:
+            return [], {
+                "source": "DuckDuckGo Public Index",
+                "status": "no_match" if resp.status_code == 200 else f"http_{resp.status_code}",
+                "detail": "No indexed profile cards returned.",
+            }
+        body = resp.text[:262144]
+        links = _DDG_LINK_RE.findall(body)
+        snippets = _DDG_SNIPPET_RE.findall(body)
+        profiles: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
+        for idx, (raw_href, raw_title) in enumerate(links[:8]):
+            target_url = _extract_ddg_target_url(raw_href)
+            if domain not in target_url.lower() or target_url in seen_urls:
+                continue
+            seen_urls.add(target_url)
+            title = _strip_tags(raw_title)
+            snip = ""
+            if idx < len(snippets):
+                snip = _strip_tags(snippets[idx][0] or snippets[idx][1])
+            extracted_handle = normalize_social_handle(platform, target_url)
+            profiles.append(
+                {
+                    "platform": platform,
+                    "handle": extracted_handle,
+                    "title": title[:160],
+                    "snippet": snip[:320],
+                    "url": target_url,
+                    "source": "DuckDuckGo Index",
+                }
+            )
+        return profiles, {
+            "source": "DuckDuckGo Public Index",
+            "status": "found" if profiles else "no_match",
+            "detail": f"Indexed {len(profiles)} matching {platform.title()} result(s).",
+        }
+    except Exception as exc:
+        return [], {
+            "source": "DuckDuckGo Public Index",
+            "status": "unavailable",
+            "detail": str(exc)[:100],
+        }
+
+
+async def _query_wayback_cdx(
+    client: httpx.AsyncClient,
+    platform: str,
+    handle: str,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Query Internet Archive Wayback Machine CDX for earliest/latest public snapshots."""
+    if not handle or " " in handle or "@" in handle:
+        return {}, {
+            "source": "Wayback Machine CDX",
+            "status": "skipped",
+            "detail": "Requires canonical handle",
+        }
+    domain = _PLATFORM_DOMAINS[platform]
+    target_path = f"{domain}/{handle}"
+    url = (
+        f"https://web.archive.org/cdx/search/cdx?url={quote(target_path)}"
+        "&output=json&fl=timestamp,statuscode,original&collapse=timestamp:6&limit=25"
+    )
+    try:
+        await validate_safe_url_async(url)
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return {}, {
+                "source": "Wayback Machine CDX",
+                "status": f"http_{resp.status_code}",
+                "detail": "Archive lookup returned non-200.",
+            }
+        data = resp.json()
+        if not isinstance(data, list) or len(data) < 2:
+            return {}, {
+                "source": "Wayback Machine CDX",
+                "status": "no_match",
+                "detail": "No public snapshots archived.",
+            }
+        rows = [r for r in data[1:] if isinstance(r, list) and len(r) >= 3]
+        if not rows:
+            return {}, {
+                "source": "Wayback Machine CDX",
+                "status": "no_match",
+                "detail": "No public snapshots archived.",
+            }
+        first_ts = str(rows[0][0])
+        last_ts = str(rows[-1][0])
+        first_date = (
+            f"{first_ts[:4]}-{first_ts[4:6]}-{first_ts[6:8]}" if len(first_ts) >= 8 else first_ts
+        )
+        last_date = f"{last_ts[:4]}-{last_ts[4:6]}-{last_ts[6:8]}" if len(last_ts) >= 8 else last_ts
+        est_age_days: int | None = None
+        if len(first_ts) >= 8:
+            try:
+                dt = datetime.strptime(first_ts[:8], "%Y%m%d").replace(tzinfo=UTC)
+                est_age_days = max(0, (datetime.now(UTC) - dt).days)
+            except ValueError:
+                est_age_days = None
+        archive_url = f"https://web.archive.org/web/{first_ts}/{rows[0][2]}"
+        return {
+            "first_archived": first_date,
+            "last_archived": last_date,
+            "snapshot_count": len(rows),
+            "estimated_min_age_days": est_age_days,
+            "archive_url": archive_url,
+        }, {
+            "source": "Wayback Machine CDX",
+            "status": "found",
+            "detail": f"{len(rows)} snapshot(s) since {first_date}.",
+        }
+    except Exception as exc:
+        return {}, {
+            "source": "Wayback Machine CDX",
+            "status": "unavailable",
+            "detail": str(exc)[:100],
+        }
+
+
+async def _query_wikidata_social_ids(
+    client: httpx.AsyncClient,
+    platform: str,
+    query: str,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Resolve official social IDs (P2003 Instagram, P2013 Facebook, P3789 Telegram) from Wikidata."""
+    clean = query.strip()
+    if len(clean) < 3:
+        return {}, {
+            "source": "Wikidata Official IDs",
+            "status": "skipped",
+            "detail": "Query too short",
+        }
+    search_url = (
+        "https://www.wikidata.org/w/api.php?action=wbsearchentities"
+        f"&search={quote(clean)}&language=en&format=json&limit=3"
+    )
+    try:
+        await validate_safe_url_async(search_url)
+        sr = await client.get(search_url)
+        if sr.status_code != 200:
+            return {}, {
+                "source": "Wikidata Official IDs",
+                "status": f"http_{sr.status_code}",
+                "detail": "Search failed.",
+            }
+        s_json = sr.json()
+        hits = s_json.get("search") if isinstance(s_json, dict) else None
+        if not isinstance(hits, list) or not hits:
+            return {}, {
+                "source": "Wikidata Official IDs",
+                "status": "no_match",
+                "detail": "No public Wikidata entity matched.",
+            }
+        qid = str(hits[0].get("id") or "")
+        if not qid:
+            return {}, {
+                "source": "Wikidata Official IDs",
+                "status": "no_match",
+                "detail": "No entity ID.",
+            }
+        ent_url = (
+            f"https://www.wikidata.org/w/api.php?action=wbgetentities&ids={quote(qid)}"
+            "&props=labels|descriptions|claims&languages=en&format=json"
+        )
+        await validate_safe_url_async(ent_url)
+        er = await client.get(ent_url)
+        if er.status_code != 200:
+            return {}, {
+                "source": "Wikidata Official IDs",
+                "status": f"http_{er.status_code}",
+                "detail": "Entity fetch failed.",
+            }
+        e_json = er.json()
+        entities_obj = e_json.get("entities") if isinstance(e_json, dict) else None
+        entity = entities_obj.get(qid) if isinstance(entities_obj, dict) else None
+        if not isinstance(entity, dict):
+            return {}, {
+                "source": "Wikidata Official IDs",
+                "status": "no_match",
+                "detail": "Empty entity",
+            }
+        raw_claims = entity.get("claims")
+        claims: dict[str, Any] = raw_claims if isinstance(raw_claims, dict) else {}
+
+        def _claim_val(prop: str) -> str | None:
+            arr = claims.get(prop)
+            if isinstance(arr, list) and arr:
+                mainsnak = arr[0].get("mainsnak") if isinstance(arr[0], dict) else None
+                dv = mainsnak.get("datavalue") if isinstance(mainsnak, dict) else None
+                val = dv.get("value") if isinstance(dv, dict) else None
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+            return None
+
+        resolved: dict[str, str] = {}
+        for p_name, p_code in _WIKIDATA_PROPS.items():
+            v = _claim_val(p_code)
+            if v:
+                resolved[p_name] = v
+        label_en = ""
+        labels = entity.get("labels")
+        if isinstance(labels, dict) and isinstance(labels.get("en"), dict):
+            label_en = str(labels["en"].get("value") or "")
+        desc_en = ""
+        descs = entity.get("descriptions")
+        if isinstance(descs, dict) and isinstance(descs.get("en"), dict):
+            desc_en = str(descs["en"].get("value") or "")
+
+        target_handle = resolved.get(platform)
+        if not resolved:
+            return {}, {
+                "source": "Wikidata Official IDs",
+                "status": "no_match",
+                "detail": f"Matched '{label_en or qid}' but no social IDs linked.",
+            }
+        return {
+            "qid": qid,
+            "label": label_en,
+            "description": desc_en,
+            "social_handles": resolved,
+            "matched_platform_handle": target_handle,
+        }, {
+            "source": "Wikidata Official IDs",
+            "status": "found",
+            "detail": f"Resolved official IDs for {label_en or qid}: {', '.join(f'{k}:@{v}' for k, v in resolved.items())}.",
+        }
+    except Exception as exc:
+        return {}, {
+            "source": "Wikidata Official IDs",
+            "status": "unavailable",
+            "detail": str(exc)[:100],
+        }
+
+
+async def _query_public_avatar_fallback(
+    client: httpx.AsyncClient,
+    platform: str,
+    handle: str,
+    email: str | None = None,
+) -> tuple[str | None, dict[str, str]]:
+    """Recover public avatar via Gravatar (for email) or Unavatar (for social handle)."""
+    candidates: list[tuple[str, str]] = []
+    if email:
+        md5_hex = hashlib.md5(email.strip().lower().encode("utf-8")).hexdigest()
+        candidates.append(("Gravatar", f"https://www.gravatar.com/avatar/{md5_hex}?d=404&s=256"))
+    if handle and " " not in handle and "@" not in handle and platform in ("instagram", "telegram"):
+        candidates.append(
+            ("Unavatar", f"https://unavatar.io/{platform}/{quote(handle)}?fallback=false")
+        )
+    for src_name, url in candidates:
+        try:
+            await validate_safe_url_async(url)
+            resp = await client.head(url)
+            ctype = resp.headers.get("content-type", "").lower()
+            if resp.status_code == 200 and "image/" in ctype:
+                return url, {
+                    "source": f"Public Avatar ({src_name})",
+                    "status": "found",
+                    "detail": f"Verified public avatar image via {src_name}.",
+                }
+        except Exception:
+            continue
+    return None, {
+        "source": "Public Avatar Resolver",
+        "status": "no_match",
+        "detail": "No fallback public avatar image found.",
+    }
+
+
+def _build_pivot_links(
+    platform: str,
+    raw_query: str,
+    handle: str,
+    input_type: str,
+    phone_digits: str = "",
+) -> dict[str, str]:
+    """Generate platform-specific lawful OSINT pivot links for immediate analyst follow-up."""
+    domain = _PLATFORM_DOMAINS[platform]
+    term = raw_query.strip()
+    exact_q = f'site:{domain} "{term}"'
+    plain_q = f"site:{domain} {term}"
+    links: dict[str, str] = {
+        "google_platform_dork": f"https://www.google.com/search?q={quote(exact_q)}",
+        "duckduckgo_platform_dork": f"https://duckduckgo.com/?q={quote(exact_q)}",
+        "yandex_platform_dork": f"https://yandex.com/search/?text={quote(plain_q)}",
+    }
+    if handle and " " not in handle:
+        links["wayback_archive"] = f"https://web.archive.org/web/*/{domain}/{quote(handle)}"
+    if platform in ("facebook", "instagram"):
+        links["meta_ad_library"] = (
+            f"https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&q={quote(term)}"
+        )
+    if platform == "telegram":
+        if handle and " " not in handle:
+            links["tgstat_channel"] = f"https://tgstat.com/channel/@{quote(handle)}"
+            links["telemetr_search"] = f"https://telemetr.io/en/channels?search={quote(handle)}"
+        else:
+            links["telemetr_search"] = f"https://telemetr.io/en/channels?search={quote(term)}"
+    if input_type == "phone" and phone_digits:
+        links["telegram_phone_bridge"] = f"https://t.me/+{phone_digits}"
+        links["whatsapp_phone_bridge"] = f"https://wa.me/{phone_digits}"
+    return links
+
+
 async def analyze_social_account(
     platform: str,
     handle_or_url: str,
     *,
+    input_type: str = "auto",
     followers: int | None = None,
     following: int | None = None,
     posts: int | None = None,
@@ -237,14 +643,86 @@ async def analyze_social_account(
     bio_override: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
-    """Run public OSINT metadata & authenticity analysis for Facebook, Instagram, or Telegram."""
+    """Run multi-source public OSINT metadata & authenticity analysis for Facebook, Instagram, or Telegram."""
     plat = platform.strip().lower()
     if plat not in ("facebook", "instagram", "telegram"):
         raise ValueError("platform must be one of: facebook, instagram, telegram")
 
-    handle = normalize_social_handle(plat, handle_or_url)
-    if not handle:
+    raw_input = handle_or_url.strip()
+    if not raw_input:
         raise ValueError("handle_or_url must not be empty")
+
+    detected_type = detect_social_input_type(raw_input, input_type)
+    identity_context: dict[str, Any] = {
+        "input_type": detected_type,
+        "raw_query": raw_input,
+        "derived_handles": [],
+    }
+    phone_digits = ""
+    email_addr: str | None = None
+    search_terms: list[str] = [raw_input]
+
+    if detected_type == "email":
+        email_addr = raw_input.lower()
+        prov = classify_email_provider(email_addr)
+        clean_handle = str(prov.get("clean_handle") or email_addr.split("@")[0])
+        handle = clean_handle
+        identity_context.update(
+            {
+                "email": email_addr,
+                "provider_family": prov.get("family"),
+                "provider_label": prov.get("provider_label"),
+                "canonical_email": prov.get("canonical_email"),
+                "derived_handles": list(
+                    dict.fromkeys(
+                        [
+                            clean_handle,
+                            re.sub(r"[._-]+", "", clean_handle),
+                            email_addr.split("@")[0],
+                        ]
+                    )
+                ),
+            }
+        )
+        search_terms = [email_addr, clean_handle]
+    elif detected_type == "phone":
+        e164, phone_digits = _normalize_e164(raw_input)
+        variants = _phone_format_variants(e164, phone_digits)
+        carrier_info: dict[str, str] = {}
+        for prefix, country, carrier, line_type in sorted(
+            _MENA_CARRIER_PREFIXES, key=lambda x: len(x[0]), reverse=True
+        ):
+            if e164.startswith(prefix):
+                carrier_info = {
+                    "country": country,
+                    "carrier": carrier,
+                    "line_type": line_type,
+                }
+                break
+        handle = f"+{phone_digits}" if phone_digits else raw_input
+        identity_context.update(
+            {
+                "e164": e164,
+                "digits": phone_digits,
+                "variants": variants[:4],
+                **carrier_info,
+            }
+        )
+        search_terms = [e164, phone_digits]
+    elif detected_type == "name":
+        slug_guess = re.sub(r"\s+", "", raw_input.lower())
+        handle = raw_input
+        identity_context["derived_handles"] = [
+            re.sub(r"\s+", ".", raw_input.lower()),
+            re.sub(r"\s+", "_", raw_input.lower()),
+            slug_guess,
+        ]
+        search_terms = [raw_input]
+    else:
+        handle = normalize_social_handle(plat, raw_input)
+        if not handle:
+            raise ValueError("handle_or_url must not be empty")
+        search_terms = [handle]
 
     client_kwargs: dict[str, Any] = {
         "timeout": httpx.Timeout(7.0, connect=3.5),
@@ -260,16 +738,23 @@ async def analyze_social_account(
     if transport is not None:
         client_kwargs["transport"] = transport
 
+    def _build_profile_url(target_handle: str) -> str:
+        if plat == "telegram":
+            return f"https://t.me/{quote(target_handle)}"
+        if plat == "instagram":
+            return f"https://www.instagram.com/{quote(target_handle)}/"
+        return f"https://www.facebook.com/{quote(target_handle)}"
+
+    fallback_search_q = f'site:{_PLATFORM_DOMAINS[plat]} "{raw_input}"'
     profile_url = (
-        f"https://t.me/{quote(handle)}"
-        if plat == "telegram"
+        f"https://t.me/+{phone_digits}"
+        if (plat == "telegram" and detected_type == "phone" and phone_digits)
         else (
-            f"https://www.instagram.com/{quote(handle)}/"
-            if plat == "instagram"
-            else f"https://www.facebook.com/{quote(handle)}"
+            f"https://www.google.com/search?q={quote(fallback_search_q)}"
+            if detected_type in ("name", "phone")
+            else _build_profile_url(handle)
         )
     )
-    await validate_safe_url_async(profile_url)
 
     access_status = "public_metadata_fetched"
     display_name: str | None = None
@@ -282,108 +767,254 @@ async def analyze_social_account(
     mentioned_handles: list[str] = []
     forwarded_channels: list[str] = []
     outbound_links: list[str] = []
+    discovered_profiles: list[dict[str, Any]] = []
+    sources_checked: list[dict[str, str]] = []
+    archive_intel: dict[str, Any] = {}
 
     async with create_safe_client(**client_kwargs) as client:
-        if plat == "telegram":
-            resp = await client.get(profile_url)
-            if resp.status_code != 200:
-                access_status = f"http_{resp.status_code}"
-            else:
-                body = resp.text[:131072]
-                m_t = _TG_TITLE_RE.search(body)
-                m_e = _TG_EXTRA_RE.search(body)
-                m_d = _TG_DESC_RE.search(body)
-                m_img = _OG_IMAGE_RE.search(body)
-                if m_t:
-                    display_name = _strip_tags(m_t.group(1))
-                if m_d and not bio:
-                    bio = _strip_tags(m_d.group(1))
-                if m_img:
-                    avatar_url = _first_group(m_img) or None
-                if "verified-icon" in body or "tgme_page_verified" in body:
-                    verified = True
-                extra_txt = _strip_tags(m_e.group(1)) if m_e else ""
-                low_extra = extra_txt.lower()
-                if "subscriber" in low_extra:
-                    entity_kind = "channel"
-                    m_num = re.search(r"([\d\s,]+)\s+subscriber", low_extra)
-                    if m_num:
-                        subscribers_or_members = int(re.sub(r"[^\d]", "", m_num.group(1)))
-                elif "member" in low_extra:
-                    entity_kind = "group"
-                    m_num = re.search(r"([\d\s,]+)\s+member", low_extra)
-                    if m_num:
-                        subscribers_or_members = int(re.sub(r"[^\d]", "", m_num.group(1)))
-                elif handle.lower().endswith("bot"):
-                    entity_kind = "bot"
-                else:
-                    entity_kind = "user"
+        # Step 1: For Name queries, check Wikidata first to see if an official handle exists
+        wd_data: dict[str, Any] = {}
+        wd_status: dict[str, str] = {
+            "source": "Wikidata Official IDs",
+            "status": "skipped",
+            "detail": "Not queried",
+        }
+        if detected_type in ("name", "username"):
+            wd_data, wd_status = await _query_wikidata_social_ids(client, plat, raw_input)
+            sources_checked.append(wd_status)
+            matched_wd = wd_data.get("matched_platform_handle")
+            if isinstance(matched_wd, str) and matched_wd:
+                if detected_type == "name":
+                    handle = matched_wd
+                    profile_url = _build_profile_url(handle)
+                if not display_name and wd_data.get("label"):
+                    display_name = str(wd_data["label"])
+                if not bio and wd_data.get("description"):
+                    bio = str(wd_data["description"])
+                discovered_profiles.append(
+                    {
+                        "platform": plat,
+                        "handle": matched_wd,
+                        "title": str(wd_data.get("label") or matched_wd),
+                        "snippet": str(wd_data.get("description") or "Official Wikidata social ID"),
+                        "url": _build_profile_url(matched_wd),
+                        "source": "Wikidata Official ID",
+                    }
+                )
 
-                # Fetch public channel preview stream t.me/s/{handle} for content & relationship evidence
-                stream_url = f"https://t.me/s/{quote(handle)}"
-                await validate_safe_url_async(stream_url)
+        # Step 2: Direct public metadata fetch (when we have a concrete handle or Telegram phone)
+        direct_fetchable = detected_type in ("username", "url", "email") or (
+            detected_type == "name" and handle != raw_input
+        )
+        if direct_fetchable:
+            await validate_safe_url_async(profile_url)
+            if plat == "telegram":
                 try:
-                    sr = await client.get(stream_url)
-                    if sr.status_code == 200 and sr.text:
-                        s_body = sr.text[:262144]
-                        for raw_msg in _TG_MSG_TEXT_RE.findall(s_body)[-10:]:
-                            txt = _strip_tags(raw_msg)
-                            if txt:
-                                recent_posts.append(txt[:220])
-                                for mh in _MENTION_RE.findall(txt):
-                                    if mh.lower() != handle.lower() and mh not in mentioned_handles:
-                                        mentioned_handles.append(mh)
-                                for lnk in _URL_RE.findall(txt):
-                                    if "t.me/" not in lnk and lnk not in outbound_links:
-                                        outbound_links.append(lnk)
-                        for fwd in _TG_FWD_RE.findall(s_body):
-                            if fwd not in forwarded_channels:
-                                forwarded_channels.append(fwd)
-                except Exception:
-                    pass
+                    resp = await client.get(profile_url)
+                    if resp.status_code != 200:
+                        access_status = f"http_{resp.status_code}"
+                    else:
+                        body = resp.text[:131072]
+                        m_t = _TG_TITLE_RE.search(body)
+                        m_e = _TG_EXTRA_RE.search(body)
+                        m_d = _TG_DESC_RE.search(body)
+                        m_img = _OG_IMAGE_RE.search(body)
+                        if m_t:
+                            display_name = _strip_tags(m_t.group(1))
+                        if m_d and not bio:
+                            bio = _strip_tags(m_d.group(1))
+                        if m_img:
+                            avatar_url = _first_group(m_img) or None
+                        if "verified-icon" in body or "tgme_page_verified" in body:
+                            verified = True
+                        extra_txt = _strip_tags(m_e.group(1)) if m_e else ""
+                        low_extra = extra_txt.lower()
+                        if "subscriber" in low_extra:
+                            entity_kind = "channel"
+                            m_num = re.search(r"([\d\s,]+)\s+subscriber", low_extra)
+                            if m_num:
+                                subscribers_or_members = int(re.sub(r"[^\d]", "", m_num.group(1)))
+                        elif "member" in low_extra:
+                            entity_kind = "group"
+                            m_num = re.search(r"([\d\s,]+)\s+member", low_extra)
+                            if m_num:
+                                subscribers_or_members = int(re.sub(r"[^\d]", "", m_num.group(1)))
+                        elif handle.lower().endswith("bot"):
+                            entity_kind = "bot"
+                        else:
+                            entity_kind = "user"
 
-        else:
-            # Instagram & Facebook: strictly public OpenGraph metadata inspection (no login-wall bypass)
-            try:
-                resp = await client.get(profile_url)
-                if resp.status_code in (401, 403, 429):
-                    access_status = "login_wall_or_rate_limited"
-                elif resp.status_code == 404:
-                    access_status = "not_found"
-                elif resp.status_code == 200:
-                    body = resp.text[:131072]
-                    t_val = _first_group(_OG_TITLE_RE.search(body))
-                    d_val = _first_group(_OG_DESC_RE.search(body))
-                    i_val = _first_group(_OG_IMAGE_RE.search(body))
-                    if t_val and t_val.lower() not in _GENERIC_SHELL_TITLES:
-                        display_name = t_val
-                    if d_val and "create an account or log in" not in d_val.lower():
-                        if not bio:
-                            bio = d_val
-                        m_ig = _IG_COUNTS_RE.search(d_val)
-                        if m_ig:
-                            if followers is None:
-                                followers = _parse_compact_number(m_ig.group(1))
-                            if following is None:
-                                following = _parse_compact_number(m_ig.group(2))
-                            if posts is None:
-                                posts = _parse_compact_number(m_ig.group(3))
-                    if i_val and "static.cdninstagram.com" not in i_val.lower():
-                        avatar_url = i_val
-                    got_any_public_data = any(
-                        [
-                            display_name,
-                            bio,
-                            avatar_url,
-                            followers is not None,
-                            following is not None,
-                            posts is not None,
-                        ]
+                        stream_url = f"https://t.me/s/{quote(handle)}"
+                        await validate_safe_url_async(stream_url)
+                        try:
+                            sr = await client.get(stream_url)
+                            if sr.status_code == 200 and sr.text:
+                                s_body = sr.text[:262144]
+                                for raw_msg in _TG_MSG_TEXT_RE.findall(s_body)[-10:]:
+                                    txt = _strip_tags(raw_msg)
+                                    if txt:
+                                        recent_posts.append(txt[:220])
+                                        for mh in _MENTION_RE.findall(txt):
+                                            if (
+                                                mh.lower() != handle.lower()
+                                                and mh not in mentioned_handles
+                                            ):
+                                                mentioned_handles.append(mh)
+                                        for lnk in _URL_RE.findall(txt):
+                                            if "t.me/" not in lnk and lnk not in outbound_links:
+                                                outbound_links.append(lnk)
+                                for fwd in _TG_FWD_RE.findall(s_body):
+                                    if fwd not in forwarded_channels:
+                                        forwarded_channels.append(fwd)
+                        except Exception:
+                            pass
+                    sources_checked.append(
+                        {
+                            "source": "Telegram Public Web (t.me)",
+                            "status": "found"
+                            if (display_name or subscribers_or_members is not None or recent_posts)
+                            else access_status,
+                            "detail": f"Direct check on t.me/{handle}.",
+                        }
                     )
-                    if not got_any_public_data:
-                        access_status = "login_wall_or_restricted"
-            except Exception:
-                access_status = "unreachable"
+                except Exception:
+                    access_status = "unreachable"
+                    sources_checked.append(
+                        {
+                            "source": "Telegram Public Web (t.me)",
+                            "status": "unreachable",
+                            "detail": "Direct request failed.",
+                        }
+                    )
+            else:
+                try:
+                    resp = await client.get(profile_url)
+                    if resp.status_code in (401, 403, 429):
+                        access_status = "login_wall_or_rate_limited"
+                    elif resp.status_code == 404:
+                        access_status = "not_found"
+                    elif resp.status_code == 200:
+                        body = resp.text[:131072]
+                        t_val = _first_group(_OG_TITLE_RE.search(body))
+                        d_val = _first_group(_OG_DESC_RE.search(body))
+                        i_val = _first_group(_OG_IMAGE_RE.search(body))
+                        if t_val and t_val.lower() not in _GENERIC_SHELL_TITLES:
+                            display_name = t_val
+                        if d_val and "create an account or log in" not in d_val.lower():
+                            if not bio:
+                                bio = d_val
+                            m_ig = _IG_COUNTS_RE.search(d_val)
+                            if m_ig:
+                                if followers is None:
+                                    followers = _parse_compact_number(m_ig.group(1))
+                                if following is None:
+                                    following = _parse_compact_number(m_ig.group(2))
+                                if posts is None:
+                                    posts = _parse_compact_number(m_ig.group(3))
+                            elif plat == "facebook" and followers is None:
+                                m_fb = _FB_FOLLOWERS_RE.search(d_val)
+                                if m_fb:
+                                    followers = _parse_compact_number(m_fb.group(1))
+                        if i_val and "static.cdninstagram.com" not in i_val.lower():
+                            avatar_url = i_val
+                        got_any_public_data = any(
+                            [
+                                display_name,
+                                bio,
+                                avatar_url,
+                                followers is not None,
+                                following is not None,
+                                posts is not None,
+                            ]
+                        )
+                        if not got_any_public_data:
+                            access_status = "login_wall_or_restricted"
+                    sources_checked.append(
+                        {
+                            "source": f"{plat.title()} Direct OpenGraph",
+                            "status": "found"
+                            if access_status == "public_metadata_fetched"
+                            else access_status,
+                            "detail": f"Direct public HTML inspection on {_PLATFORM_DOMAINS[plat]}.",
+                        }
+                    )
+                except Exception:
+                    access_status = "unreachable"
+                    sources_checked.append(
+                        {
+                            "source": f"{plat.title()} Direct OpenGraph",
+                            "status": "unreachable",
+                            "detail": "Direct request failed.",
+                        }
+                    )
+        else:
+            access_status = "discovery_mode"
+
+        # Step 3: Concurrent multi-source enrichment (DuckDuckGo index + Wayback CDX + Public Avatar)
+        ddg_task = _query_ddg_platform_index(client, plat, search_terms)
+        wb_task = _query_wayback_cdx(client, plat, handle)
+        av_task = (
+            _query_public_avatar_fallback(client, plat, handle, email=email_addr)
+            if not avatar_url
+            else asyncio.sleep(0, result=(avatar_url, None))
+        )
+        (
+            (ddg_profiles, ddg_status),
+            (wb_data, wb_status),
+            (fallback_av, av_status),
+        ) = await asyncio.gather(ddg_task, wb_task, av_task)
+        sources_checked.append(ddg_status)
+        sources_checked.append(wb_status)
+        if av_status:
+            sources_checked.append(av_status)
+
+        if fallback_av and not avatar_url:
+            avatar_url = fallback_av
+
+        if wb_data:
+            archive_intel = wb_data
+            if account_age_days is None and isinstance(wb_data.get("estimated_min_age_days"), int):
+                account_age_days = wb_data["estimated_min_age_days"]
+
+        # Merge DuckDuckGo indexed profile cards & hydrate missing bio/metrics from indexed snippet!
+        existing_urls = {p["url"] for p in discovered_profiles}
+        for prof in ddg_profiles:
+            if prof["url"] not in existing_urls:
+                discovered_profiles.append(prof)
+                existing_urls.add(prof["url"])
+
+        if ddg_profiles:
+            best = next(
+                (p for p in ddg_profiles if p["handle"].lower() == handle.lower()),
+                ddg_profiles[0],
+            )
+            if detected_type in ("name", "phone", "email") and best.get("handle"):
+                handle = best["handle"]
+                profile_url = best["url"]
+            if not display_name and best.get("title"):
+                display_name = best["title"].split("•")[0].split("|")[0].strip()
+            snip = str(best.get("snippet") or "")
+            if snip:
+                if not bio:
+                    bio = snip
+                m_ig = _IG_COUNTS_RE.search(snip)
+                if m_ig:
+                    if followers is None:
+                        followers = _parse_compact_number(m_ig.group(1))
+                    if following is None:
+                        following = _parse_compact_number(m_ig.group(2))
+                    if posts is None:
+                        posts = _parse_compact_number(m_ig.group(3))
+                elif plat == "facebook" and followers is None:
+                    m_fb = _FB_FOLLOWERS_RE.search(snip)
+                    if m_fb:
+                        followers = _parse_compact_number(m_fb.group(1))
+            if access_status in (
+                "login_wall_or_restricted",
+                "login_wall_or_rate_limited",
+                "discovery_mode",
+            ):
+                access_status = "indexed_public_metadata"
 
     for mh in _MENTION_RE.findall(bio):
         if mh.lower() != handle.lower() and mh not in mentioned_handles:
@@ -409,18 +1040,31 @@ async def analyze_social_account(
             auth["authenticity_score"] = 90
             auth["risk_score"] = 10
             auth["verdict"] = "likely_authentic"
+    if archive_intel.get("first_archived"):
+        auth["positive_signals"].append(
+            f"Publicly archived on Wayback Machine since {archive_intel['first_archived']}."
+        )
 
     note: str | None = None
     if access_status in ("login_wall_or_restricted", "login_wall_or_rate_limited"):
         note = (
-            f"{plat.title()} restricted unauthenticated public metadata behind a login wall. "
-            "Open the profile directly and enter observed counts (Followers, Following, Posts, Avg Likes, Bio) "
-            "in '+ Observed metrics (optional)' to run the Authenticity & Fake-Follower analysis."
+            f"{plat.title()} restricted direct unauthenticated HTML behind a login wall. "
+            "Use the discovered search pivots below or enter observed counts in '+ Observed metrics (optional)' "
+            "to run the Authenticity & Fake-Follower scoring engine."
         )
+    elif access_status == "indexed_public_metadata":
+        note = (
+            f"Direct {plat.title()} page was login-walled, so OpenTrace hydrated public metadata "
+            "from indexed public search & archive sources."
+        )
+
+    pivot_links = _build_pivot_links(plat, raw_input, handle, detected_type, phone_digits)
 
     return {
         "platform": plat,
         "handle": handle,
+        "input_type": detected_type,
+        "identity_context": identity_context,
         "profile_url": profile_url,
         "access_status": access_status,
         "note": note,
@@ -444,4 +1088,8 @@ async def analyze_social_account(
             "outbound_links": outbound_links[:15],
         },
         "recent_public_posts": recent_posts[:8],
+        "discovered_profiles": discovered_profiles[:8],
+        "sources_checked": sources_checked,
+        "archive_intel": archive_intel,
+        "pivot_links": pivot_links,
     }

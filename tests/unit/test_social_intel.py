@@ -7,7 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from opentrace.api.app import app
-from opentrace.core.social_intel import analyze_social_account, normalize_social_handle
+from opentrace.core.social_intel import (
+    analyze_social_account,
+    detect_social_input_type,
+    normalize_social_handle,
+)
 
 
 def test_normalize_social_handle() -> None:
@@ -172,3 +176,101 @@ async def test_instagram_login_wall_reports_insufficient_data_honestly(
     assert res["authenticity"]["verdict"] == "insufficient_public_data"
     assert res["authenticity"]["authenticity_score"] is None
     assert res["note"] is not None
+
+
+@pytest.mark.asyncio
+async def test_multi_input_email_phone_name_and_ddg_hydration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _noop(_u: str) -> None:
+        return None
+
+    monkeypatch.setattr("opentrace.core.social_intel.validate_safe_url_async", _noop)
+
+    assert detect_social_input_type("alice@gmail.com") == "email"
+    assert detect_social_input_type("+201012345678") == "phone"
+    assert detect_social_input_type("Mohamed Salah") == "name"
+    assert detect_social_input_type("https://instagram.com/mosalah/") == "url"
+    assert detect_social_input_type("mosalah") == "username"
+
+    def _multi_handler(req: httpx.Request) -> httpx.Response:
+        u = str(req.url)
+        host = req.url.host or ""
+        if host.endswith("instagram.com"):
+            # Simulate Instagram login wall
+            return httpx.Response(403, text="Login required")
+        if "duckduckgo.com/html" in u:
+            return httpx.Response(
+                200,
+                text=(
+                    '<a class="result__a" href="https://www.instagram.com/mosalah/">'
+                    "Mohamed Salah (@mosalah) • Instagram photos and videos</a>"
+                    '<a class="result__snippet">'
+                    "63M Followers, 120 Following, 950 Posts - Footballer for Liverpool FC & Egypt"
+                    "</a>"
+                ),
+            )
+        if "web.archive.org/cdx" in u:
+            return httpx.Response(
+                200,
+                json=[
+                    ["timestamp", "statuscode", "original"],
+                    ["20180501120000", "200", "https://www.instagram.com/mosalah/"],
+                    ["20240101120000", "200", "https://www.instagram.com/mosalah/"],
+                ],
+            )
+        if "wikidata.org" in u and "wbsearchentities" in u:
+            return httpx.Response(200, json={"search": [{"id": "Q4747500"}]})
+        if "wikidata.org" in u and "wbgetentities" in u:
+            return httpx.Response(
+                200,
+                json={
+                    "entities": {
+                        "Q4747500": {
+                            "labels": {"en": {"value": "Mohamed Salah"}},
+                            "descriptions": {"en": {"value": "Egyptian footballer"}},
+                            "claims": {
+                                "P2003": [{"mainsnak": {"datavalue": {"value": "mosalah"}}}],
+                                "P2013": [{"mainsnak": {"datavalue": {"value": "momosalah"}}}],
+                            },
+                        }
+                    }
+                },
+            )
+        if "gravatar.com/avatar" in u:
+            return httpx.Response(200, headers={"content-type": "image/jpeg"})
+        return httpx.Response(404)
+
+    # 1. Name query hydrates from Wikidata + DuckDuckGo + Wayback despite IG 403 login wall!
+    name_res = await analyze_social_account(
+        "instagram",
+        "Mohamed Salah",
+        transport=httpx.MockTransport(_multi_handler),
+    )
+    assert name_res["input_type"] == "name"
+    assert name_res["handle"] == "mosalah"
+    assert name_res["access_status"] == "indexed_public_metadata"
+    assert name_res["metrics"]["followers_or_subscribers"] == 63_000_000
+    assert name_res["archive_intel"]["first_archived"] == "2018-05-01"
+    assert len(name_res["discovered_profiles"]) >= 1
+    assert "meta_ad_library" in name_res["pivot_links"]
+
+    # 2. Phone query enriches MENA carrier + Telegram/WhatsApp bridges
+    phone_res = await analyze_social_account(
+        "telegram",
+        "+201012345678",
+        transport=httpx.MockTransport(lambda _r: httpx.Response(404)),
+    )
+    assert phone_res["input_type"] == "phone"
+    assert phone_res["identity_context"]["carrier"] == "Vodafone Egypt"
+    assert "telegram_phone_bridge" in phone_res["pivot_links"]
+
+    # 3. Email query resolves provider + Gravatar avatar
+    email_res = await analyze_social_account(
+        "facebook",
+        "alice.dev@gmail.com",
+        transport=httpx.MockTransport(_multi_handler),
+    )
+    assert email_res["input_type"] == "email"
+    assert email_res["identity_context"]["provider_family"] == "google"
+    assert email_res["avatar_url"] and "gravatar.com" in email_res["avatar_url"]

@@ -668,6 +668,7 @@ export const api = {
     socialAnalyze: (payload: {
       platform: "facebook" | "instagram" | "telegram";
       handle_or_url: string;
+      input_type?: "auto" | "username" | "email" | "phone" | "name" | "url";
       followers?: number;
       following?: number;
       posts?: number;
@@ -678,6 +679,8 @@ export const api = {
       request<{
         platform: string;
         handle: string;
+        input_type?: string;
+        identity_context?: Record<string, unknown>;
         profile_url: string;
         access_status: string;
         note?: string | null;
@@ -708,6 +711,27 @@ export const api = {
           outbound_links: string[];
         };
         recent_public_posts: string[];
+        discovered_profiles?: Array<{
+          platform: string;
+          handle: string;
+          title: string;
+          snippet: string;
+          url: string;
+          source: string;
+        }>;
+        sources_checked?: Array<{
+          source: string;
+          status: string;
+          detail: string;
+        }>;
+        archive_intel?: {
+          first_archived?: string;
+          last_archived?: string;
+          snapshot_count?: number;
+          estimated_min_age_days?: number | null;
+          archive_url?: string;
+        };
+        pivot_links?: Record<string, string>;
       }>("/analytics/social-analyze", {
         method: "POST",
         body: JSON.stringify(payload),

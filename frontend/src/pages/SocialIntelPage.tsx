@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 
 type SocialPlatform = "facebook" | "instagram" | "telegram";
+type SocialInputType = "auto" | "username" | "email" | "phone" | "name";
 type SocialAnalyzeResult = Awaited<ReturnType<typeof api.analytics.socialAnalyze>>;
 
 const PLATFORM_CARDS: Array<{
@@ -14,25 +15,45 @@ const PLATFORM_CARDS: Array<{
   {
     id: "facebook",
     title: "Facebook Account",
-    subtitle: "Spot cloned or fake profiles, catfishing, validate photos & account activity.",
-    placeholder: "facebook.com/username or @handle",
-    focus: "Profile Authenticity · Catfishing · Photo Verify",
+    subtitle: "Multi-source lookup by username, email, phone, or full name + Wayback & clone checks.",
+    placeholder: "@handle, email@domain.com, +2010..., Full Name, or facebook.com/...",
+    focus: "Multi-Source Index · Wayback · Meta Ads · Photo Verify",
   },
   {
     id: "instagram",
     title: "Instagram Profile",
-    subtitle: "Verify identity, fake followers, engagement-rate anomalies & red flags.",
-    placeholder: "@instagram_handle or instagram.com/username",
-    focus: "Fake Followers · Engagement · Red Flags",
+    subtitle: "Hydrate public metadata via Search Index, Wikidata & Archive even when login-walled.",
+    placeholder: "@username, email@gmail.com, +9665..., Full Name, or instagram.com/...",
+    focus: "Search Hydration · Fake Followers · Archive Age · Red Flags",
   },
   {
     id: "telegram",
     title: "Telegram Account & Channel",
-    subtitle: "Analyze public users, channels & groups with identity, forwards & content evidence.",
-    placeholder: "@channel_or_user or t.me/username",
-    focus: "Channels · Forwarded Graph · Public Posts",
+    subtitle: "Analyze public users, channels, phone bridges, forwards, mentions & TGStat pivots.",
+    placeholder: "@channel_or_user, +2010..., email, Full Name, or t.me/...",
+    focus: "Channels · Phone Bridge · Forwarded Graph · Public Posts",
   },
 ];
+
+const INPUT_TYPES: Array<{ id: SocialInputType; label: string; hint: string }> = [
+  { id: "auto", label: "Auto-Detect", hint: "Automatically detects Username, Email, Phone, Name or URL" },
+  { id: "username", label: "Username / URL", hint: "@handle or direct profile URL" },
+  { id: "email", label: "Email", hint: "user@gmail.com / Yahoo / Yandex / Outlook" },
+  { id: "phone", label: "Phone", hint: "+2010... / +9665... / international E.164" },
+  { id: "name", label: "Full Name", hint: "Person or brand name (Arabic or English)" },
+];
+
+const PIVOT_LABELS: Record<string, string> = {
+  google_platform_dork: "Google Platform Search",
+  duckduckgo_platform_dork: "DuckDuckGo Exact Dork",
+  yandex_platform_dork: "Yandex Exact Search",
+  wayback_archive: "Wayback Archive",
+  meta_ad_library: "Meta Ad Library",
+  tgstat_channel: "TGStat Analytics",
+  telemetr_search: "Telemetr Directory",
+  telegram_phone_bridge: "Telegram Phone Bridge",
+  whatsapp_phone_bridge: "WhatsApp Bridge",
+};
 
 export interface SocialIntelPageProps {
   onToast: (msg: string) => void;
@@ -40,6 +61,7 @@ export interface SocialIntelPageProps {
 
 export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
   const [platform, setPlatform] = useState<SocialPlatform>("instagram");
+  const [inputType, setInputType] = useState<SocialInputType>("auto");
   const [handle, setHandle] = useState("");
   const [showMetrics, setShowMetrics] = useState(false);
   const [followers, setFollowers] = useState("");
@@ -58,11 +80,12 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
 
   const runAnalysis = async (
     targetPlatform: SocialPlatform = platform,
-    targetHandle: string = handle
+    targetHandle: string = handle,
+    overrideType?: SocialInputType
   ) => {
     const clean = targetHandle.trim();
     if (!clean) {
-      onToast("Enter a handle or profile URL to analyze");
+      onToast("Enter a username, email, phone number, full name, or profile URL");
       return;
     }
     setBusy(true);
@@ -70,6 +93,7 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
       const res = await api.analytics.socialAnalyze({
         platform: targetPlatform,
         handle_or_url: clean,
+        input_type: overrideType ?? inputType,
         followers: followers.trim() ? Number(followers) : undefined,
         following: following.trim() ? Number(following) : undefined,
         posts: posts.trim() ? Number(posts) : undefined,
@@ -78,16 +102,21 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
         bio_override: bioOverride.trim() || undefined,
       });
       setResult(res);
-      setHistory((prev) => [
-        res,
-        ...prev.filter(
-          (item) => !(item.platform === res.platform && item.handle === res.handle)
-        ),
-      ].slice(0, 8));
+      setHistory((prev) =>
+        [
+          res,
+          ...prev.filter(
+            (item) => !(item.platform === res.platform && item.handle === res.handle)
+          ),
+        ].slice(0, 8)
+      );
+      const discoveredCount = res.discovered_profiles?.length ?? 0;
       onToast(
         res.authenticity.authenticity_score !== null
           ? `${res.platform.toUpperCase()} @${res.handle}: Authenticity ${res.authenticity.authenticity_score}/100`
-          : `${res.platform.toUpperCase()} @${res.handle}: ${res.access_status}`
+          : discoveredCount > 0
+            ? `${res.platform.toUpperCase()}: Found ${discoveredCount} indexed profile match(es)`
+            : `${res.platform.toUpperCase()} ${res.handle}: ${res.access_status}`
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Social profile analysis failed");
@@ -103,6 +132,20 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
     return "warn";
   };
 
+  const sourceTone = (status: string): string => {
+    const s = status.toLowerCase();
+    if (s === "found" || s === "public_metadata_fetched" || s === "indexed_public_metadata") {
+      return "ok";
+    }
+    if (s.includes("login") || s.includes("rate") || s === "unreachable") return "warn";
+    return "";
+  };
+
+  const idCtx = (result?.identity_context || {}) as Record<string, unknown>;
+  const derivedHandles = Array.isArray(idCtx.derived_handles)
+    ? (idCtx.derived_handles as string[])
+    : [];
+
   return (
     <section className="view on" id="v-social">
       <div className="ph2">
@@ -112,9 +155,10 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
           </span>
           <h1 style={{ marginTop: 8 }}>Social Intel</h1>
           <p>
-            Investigate public social profiles for authenticity, cloned or fake-follower
-            indicators, engagement anomalies, avatar reverse-search verification, and
-            channel/mention relationships.
+            Search Facebook, Instagram, and Telegram by <b>Username</b>, <b>Email</b>,{" "}
+            <b>Phone Number</b>, <b>Full Name</b>, or <b>URL</b> using multi-source public
+            indexes, Wikidata official IDs, Wayback Machine archives, avatar resolvers, and
+            authenticity heuristics.
           </p>
         </div>
       </div>
@@ -173,6 +217,23 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
           </button>
         </div>
         <div className="pb" style={{ display: "grid", gap: 12 }}>
+          <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span className="lbl" style={{ marginRight: 4 }}>
+              SEARCH BY:
+            </span>
+            {INPUT_TYPES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`btn sm ${inputType === t.id ? "pri" : ""}`}
+                title={t.hint}
+                onClick={() => setInputType(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
           <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
             <input
               className="in"
@@ -190,7 +251,7 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
               disabled={busy || !handle.trim()}
               onClick={() => void runAnalysis()}
             >
-              {busy ? "Analyzing..." : `Analyze ${activePlatformMeta.title}`}
+              {busy ? "Querying Multi-Source OSINT..." : `Analyze ${activePlatformMeta.title}`}
             </button>
           </div>
 
@@ -264,26 +325,39 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                     src={result.avatar_url}
                     alt={result.handle}
                     style={{
-                      width: 44,
-                      height: 44,
+                      width: 48,
+                      height: 48,
                       borderRadius: "50%",
                       objectFit: "cover",
-                      border: "1px solid var(--line2)",
+                      border: "2px solid var(--ac)",
                     }}
                   />
                 )}
                 <div>
                   <h3 style={{ margin: 0 }}>
-                    {result.display_name || `@${result.handle}`}{" "}
+                    {result.display_name || result.handle}{" "}
                     <span className="mut" style={{ fontWeight: 400, fontSize: 13 }}>
                       @{result.handle}
                     </span>
                   </h3>
                   <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-                    <span className="tag">{result.platform.toUpperCase()}</span>
+                    <span className="tag ac">{result.platform.toUpperCase()}</span>
+                    {result.input_type && (
+                      <span className="tag">Input: {result.input_type}</span>
+                    )}
                     <span className="tag">{result.entity_kind}</span>
-                    <span className="tag">{result.access_status}</span>
+                    <span className={`tag ${sourceTone(result.access_status)}`}>
+                      {result.access_status}
+                    </span>
                     {result.verified && <span className="tag ok">Verified</span>}
+                    {typeof idCtx.carrier === "string" && (
+                      <span className="tag ok">
+                        {idCtx.carrier} ({String(idCtx.country || "")})
+                      </span>
+                    )}
+                    {typeof idCtx.provider_label === "string" && (
+                      <span className="tag ok">{idCtx.provider_label}</span>
+                    )}
                     <a
                       href={result.profile_url}
                       target="_blank"
@@ -306,7 +380,7 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                   </>
                 ) : (
                   <span className="tag warn">
-                    Insufficient Public Data (Login Wall)
+                    Direct HTML Restricted · Use Indexed / Pivot Intel
                   </span>
                 )}
               </div>
@@ -335,6 +409,27 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                   </button>
                 </div>
               )}
+
+              {derivedHandles.length > 0 && (
+                <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="lbl">DERIVED CANDIDATE HANDLES:</span>
+                  {derivedHandles.map((cand) => (
+                    <button
+                      key={cand}
+                      type="button"
+                      className="btn sm"
+                      onClick={() => {
+                        setHandle(cand);
+                        setInputType("username");
+                        void runAnalysis(platform, cand, "username");
+                      }}
+                    >
+                      Probe @{cand}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {result.bio && (
                 <div
                   style={{
@@ -346,7 +441,7 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                   }}
                 >
                   <span className="lbl" style={{ display: "block", marginBottom: 4 }}>
-                    BIO / DESCRIPTION
+                    BIO / INDEXED SUMMARY
                   </span>
                   {result.bio}
                 </div>
@@ -359,49 +454,25 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                   gap: 10,
                 }}
               >
-                <div
-                  style={{
-                    border: "1px solid var(--line2)",
-                    borderRadius: 10,
-                    padding: 12,
-                  }}
-                >
+                <div style={{ border: "1px solid var(--line2)", borderRadius: 10, padding: 12 }}>
                   <span className="lbl">Followers / Subs</span>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
                     {result.metrics.followers_or_subscribers?.toLocaleString() ?? "—"}
                   </div>
                 </div>
-                <div
-                  style={{
-                    border: "1px solid var(--line2)",
-                    borderRadius: 10,
-                    padding: 12,
-                  }}
-                >
+                <div style={{ border: "1px solid var(--line2)", borderRadius: 10, padding: 12 }}>
                   <span className="lbl">Following</span>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
                     {result.metrics.following?.toLocaleString() ?? "—"}
                   </div>
                 </div>
-                <div
-                  style={{
-                    border: "1px solid var(--line2)",
-                    borderRadius: 10,
-                    padding: 12,
-                  }}
-                >
+                <div style={{ border: "1px solid var(--line2)", borderRadius: 10, padding: 12 }}>
                   <span className="lbl">Posts</span>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
                     {result.metrics.posts?.toLocaleString() ?? "—"}
                   </div>
                 </div>
-                <div
-                  style={{
-                    border: "1px solid var(--line2)",
-                    borderRadius: 10,
-                    padding: 12,
-                  }}
-                >
+                <div style={{ border: "1px solid var(--line2)", borderRadius: 10, padding: 12 }}>
                   <span className="lbl">Engagement Rate</span>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
                     {result.authenticity.engagement_rate_pct !== null
@@ -409,20 +480,151 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                       : "—"}
                   </div>
                 </div>
-                <div
-                  style={{
-                    border: "1px solid var(--line2)",
-                    borderRadius: 10,
-                    padding: 12,
-                  }}
-                >
-                  <span className="lbl">Account Age</span>
+                <div style={{ border: "1px solid var(--line2)", borderRadius: 10, padding: 12 }}>
+                  <span className="lbl">Account Age (Est.)</span>
                   <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
                     {result.metrics.account_age_days !== null
                       ? `${result.metrics.account_age_days}d`
                       : "—"}
                   </div>
                 </div>
+                {result.archive_intel?.first_archived && (
+                  <div style={{ border: "1px solid var(--line2)", borderRadius: 10, padding: 12 }}>
+                    <span className="lbl">Wayback First Seen</span>
+                    <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>
+                      {result.archive_intel.first_archived}
+                    </div>
+                    {result.archive_intel.archive_url && (
+                      <a
+                        href={result.archive_intel.archive_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ fontSize: 11 }}
+                      >
+                        {result.archive_intel.snapshot_count} snapshot(s) ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Discovered Indexed Profiles */}
+          {(result.discovered_profiles?.length ?? 0) > 0 && (
+            <div className="pan">
+              <div className="ph">
+                <h3>
+                  Discovered Public Profiles ({result.discovered_profiles?.length})
+                </h3>
+                <span className="mut" style={{ fontSize: 12 }}>
+                  Matched via DuckDuckGo Public Index &amp; Wikidata Official IDs
+                </span>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 10 }}>
+                {result.discovered_profiles?.map((prof, idx) => (
+                  <div
+                    key={`${prof.url}-${idx}`}
+                    style={{
+                      border: "1px solid var(--line2)",
+                      borderRadius: 10,
+                      padding: 12,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: 12,
+                      flexWrap: "wrap",
+                      background: "var(--bg2)",
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 240 }}>
+                      <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <b>{prof.title || `@${prof.handle}`}</b>
+                        <span className="tag ac">{prof.source}</span>
+                        {prof.handle && <span className="mut m">@{prof.handle}</span>}
+                      </div>
+                      {prof.snippet && (
+                        <p className="mut" style={{ fontSize: 12.5, margin: "6px 0 4px" }}>
+                          {prof.snippet}
+                        </p>
+                      )}
+                      <a
+                        href={prof.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="m"
+                        style={{ fontSize: 11.5, wordBreak: "break-all" }}
+                      >
+                        {prof.url} ↗
+                      </a>
+                    </div>
+                    {prof.handle && (
+                      <button
+                        type="button"
+                        className="btn sm pri"
+                        onClick={() => {
+                          setHandle(prof.handle);
+                          setInputType("username");
+                          void runAnalysis(platform, prof.handle, "username");
+                        }}
+                      >
+                        Analyze @{prof.handle}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Multi-Source Telemetry & Direct OSINT Pivot Links */}
+          <div className="g2">
+            <div className="pan">
+              <div className="ph">
+                <h3>Public Sources Queried ({result.sources_checked?.length ?? 0})</h3>
+              </div>
+              <div className="pb" style={{ display: "grid", gap: 8 }}>
+                {(result.sources_checked || []).map((sc, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      border: "1px solid var(--line2)",
+                    }}
+                  >
+                    <div>
+                      <b style={{ fontSize: 12.5 }}>{sc.source}</b>
+                      <div className="mut" style={{ fontSize: 11.5 }}>
+                        {sc.detail}
+                      </div>
+                    </div>
+                    <span className={`tag ${sourceTone(sc.status)}`}>{sc.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="pan">
+              <div className="ph">
+                <h3>Direct OSINT Pivot Links</h3>
+              </div>
+              <div className="pb" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {Object.entries(result.pivot_links || {}).map(([key, url]) => (
+                  <a
+                    key={key}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn sm"
+                  >
+                    {PIVOT_LABELS[key] || key} ↗
+                  </a>
+                ))}
               </div>
             </div>
           </div>
@@ -533,7 +735,8 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                           className="btn sm"
                           onClick={() => {
                             setHandle(h);
-                            void runAnalysis(platform, h);
+                            setInputType("username");
+                            void runAnalysis(platform, h, "username");
                           }}
                         >
                           @{h}
@@ -557,7 +760,8 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                           onClick={() => {
                             setPlatform("telegram");
                             setHandle(ch);
-                            void runAnalysis("telegram", ch);
+                            setInputType("username");
+                            void runAnalysis("telegram", ch, "username");
                           }}
                         >
                           t.me/{ch}
@@ -630,10 +834,10 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                 className="btn sm"
                 onClick={() => setResult(item)}
               >
-                {item.platform.toUpperCase()} @{item.handle} ·{" "}
+                {item.platform.toUpperCase()} {item.handle} ·{" "}
                 {item.authenticity.authenticity_score !== null
                   ? `${item.authenticity.authenticity_score}/100`
-                  : "Restricted"}
+                  : `${item.discovered_profiles?.length ?? 0} match(es)`}
               </button>
             ))}
           </div>
