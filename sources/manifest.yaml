@@ -2010,59 +2010,59 @@ sources:
   name: X (Twitter)
   category: social
   target_type: username
-  access_type: requires_api_key
+  access_type: public_web
   source_url: https://x.com/{username}
-  status: planned
+  status: active
   capabilities:
   - public_web
-  description: X public user profile (requires authorized API or proxy).
+  description: X / Twitter publicly indexed user profile check.
   limitations:
-  - Strict login wall and anti-scraping protections.
+  - Relies on publicly indexed pages; private accounts may not appear.
 - id: username.instagram
   name: Instagram
   category: social
   target_type: username
   access_type: public_web
   source_url: https://instagram.com/{username}
-  status: planned
+  status: active
   capabilities:
   - public_web
-  description: Instagram photography and creator profile.
+  description: Instagram publicly indexed creator profile check.
   limitations:
-  - Aggressive login walls on desktop browsers.
+  - Relies on publicly indexed pages; private accounts may not appear.
 - id: username.linkedin
   name: LinkedIn
   category: social
   target_type: username
-  access_type: requires_api_key
+  access_type: public_web
   source_url: https://linkedin.com/in/{username}
-  status: planned
+  status: active
   capabilities:
   - public_web
-  description: LinkedIn professional career history.
+  description: LinkedIn publicly indexed /in/ profile check.
   limitations:
-  - Strict authentication requirement.
+  - Relies on publicly indexed LinkedIn profile pages.
 - id: username.discord
   name: Discord
   category: social
   target_type: username
-  access_type: public_api
+  access_type: public_web
   source_url: https://discord.com
-  status: planned
+  status: active
   capabilities:
-  - public_api
-  description: Discord tag and public server profile.
+  - public_web
+  description: Discord public server, directory, and profile index check.
   limitations:
-  - Requires mutual guild or bot integration.
+  - Covers publicly indexed Discord directories and invites only.
 - id: username.tiktok
   name: TikTok
   category: social
   target_type: username
   access_type: public_web
   source_url: https://tiktok.com/@{username}
-  status: planned
+  status: active
   capabilities:
   - public_web
-  description: Short video creator profile.
+  description: TikTok publicly indexed creator profile check.
   limitations:
-  - WAF challenge and CAPTCHA walls.
+  - Relies on publicly indexed TikTok creator pages.

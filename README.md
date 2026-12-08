@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml"><img src="https://github.com/yut3ev/OpenTrace-OSINT/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" /></a>
-  <img src="https://img.shields.io/badge/adapters-1%2C267-blue.svg" alt="1,267 registered adapters" />
+  <img src="https://img.shields.io/badge/adapters-1%2C272-blue.svg" alt="1,272 registered adapters" />
   <img src="https://img.shields.io/badge/threat--intel--directory-148%20sources-teal.svg" alt="148 indexed threat-intel sources" />
   <img src="https://img.shields.io/badge/Python-3.11%2B-blue.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/React-18.3%2B-61DAFB.svg?logo=react" alt="React 18" />
@@ -65,7 +65,7 @@ flowchart TD
 
 ## 4. Search Coverage & Integrations
 
-The current runtime registry contains **1,267 registered OSINT adapters** (including **1,121** username adapters across **868** canonical username targets, **46** phone, **44** email, **35** web/domain, **26** name/scholar, and **11** IP/infrastructure modules), alongside a **148-source Threat-Intel Directory** (**56** ransomware leak groups + **92** breach channels + **8** infostealer families).
+The current runtime registry contains **1,272 registered OSINT adapters** (including **1,126** username adapters across **873** canonical username targets, **46** phone, **44** email, **35** web/domain, **26** name/scholar, and **11** IP/infrastructure modules), alongside a **148-source Threat-Intel Directory** (**56** ransomware leak groups + **92** breach channels + **8** infostealer families).
 
 | Target | Examples of supported checks and sources |
 |:---|:---|

@@ -181,6 +181,7 @@ from opentrace.modules.usernames.immutable_id_pivot import UsernameImmutableIdMo
 from opentrace.modules.usernames.link_in_bio import UsernameLinkInBioExtractorModule
 from opentrace.modules.usernames.maigret_engine import load_maigret_site_adapters
 from opentrace.modules.usernames.maigret_engine_provider import MaigretEngineModule
+from opentrace.modules.usernames.major_social_indexed import get_major_social_indexed_modules
 from opentrace.modules.usernames.permutator import UsernamePermutationModule
 from opentrace.modules.usernames.sherlock_community import (
     BitwardenForumUsernameModule,
@@ -768,6 +769,8 @@ def get_default_registry() -> ModuleRegistry:
         # UNIFIED MAIGRET SITE DATABASE ENGINE (MIT, 16k+ sites in 1 engine)
         # ------------------------------------------------------------------
         reg.register(MaigretEngineModule())
+        for _major_soc_mod in get_major_social_indexed_modules():
+            reg.register(_major_soc_mod)
         reg.register(UsernamePermutationModule())
         reg.register(UsernameSocialGraphModule())
         reg.register(UsernameForumArchivePivotModule())
