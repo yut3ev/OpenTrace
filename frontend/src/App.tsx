@@ -25,6 +25,7 @@ import {
   NotFoundPage,
 } from "./pages/PublicPages";
 import { SourcesModulesPage } from "./pages/SourcesModulesPage";
+import { SocialIntelPage } from "./pages/SocialIntelPage";
 import { SystemHealthPage } from "./pages/SystemHealthPage";
 import { TelegramPage } from "./pages/TelegramPage";
 import {
@@ -56,6 +57,7 @@ const APP_VIEWS = new Set([
   "app/console",
   "app/investigations",
   "app/dossier",
+  "app/social",
   "app/telegram",
   "app/leaks",
   "app/sources",
@@ -72,6 +74,7 @@ const BARE_APP_VIEWS = new Set([
   "console",
   "investigations",
   "dossier",
+  "social",
   "telegram",
   "leaks",
   "sources",
@@ -551,6 +554,7 @@ export default function App() {
             onToast={showToast}
           />
         )}
+        {route === "app/social" && <SocialIntelPage onToast={showToast} />}
         {route === "app/telegram" && <TelegramPage onToast={showToast} />}
         {route === "app/leaks" && <LeaksPage onToast={showToast} />}
         {route === "app/sources" && (

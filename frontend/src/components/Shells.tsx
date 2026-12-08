@@ -18,6 +18,7 @@ export const APP_NAV_GROUPS: Array<{
   {
     group: "INTELLIGENCE",
     items: [
+      { id: "social", label: "Social Intel" },
       { id: "telegram", label: "Telegram" },
       { id: "leaks", label: "Leaks" },
     ],
@@ -46,6 +47,7 @@ export const VIEW_TITLES: Record<string, string> = {
   console: "CONSOLE",
   investigations: "INVESTIGATIONS",
   dossier: "DOSSIER",
+  social: "SOCIAL INTEL",
   telegram: "TELEGRAM",
   leaks: "LEAKS",
   sources: "SOURCES & MODULES",
