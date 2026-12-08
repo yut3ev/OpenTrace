@@ -85,7 +85,9 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
         ),
       ].slice(0, 8));
       onToast(
-        `${res.platform.toUpperCase()} @${res.handle}: Authenticity ${res.authenticity.authenticity_score}/100`
+        res.authenticity.authenticity_score !== null
+          ? `${res.platform.toUpperCase()} @${res.handle}: Authenticity ${res.authenticity.authenticity_score}/100`
+          : `${res.platform.toUpperCase()} @${res.handle}: ${res.access_status}`
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Social profile analysis failed");
@@ -294,15 +296,45 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                 </div>
               </div>
               <div className="row" style={{ gap: 8 }}>
-                <span className={`tag ${verdictTone(result.authenticity.verdict)}`}>
-                  Authenticity: {result.authenticity.authenticity_score}/100 (
-                  {result.authenticity.verdict})
-                </span>
-                <span className="tag">Risk: {result.authenticity.risk_score}/100</span>
+                {result.authenticity.authenticity_score !== null ? (
+                  <>
+                    <span className={`tag ${verdictTone(result.authenticity.verdict)}`}>
+                      Authenticity: {result.authenticity.authenticity_score}/100 (
+                      {result.authenticity.verdict})
+                    </span>
+                    <span className="tag">Risk: {result.authenticity.risk_score}/100</span>
+                  </>
+                ) : (
+                  <span className="tag warn">
+                    Insufficient Public Data (Login Wall)
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="pb" style={{ display: "grid", gap: 14 }}>
+              {result.note && (
+                <div
+                  className="note warn"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    margin: 0,
+                  }}
+                >
+                  <span>{result.note}</span>
+                  <button
+                    type="button"
+                    className="btn sm pri"
+                    onClick={() => setShowMetrics(true)}
+                  >
+                    + Enter Observed Metrics
+                  </button>
+                </div>
+              )}
               {result.bio && (
                 <div
                   style={{
@@ -598,7 +630,10 @@ export function SocialIntelPage({ onToast }: SocialIntelPageProps) {
                 className="btn sm"
                 onClick={() => setResult(item)}
               >
-                {item.platform.toUpperCase()} @{item.handle} · {item.authenticity.authenticity_score}/100
+                {item.platform.toUpperCase()} @{item.handle} ·{" "}
+                {item.authenticity.authenticity_score !== null
+                  ? `${item.authenticity.authenticity_score}/100`
+                  : "Restricted"}
               </button>
             ))}
           </div>

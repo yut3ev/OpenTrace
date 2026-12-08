@@ -93,7 +93,7 @@ export function DossierPage({
     avatar_reverse_search: Record<string, string>;
     metrics: { followers_or_subscribers: number | null; following: number | null; posts: number | null };
     authenticity: {
-      authenticity_score: number;
+      authenticity_score: number | null;
       verdict: string;
       engagement_rate_pct: number | null;
       red_flags: string[];
@@ -1749,7 +1749,10 @@ export function DossierPage({
                         socRes.authenticity.verdict === "likely_authentic" ? "ok" : "warn"
                       }`}
                     >
-                      Authenticity: {socRes.authenticity.authenticity_score}/100 ({socRes.authenticity.verdict})
+                      Authenticity:{" "}
+                      {socRes.authenticity.authenticity_score !== null
+                        ? `${socRes.authenticity.authenticity_score}/100 (${socRes.authenticity.verdict})`
+                        : "Insufficient public data"}
                     </span>
                   </div>
                   {socRes.bio && <div className="mut">{socRes.bio}</div>}

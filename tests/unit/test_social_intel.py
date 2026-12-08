@@ -146,3 +146,29 @@ def test_social_analyze_api_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert resp.status_code == 200
     assert resp.json()["authenticity"]["verdict"] == "likely_authentic"
+
+
+@pytest.mark.asyncio
+async def test_instagram_login_wall_reports_insufficient_data_honestly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _noop(_u: str) -> None:
+        return None
+
+    monkeypatch.setattr("opentrace.core.social_intel.validate_safe_url_async", _noop)
+
+    def _shell_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            text='<html><head><meta property="og:title" content="Instagram"></head><body></body></html>',
+        )
+
+    res = await analyze_social_account(
+        "instagram",
+        "hager__.salehh",
+        transport=httpx.MockTransport(_shell_handler),
+    )
+    assert res["access_status"] == "login_wall_or_restricted"
+    assert res["authenticity"]["verdict"] == "insufficient_public_data"
+    assert res["authenticity"]["authenticity_score"] is None
+    assert res["note"] is not None

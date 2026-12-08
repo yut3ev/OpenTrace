@@ -13,17 +13,32 @@ from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.core.visual_osint import build_reverse_image_links
 
 _OG_TITLE_RE = re.compile(
-    r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
+    r'<meta[^>]+(?:property|name)=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']'
+    r'|<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:title["\']',
     re.IGNORECASE,
 )
 _OG_DESC_RE = re.compile(
-    r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
+    r'<meta[^>]+(?:property|name)=["\'](?:og:)?description["\'][^>]+content=["\']([^"\']+)["\']'
+    r'|<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:)?description["\']',
     re.IGNORECASE,
 )
 _OG_IMAGE_RE = re.compile(
-    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+    r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']'
+    r'|<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:image["\']',
     re.IGNORECASE,
 )
+_GENERIC_SHELL_TITLES = {"instagram", "facebook", "log in", "login", "log in or sign up"}
+
+
+def _first_group(match: re.Match[str] | None) -> str:
+    if not match:
+        return ""
+    for g in match.groups():
+        if g:
+            return html.unescape(g).strip()
+    return ""
+
+
 _IG_COUNTS_RE = re.compile(
     r"([\d.,]+[KMB]?)\s+Followers,\s+([\d.,]+[KMB]?)\s+Following,\s+([\d.,]+[KMB]?)\s+Posts",
     re.IGNORECASE,
@@ -176,6 +191,22 @@ def _score_authenticity_signals(
             f"High-risk scam/impersonation phrasing in bio: {', '.join(matched_scam)}."
         )
 
+    has_signals = (
+        any(x is not None for x in (followers, following, posts, avg_likes, account_age_days))
+        or bool(bio.strip())
+        or bool(red_flags)
+        or bool(positive_signals)
+    )
+    if not has_signals:
+        return {
+            "authenticity_score": None,
+            "risk_score": None,
+            "verdict": "insufficient_public_data",
+            "engagement_rate_pct": None,
+            "red_flags": [],
+            "positive_signals": [],
+        }
+
     authenticity_score = max(0, min(100, 100 - risk))
     if authenticity_score >= 75:
         verdict = "likely_authentic"
@@ -268,7 +299,7 @@ async def analyze_social_account(
                 if m_d and not bio:
                     bio = _strip_tags(m_d.group(1))
                 if m_img:
-                    avatar_url = html.unescape(m_img.group(1)).strip()
+                    avatar_url = _first_group(m_img) or None
                 if "verified-icon" in body or "tgme_page_verified" in body:
                     verified = True
                 extra_txt = _strip_tags(m_e.group(1)) if m_e else ""
@@ -321,16 +352,15 @@ async def analyze_social_account(
                     access_status = "not_found"
                 elif resp.status_code == 200:
                     body = resp.text[:131072]
-                    m_t = _OG_TITLE_RE.search(body)
-                    m_d = _OG_DESC_RE.search(body)
-                    m_i = _OG_IMAGE_RE.search(body)
-                    if m_t:
-                        display_name = html.unescape(m_t.group(1)).strip()
-                    if m_d:
-                        desc_txt = html.unescape(m_d.group(1)).strip()
+                    t_val = _first_group(_OG_TITLE_RE.search(body))
+                    d_val = _first_group(_OG_DESC_RE.search(body))
+                    i_val = _first_group(_OG_IMAGE_RE.search(body))
+                    if t_val and t_val.lower() not in _GENERIC_SHELL_TITLES:
+                        display_name = t_val
+                    if d_val and "create an account or log in" not in d_val.lower():
                         if not bio:
-                            bio = desc_txt
-                        m_ig = _IG_COUNTS_RE.search(desc_txt)
+                            bio = d_val
+                        m_ig = _IG_COUNTS_RE.search(d_val)
                         if m_ig:
                             if followers is None:
                                 followers = _parse_compact_number(m_ig.group(1))
@@ -338,9 +368,19 @@ async def analyze_social_account(
                                 following = _parse_compact_number(m_ig.group(2))
                             if posts is None:
                                 posts = _parse_compact_number(m_ig.group(3))
-                    if m_i:
-                        avatar_url = html.unescape(m_i.group(1)).strip()
-                    if not display_name and ("login" in body[:4096].lower()):
+                    if i_val and "static.cdninstagram.com" not in i_val.lower():
+                        avatar_url = i_val
+                    got_any_public_data = any(
+                        [
+                            display_name,
+                            bio,
+                            avatar_url,
+                            followers is not None,
+                            following is not None,
+                            posts is not None,
+                        ]
+                    )
+                    if not got_any_public_data:
                         access_status = "login_wall_or_restricted"
             except Exception:
                 access_status = "unreachable"
@@ -363,13 +403,27 @@ async def analyze_social_account(
     )
     if verified:
         auth["positive_signals"].append(f"Official {plat.title()} verified badge detected.")
-        auth["authenticity_score"] = min(100, auth["authenticity_score"] + 15)
+        if auth["authenticity_score"] is not None:
+            auth["authenticity_score"] = min(100, auth["authenticity_score"] + 15)
+        else:
+            auth["authenticity_score"] = 90
+            auth["risk_score"] = 10
+            auth["verdict"] = "likely_authentic"
+
+    note: str | None = None
+    if access_status in ("login_wall_or_restricted", "login_wall_or_rate_limited"):
+        note = (
+            f"{plat.title()} restricted unauthenticated public metadata behind a login wall. "
+            "Open the profile directly and enter observed counts (Followers, Following, Posts, Avg Likes, Bio) "
+            "in '+ Observed metrics (optional)' to run the Authenticity & Fake-Follower analysis."
+        )
 
     return {
         "platform": plat,
         "handle": handle,
         "profile_url": profile_url,
         "access_status": access_status,
+        "note": note,
         "entity_kind": entity_kind,
         "verified": verified,
         "display_name": display_name,

@@ -680,6 +680,7 @@ export const api = {
         handle: string;
         profile_url: string;
         access_status: string;
+        note?: string | null;
         entity_kind: string;
         verified: boolean;
         display_name: string | null;
@@ -694,8 +695,8 @@ export const api = {
           account_age_days: number | null;
         };
         authenticity: {
-          authenticity_score: number;
-          risk_score: number;
+          authenticity_score: number | null;
+          risk_score: number | null;
           verdict: string;
           engagement_rate_pct: number | null;
           red_flags: string[];
