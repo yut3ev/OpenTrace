@@ -89,8 +89,29 @@ class ChessComUsernameModule(OSINTModule):
                         ],
                         "data": {
                             "player_id": data.get("player_id"),
+                            "display_name": d_name,
+                            "avatar_url": data.get("avatar"),
+                            "followers": data.get("followers"),
+                            "location": data.get("location"),
+                            "country": str(data.get("country") or "").rsplit("/", 1)[-1] or None,
+                            "title": data.get("title"),
+                            "league": data.get("league"),
+                            "verified": data.get("verified"),
                             "status": data.get("status"),
-                            "joined": data.get("joined"),
+                            "joined": (
+                                datetime.fromtimestamp(int(data["joined"]), tz=UTC).strftime(
+                                    "%Y-%m-%d"
+                                )
+                                if isinstance(data.get("joined"), (int, float))
+                                else data.get("joined")
+                            ),
+                            "last_online": (
+                                datetime.fromtimestamp(int(data["last_online"]), tz=UTC).strftime(
+                                    "%Y-%m-%d"
+                                )
+                                if isinstance(data.get("last_online"), (int, float))
+                                else None
+                            ),
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, f"chess:{target}"),
                     }
@@ -207,7 +228,27 @@ class LichessUsernameModule(OSINTModule):
                         "data": {
                             "id": data.get("id"),
                             "username": data.get("username"),
-                            "games": data.get("count", {}).get("all"),
+                            "display_name": d_name,
+                            "bio": profile_info.get("bio"),
+                            "location": profile_info.get("location"),
+                            "country": profile_info.get("country") or profile_info.get("flag"),
+                            "games": (data.get("count") or {}).get("all"),
+                            "followers": data.get("nbFollowers"),
+                            "following": data.get("nbFollowing"),
+                            "created_at": (
+                                datetime.fromtimestamp(
+                                    int(data["createdAt"]) / 1000.0, tz=UTC
+                                ).strftime("%Y-%m-%d")
+                                if isinstance(data.get("createdAt"), (int, float))
+                                else None
+                            ),
+                            "last_online": (
+                                datetime.fromtimestamp(
+                                    int(data["seenAt"]) / 1000.0, tz=UTC
+                                ).strftime("%Y-%m-%d")
+                                if isinstance(data.get("seenAt"), (int, float))
+                                else None
+                            ),
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, f"lichess:{target}"),
                     }

@@ -25,7 +25,10 @@ interface EvidenceDrawerProps {
 // Internal / noisy keys hidden from the clean visual intelligence grid (still available in Raw JSON)
 const HIDDEN_KEYS = new Set([
   "platform_definition",
+  "platform_definitions",
   "originating_engine",
+  "originating_engines",
+  "_execution_meta",
   "dataset_version",
   "license",
   "uri_check",
@@ -42,6 +45,9 @@ const HIDDEN_KEYS = new Set([
   "picture",
   "photo",
   "display_name",
+  "displayName",
+  "fullname",
+  "full_name",
   "bio",
   "description",
   "summary",
@@ -50,6 +56,7 @@ const HIDDEN_KEYS = new Set([
   "linked_socials",
   "social_handles",
   "verified",
+  "followers_count",
 ]);
 
 const LABEL_MAP: Record<string, string> = {
@@ -237,7 +244,9 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
   const avatarUrl = extractAvatarUrl(data);
   const displayName =
     asCleanString(data.display_name) ||
+    asCleanString(data.displayName) ||
     asCleanString(data.full_name) ||
+    asCleanString(data.fullname) ||
     asCleanString(data.name) ||
     f?.title ||
     "";
@@ -259,14 +268,23 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
   const metricDefs: Array<[string, string]> = [
     ["followers", "Followers"],
     ["following", "Following"],
+    ["posts", "Posts"],
     ["public_repos", "Repos"],
+    ["packages_count", "Packages"],
+    ["num_models", "AI Models"],
+    ["games", "Games"],
+    ["rating", "Rating"],
     ["reputation", "Reputation"],
     ["honor", "Honor"],
+    ["streak", "Streak"],
+    ["total_xp", "Total XP"],
     ["edit_count", "Edits"],
+    ["gist_count", "Gists"],
     ["activity_score", "Activity"],
     ["completed_tests", "Tests"],
     ["total_hits", "Mentions"],
     ["breach_count", "Breaches"],
+    ["breaches_count", "Breaches"],
   ];
   for (const [k, label] of metricDefs) {
     const v = data[k];

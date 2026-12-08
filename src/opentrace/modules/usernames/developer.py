@@ -225,7 +225,14 @@ class DockerHubUsernameModule(OSINTModule):
                         "data": {
                             "id": data.get("id"),
                             "username": data.get("username"),
+                            "display_name": full_name,
                             "full_name": full_name,
+                            "avatar_url": data.get("gravatar_url"),
+                            "company": data.get("company") or None,
+                            "location": data.get("location") or None,
+                            "website": data.get("profile_url") or None,
+                            "created_at": str(data.get("date_joined") or "")[:10] or None,
+                            "account_type": data.get("type"),
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, f"dockerhub:{target}"),
                     }
@@ -645,8 +652,23 @@ class HuggingFaceUsernameModule(OSINTModule):
                             "HTTP 200 returned from Hugging Face user overview API"
                         ],
                         "data": {
+                            "display_name": display_name,
                             "fullname": display_name,
-                            "num_models": len(data.get("models", [])),
+                            "avatar_url": data.get("avatarUrl"),
+                            "bio": data.get("details") or None,
+                            "followers": data.get("numFollowers"),
+                            "following": data.get("numFollowing"),
+                            "num_models": data.get("numModels")
+                            if data.get("numModels") is not None
+                            else len(data.get("models", [])),
+                            "num_datasets": data.get("numDatasets"),
+                            "num_spaces": data.get("numSpaces"),
+                            "organizations": [
+                                o.get("name")
+                                for o in (data.get("orgs") or [])
+                                if isinstance(o, dict) and o.get("name")
+                            ]
+                            or None,
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, f"hf:{target}"),
                     }

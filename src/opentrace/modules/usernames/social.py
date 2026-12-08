@@ -72,9 +72,28 @@ class MastodonUsernameModule(OSINTModule):
                 res = await client.get(url, headers=headers)
 
             if res.status_code == 200:
+                import html as _html
+                import re as _re
+
                 data = res.json()
                 display_name = data.get("display_name") or target
                 profile_url = data.get("url") or f"https://mastodon.social/@{target}"
+                raw_note = str(data.get("note") or "")
+                bio_text = _re.sub(r"<[^>]+>", " ", _html.unescape(raw_note))
+                clean_bio: str | None = _re.sub(r"\s+", " ", bio_text).strip() or None
+                avatar_url = data.get("avatar") or data.get("avatar_static")
+                linked_socials: list[dict[str, str]] = []
+                for fld in data.get("fields") or []:
+                    if isinstance(fld, dict):
+                        val_html = str(fld.get("value") or "")
+                        m_href = _re.search(r'href="(https?://[^"]+)"', val_html)
+                        if m_href:
+                            linked_socials.append(
+                                {
+                                    "platform": str(fld.get("name") or "Website"),
+                                    "url": m_href.group(1),
+                                }
+                            )
                 return [
                     {
                         **base,
@@ -93,7 +112,16 @@ class MastodonUsernameModule(OSINTModule):
                         "data": {
                             "id": data.get("id"),
                             "acct": data.get("acct"),
+                            "display_name": display_name,
+                            "avatar_url": avatar_url,
+                            "bio": clean_bio,
+                            "followers": data.get("followers_count"),
                             "followers_count": data.get("followers_count"),
+                            "following": data.get("following_count"),
+                            "posts": data.get("statuses_count"),
+                            "created_at": str(data.get("created_at") or "")[:10] or None,
+                            "bot": data.get("bot"),
+                            "linked_socials": linked_socials or None,
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, f"mastodon:{target}"),
                     }
@@ -212,7 +240,14 @@ class BlueskyUsernameModule(OSINTModule):
                         "data": {
                             "did": data.get("did"),
                             "handle": data.get("handle"),
+                            "display_name": display_name,
                             "displayName": display_name,
+                            "avatar_url": data.get("avatar"),
+                            "bio": data.get("description"),
+                            "followers": data.get("followersCount"),
+                            "following": data.get("followsCount"),
+                            "posts": data.get("postsCount"),
+                            "created_at": str(data.get("createdAt") or "")[:10] or None,
                         },
                         "evidence_hash": compute_evidence_hash(url, 200, f"bluesky:{target}"),
                     }
@@ -477,8 +512,26 @@ class KeybaseUsernameModule(OSINTModule):
                 them = body.get("them", [])
                 if them and len(them) > 0 and them[0] is not None:
                     user_obj = them[0]
-                    profile = user_obj.get("profile", {})
+                    profile = user_obj.get("profile", {}) or {}
+                    pictures = user_obj.get("pictures", {}) or {}
+                    basics = user_obj.get("basics", {}) or {}
+                    proofs_all = ((user_obj.get("proofs_summary") or {}).get("all")) or []
                     d_name = profile.get("full_name") or target
+                    avatar_url = (pictures.get("primary") or {}).get("url")
+                    ctime = basics.get("ctime")
+                    created_iso = (
+                        datetime.fromtimestamp(int(ctime), tz=UTC).strftime("%Y-%m-%d")
+                        if isinstance(ctime, (int, float)) and ctime > 0
+                        else None
+                    )
+                    linked_socials = [
+                        {
+                            "platform": str(p.get("proof_type") or "Link").title(),
+                            "url": str(p.get("service_url") or ""),
+                        }
+                        for p in proofs_all
+                        if isinstance(p, dict) and p.get("service_url")
+                    ]
                     return [
                         {
                             **base,
@@ -494,8 +547,13 @@ class KeybaseUsernameModule(OSINTModule):
                             ],
                             "data": {
                                 "id": user_obj.get("id"),
+                                "display_name": d_name,
                                 "full_name": d_name,
+                                "avatar_url": avatar_url,
                                 "bio": profile.get("bio"),
+                                "location": profile.get("location"),
+                                "created_at": created_iso,
+                                "linked_socials": linked_socials or None,
                             },
                             "evidence_hash": compute_evidence_hash(url, 200, f"keybase:{target}"),
                         }

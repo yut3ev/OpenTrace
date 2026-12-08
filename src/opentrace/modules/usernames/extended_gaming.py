@@ -235,17 +235,43 @@ class CodeforcesUsernameModule(BaseUsernameAdapter):
 
     def extract_profile_data(self, response: Any, username: str) -> dict[str, Any]:
         try:
+            from datetime import UTC, datetime
+
             data = response.json()
             if data.get("status") == "OK" and data.get("result"):
                 u = data["result"][0]
+                full_name = " ".join(
+                    p for p in [u.get("firstName"), u.get("lastName")] if p
+                ).strip()
+                avatar = u.get("titlePhoto") or u.get("avatar")
+                if isinstance(avatar, str) and avatar.startswith("//"):
+                    avatar = f"https:{avatar}"
+                reg_ts = u.get("registrationTimeSeconds")
+                last_ts = u.get("lastOnlineTimeSeconds")
                 return {
                     "username": username,
                     "profile_url": self.get_profile_url(username),
+                    "display_name": full_name or u.get("handle") or username,
+                    "avatar_url": avatar,
                     "rating": u.get("rating"),
                     "rank": u.get("rank"),
                     "max_rating": u.get("maxRating"),
                     "max_rank": u.get("maxRank"),
-                    "organization": u.get("organization"),
+                    "followers": u.get("friendOfCount"),
+                    "contribution": u.get("contribution"),
+                    "organization": u.get("organization") or None,
+                    "city": u.get("city") or None,
+                    "country": u.get("country") or None,
+                    "created_at": (
+                        datetime.fromtimestamp(int(reg_ts), tz=UTC).strftime("%Y-%m-%d")
+                        if isinstance(reg_ts, (int, float))
+                        else None
+                    ),
+                    "last_online": (
+                        datetime.fromtimestamp(int(last_ts), tz=UTC).strftime("%Y-%m-%d")
+                        if isinstance(last_ts, (int, float))
+                        else None
+                    ),
                 }
         except Exception:
             pass
@@ -275,8 +301,54 @@ class TelegramUsernameModule(BaseUsernameAdapter):
     ]
 
     def extract_profile_data(self, response: Any, username: str) -> dict[str, Any]:
+        import html as _html
+        import re as _re
+
+        text = getattr(response, "text", "") or ""
+        title_m = _re.search(
+            r'<div[^>]+class="tgme_page_title"[^>]*>(.*?)</div>', text, _re.IGNORECASE | _re.DOTALL
+        )
+        desc_m = _re.search(
+            r'<div[^>]+class="tgme_page_description"[^>]*>(.*?)</div>',
+            text,
+            _re.IGNORECASE | _re.DOTALL,
+        )
+        extra_m = _re.search(
+            r'<div[^>]+class="tgme_page_extra"[^>]*>(.*?)</div>', text, _re.IGNORECASE | _re.DOTALL
+        )
+        img_m = _re.search(
+            r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', text, _re.IGNORECASE
+        )
+
+        def _strip(m: Any) -> str | None:
+            if not m:
+                return None
+            clean = _re.sub(r"<[^>]+>", " ", _html.unescape(m.group(1)))
+            clean = _re.sub(r"\s+", " ", clean).strip()
+            return clean or None
+
+        display_name = _strip(title_m) or username
+        bio = _strip(desc_m)
+        extra = _strip(extra_m)
+        avatar = img_m.group(1).strip() if img_m else None
+        if avatar and "telegram.org/img/t_logo" in avatar:
+            avatar = None
+        subscribers: int | None = None
+        if extra:
+            num_m = _re.search(r"([\d\s,]+)\s*(?:subscribers|members)", extra, _re.IGNORECASE)
+            if num_m:
+                try:
+                    subscribers = int(_re.sub(r"[^\d]", "", num_m.group(1)))
+                except ValueError:
+                    subscribers = None
         return {
             "username": username,
             "profile_url": self.get_profile_url(username),
             "channel": f"@{username}",
+            "display_name": display_name,
+            "avatar_url": avatar,
+            "bio": bio,
+            "subscribers": subscribers,
+            "followers": subscribers,
+            "activity_summary": extra,
         }
