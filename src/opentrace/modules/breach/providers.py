@@ -24,7 +24,7 @@ from typing import Any
 
 import httpx
 
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.breach.models import (
     BreachProvider,
     BreachSearchType,
@@ -182,7 +182,7 @@ class XposedOrNotAdapter(BreachProviderAdapter):
             # 1. Primary analytics endpoint
             url_analytics = f"https://api.xposedornot.com/v1/breach-analytics?email={encoded}"
             try:
-                validate_safe_url(url_analytics)
+                await validate_safe_url_async(url_analytics)
                 async with create_safe_client(
                     timeout=httpx.Timeout(10.0, connect=4.0),
                     headers={"User-Agent": "OpenTrace-OSINT/1.0", "Accept": "application/json"},
@@ -265,7 +265,7 @@ class XposedOrNotAdapter(BreachProviderAdapter):
 
                 # Fallback to check-email endpoint if 404 or other status
                 url_check = f"https://api.xposedornot.com/v1/check-email/{encoded}"
-                validate_safe_url(url_check)
+                await validate_safe_url_async(url_check)
                 async with create_safe_client(
                     timeout=httpx.Timeout(8.0, connect=4.0),
                     headers={"User-Agent": "OpenTrace-OSINT/1.0", "Accept": "application/json"},
@@ -319,7 +319,7 @@ class XposedOrNotAdapter(BreachProviderAdapter):
                 return [], "skipped", "Requires XPOSEDORNOT_API_KEY for domain monitoring"
             url = "https://api.xposedornot.com/v1/domain-breaches/"
             try:
-                validate_safe_url(url)
+                await validate_safe_url_async(url)
                 async with create_safe_client(
                     timeout=httpx.Timeout(10.0, connect=4.0),
                     headers={
@@ -373,7 +373,7 @@ class XposedOrNotAdapter(BreachProviderAdapter):
             digest = compute_keccak512_hex(clean_text.encode("utf-8"))
             prefix = digest[:10]
         url = f"https://passwords.xposedornot.com/api/v1/pass/anon/{prefix}"
-        validate_safe_url(url)
+        await validate_safe_url_async(url)
         async with create_safe_client(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
             res = await client.get(url)
         if res.status_code == 404:
@@ -444,7 +444,7 @@ class HudsonRockAdapter(BreachProviderAdapter):
             headers["api-key"] = api_key
 
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(10.0, connect=4.0),
                 headers=headers,
@@ -553,7 +553,7 @@ class LeakCheckAdapter(BreachProviderAdapter):
         if api_key:
             url = f"https://leakcheck.io/api/v2/query/{urllib.parse.quote(normalized_query)}"
             try:
-                validate_safe_url(url)
+                await validate_safe_url_async(url)
                 async with create_safe_client(
                     timeout=httpx.Timeout(10.0, connect=4.0),
                     headers={"X-API-Key": api_key, "Accept": "application/json"},
@@ -595,7 +595,7 @@ class LeakCheckAdapter(BreachProviderAdapter):
 
         url = f"https://leakcheck.io/api/public?check={urllib.parse.quote(normalized_query)}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(10.0, connect=4.0),
                 headers={"User-Agent": "OpenTrace-OSINT/1.0", "Accept": "application/json"},
@@ -666,7 +666,7 @@ class HashtrayGravatarAdapter(BreachProviderAdapter):
 
         url = f"https://en.gravatar.com/{h}.json"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=4.0),
                 headers={"User-Agent": "OpenTrace-OSINT/1.0", "Accept": "application/json"},
@@ -779,7 +779,7 @@ class HibpBreachAdapter(BreachProviderAdapter):
         encoded = urllib.parse.quote(normalized_query)
         url = f"https://haveibeenpwned.com/api/v3/breachedaccount/{encoded}?truncateResponse=false"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=4.0),
                 headers={"hibp-api-key": api_key, "user-agent": "OpenTrace-OSINT/1.0"},
@@ -847,7 +847,7 @@ class DeHashedAdapter(BreachProviderAdapter):
 
         url = f"https://api.dehashed.com/search?query={search_type.value}:{urllib.parse.quote(normalized_query)}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(10.0, connect=4.0),
                 auth=(email_user, api_key),
@@ -911,7 +911,7 @@ class IntelXAdapter(BreachProviderAdapter):
 
         url = "https://2.intelx.io/phonebook/search"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(10.0, connect=4.0),
                 headers={"x-key": api_key, "User-Agent": "OpenTrace-OSINT/1.0"},

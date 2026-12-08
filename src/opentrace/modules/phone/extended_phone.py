@@ -946,7 +946,7 @@ class PhoneNumverifyMetadataModule(OSINTModule):
         import phonenumbers
 
         from opentrace.config import get_settings
-        from opentrace.core.ssrf import create_safe_client, validate_safe_url
+        from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 
         clean = target.strip()
         settings = get_settings()
@@ -1001,7 +1001,7 @@ class PhoneNumverifyMetadataModule(OSINTModule):
 
         url = f"https://apilayer.net/api/validate?access_key={api_key}&number={clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:

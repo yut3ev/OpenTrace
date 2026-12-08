@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.telegram.models import (
     TelegramChannelInfo,
     TelegramSearchRequest,
@@ -76,7 +76,7 @@ async def fetch_via_bot_api(
     chat_param = chat_identifier if chat_identifier.startswith("-") else f"@{chat_identifier}"
     url = f"https://api.telegram.org/bot{bot_token}/getChat?chat_id={chat_param}"
     try:
-        validate_safe_url(url)
+        await validate_safe_url_async(url)
         async with create_safe_client(timeout=httpx.Timeout(timeout, connect=4.0)) as client:
             res = await client.get(url)
         if res.status_code == 429:

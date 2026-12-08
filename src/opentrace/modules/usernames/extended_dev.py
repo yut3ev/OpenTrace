@@ -214,7 +214,7 @@ class StackExchangeUsernameModule(BaseUsernameAdapter):
         )
         from opentrace.config import get_settings
         from opentrace.core.evidence import compute_evidence_hash
-        from opentrace.core.ssrf import create_safe_client, validate_safe_url
+        from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 
         settings = get_settings()
         inv_id = (context or {}).get("investigation_id", "")
@@ -237,7 +237,7 @@ class StackExchangeUsernameModule(BaseUsernameAdapter):
         }
 
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             headers = {"User-Agent": settings.user_agent, "Accept": "application/json"}
             async with create_safe_client(timeout=httpx.Timeout(8.0), headers=headers) as client:
                 res = await client.get(url)

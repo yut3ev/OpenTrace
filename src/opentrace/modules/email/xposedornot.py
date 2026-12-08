@@ -24,7 +24,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -83,7 +83,7 @@ class XposedOrNotEmailModule(OSINTModule):
         }
 
         try:
-            validate_safe_url(api_url)
+            await validate_safe_url_async(api_url)
             headers = {
                 "User-Agent": settings.user_agent,
                 "Accept": "application/json",

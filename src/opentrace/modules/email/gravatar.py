@@ -70,9 +70,9 @@ class GravatarEmailModule(OSINTModule):
         }
 
         try:
-            from opentrace.core.ssrf import create_safe_client, validate_safe_url
+            from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=5.0),
                 headers=headers,
@@ -254,9 +254,9 @@ class HashtrayGravatarUsernameModule(OSINTModule):
         }
 
         try:
-            from opentrace.core.ssrf import create_safe_client, validate_safe_url
+            from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": settings.user_agent, "Accept": "application/json"},

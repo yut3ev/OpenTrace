@@ -16,7 +16,7 @@ from opentrace.api.schemas.common import (
     VerificationStatus,
 )
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -73,7 +73,7 @@ class DomainIntelligenceModule(OSINTModule):
         subdomains: list[str] = []
         cert_url = f"https://crt.sh/?q={urllib.parse.quote(domain)}&output=json"
         try:
-            validate_safe_url(cert_url)
+            await validate_safe_url_async(cert_url)
             async with create_safe_client(timeout=6.0) as client:
                 res = await client.get(cert_url)
                 if res.status_code == 200:
@@ -92,7 +92,7 @@ class DomainIntelligenceModule(OSINTModule):
         web_meta: dict[str, Any] = {}
         target_web_url = f"https://{domain}"
         try:
-            validate_safe_url(target_web_url)
+            await validate_safe_url_async(target_web_url)
             async with create_safe_client(timeout=5.0) as client:
                 resp = await client.get(target_web_url)
                 if resp.status_code == 200:

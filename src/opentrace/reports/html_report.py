@@ -92,9 +92,15 @@ def export_html(investigation: dict[str, Any]) -> str:
     error_findings = [f for f in findings if str(f.get("status")) == "error"]
     not_found_findings = [f for f in findings if str(f.get("status")) == "not_found"]
 
-    # Aggregate extracted intelligence (emails, phones, keys, breaches, media, accounts, timeline)
+    # Aggregate extracted intelligence (only real historical timeline events, never scan-time first_observed noise)
     accounts: list[dict[str, Any]] = list(unified.get("accounts") or [])
-    timeline: list[dict[str, Any]] = list(unified.get("timeline") or [])
+    timeline: list[dict[str, Any]] = [
+        ev
+        for ev in (unified.get("timeline") or [])
+        if isinstance(ev, dict)
+        and str(ev.get("event_type") or "") != "first_observed"
+        and not str(ev.get("description") or "").startswith("Profile discovered on ")
+    ]
     media_items: list[dict[str, Any]] = list(unified.get("media") or [])
     correlations: list[dict[str, Any]] = list(unified.get("cross_platform_correlations") or [])
 
@@ -650,21 +656,26 @@ def export_html(investigation: dict[str, Any]) -> str:
   }}
   .f-pill.active, .f-pill:hover {{ border-color: var(--ac); color: var(--ac); }}
 
-  .kv {{ display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; margin: 0; }}
+  .kv {{ display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 14px; margin: 0; }}
   .kv dt {{ color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }}
-  .kv dd {{ margin: 0; word-break: break-word; }}
+  .kv dd {{ margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }}
 
-  .pill-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }}
+  .pill-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }}
   .kv-pill {{
     background: var(--panel2);
     border: 1px solid var(--line);
-    border-radius: 9px;
-    padding: 10px 12px;
+    border-radius: 10px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     cursor: pointer;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }}
+  .kv-pill > * {{ min-width: 0; overflow-wrap: anywhere; word-break: break-word; }}
   .kv-pill:hover {{ border-color: var(--ac); }}
   .kv-pill.warn {{ border-color: rgba(245, 165, 36, 0.45); }}
 
@@ -676,8 +687,39 @@ def export_html(investigation: dict[str, Any]) -> str:
     padding: 13px;
     display: grid;
     gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }}
-  .acc-top {{ display: flex; gap: 10px; align-items: center; }}
+  .acc-top {{ display: flex; gap: 10px; align-items: center; min-width: 0; }}
+  .pg-bar {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }}
+  .pg-btns {{ display: flex; gap: 6px; align-items: center; }}
+  .pg-btn {{
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font: 600 11.5px/1.2 inherit;
+  }}
+  .pg-btn:hover:not(:disabled) {{ border-color: var(--ac); color: var(--ac); }}
+  .pg-btn.active {{ background: rgba(45, 212, 191, 0.14); border-color: var(--ac); color: var(--ac); }}
+  .pg-btn:disabled {{ opacity: 0.38; cursor: not-allowed; }}
+  .pg-hidden {{ display: none !important; }}
+  @media print {{ .pg-bar {{ display: none !important; }} .pg-hidden {{ display: revert !important; }} }}
   .av {{ width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(45, 212, 191, 0.4); flex: none; }}
   .av-ph {{ display: grid; place-items: center; background: var(--panel); color: var(--ac); font: 700 11px monospace; }}
   .acc-head {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
@@ -1059,6 +1101,84 @@ def export_html(investigation: dict[str, Any]) -> str:
     btn.addEventListener('click', () => setTab(btn.dataset.tab || 'overview'));
   }});
 
+  const pageState = new Map();
+  const showAllPanels = new Set();
+
+  function paginatePanel(panel) {{
+    const key = panel.dataset.panel || 'panel';
+    const items = Array.from(panel.querySelectorAll('.searchable-item')).filter(
+      (el) => !el.classList.contains('is-hidden')
+    );
+    const pageSize = panel.querySelector('.acc-grid') ? 12 : 15;
+    let bar = panel.querySelector('.pg-bar');
+    if (items.length <= pageSize) {{
+      items.forEach((el) => el.classList.remove('pg-hidden'));
+      if (bar) bar.remove();
+      return;
+    }}
+    if (!bar) {{
+      bar = document.createElement('div');
+      bar.className = 'pg-bar';
+      panel.appendChild(bar);
+    }}
+    const expanded = showAllPanels.has(key);
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    let cur = Math.min(pageState.get(key) || 1, totalPages);
+    pageState.set(key, cur);
+
+    const start = expanded ? 0 : (cur - 1) * pageSize;
+    const end = expanded ? items.length : cur * pageSize;
+    items.forEach((el, i) => {{
+      el.classList.toggle('pg-hidden', !(i >= start && i < end));
+    }});
+
+    bar.innerHTML = '';
+    const info = document.createElement('span');
+    info.textContent = expanded
+      ? ('Showing all ' + items.length + ' items')
+      : ('Showing ' + (start + 1) + '–' + Math.min(end, items.length) + ' of ' + items.length);
+    const btns = document.createElement('div');
+    btns.className = 'pg-btns';
+
+    if (!expanded) {{
+      const prev = document.createElement('button');
+      prev.type = 'button';
+      prev.className = 'pg-btn';
+      prev.textContent = 'Prev';
+      prev.disabled = cur <= 1;
+      prev.addEventListener('click', () => {{ pageState.set(key, Math.max(1, cur - 1)); paginatePanel(panel); }});
+
+      const curBtn = document.createElement('button');
+      curBtn.type = 'button';
+      curBtn.className = 'pg-btn active';
+      curBtn.textContent = cur + ' / ' + totalPages;
+
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'pg-btn';
+      next.textContent = 'Next';
+      next.disabled = cur >= totalPages;
+      next.addEventListener('click', () => {{ pageState.set(key, Math.min(totalPages, cur + 1)); paginatePanel(panel); }});
+
+      btns.appendChild(prev);
+      btns.appendChild(curBtn);
+      btns.appendChild(next);
+    }}
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'pg-btn';
+    toggle.textContent = expanded ? 'Paginate' : 'Show All';
+    toggle.addEventListener('click', () => {{
+      if (expanded) showAllPanels.delete(key);
+      else showAllPanels.add(key);
+      paginatePanel(panel);
+    }});
+    btns.appendChild(toggle);
+    bar.appendChild(info);
+    bar.appendChild(btns);
+  }}
+
   function applyFilters() {{
     const q = (searchIn && searchIn.value ? searchIn.value : '').trim().toLowerCase();
     let totalMatched = 0;
@@ -1080,11 +1200,16 @@ def export_html(investigation: dict[str, Any]) -> str:
       totalMatched += panelMatched;
       const badge = document.querySelector('[data-count-for="' + panel.dataset.panel + '"]');
       if (badge && q) badge.textContent = String(panelMatched);
+      pageState.set(panel.dataset.panel || 'panel', 1);
+      paginatePanel(panel);
     }});
     if (searchStat) {{
       searchStat.textContent = q ? (totalMatched + ' match' + (totalMatched === 1 ? '' : 'es')) : '';
     }}
   }}
+
+  // Initial pagination pass on load so no tab ever renders an endless vertical list
+  panels.forEach((p) => paginatePanel(p));
 
   if (searchIn) {{
     searchIn.addEventListener('input', applyFilters);

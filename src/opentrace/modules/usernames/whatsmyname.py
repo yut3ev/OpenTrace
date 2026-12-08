@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 
 from opentrace.api.schemas.common import TargetType
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import BaseUsernameAdapter, ModuleMetadata
 
 DEFAULT_WMN_DATASET_PATH = (
@@ -109,7 +109,7 @@ async def update_whatsmyname_dataset(
     source_url: str = UPSTREAM_WMN_URL,
 ) -> dict[str, Any]:
     """Safely fetch and update local WhatsMyName dataset using anti-SSRF client."""
-    validate_safe_url(source_url)
+    await validate_safe_url_async(source_url)
     path = dataset_path or DEFAULT_WMN_DATASET_PATH
     async with create_safe_client(timeout=httpx.Timeout(10.0, connect=4.0)) as client:
         res = await client.get(source_url)

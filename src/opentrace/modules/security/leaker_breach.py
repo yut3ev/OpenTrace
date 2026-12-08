@@ -31,7 +31,7 @@ from opentrace.api.schemas.common import (
     VerificationStatus,
 )
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 PROHIBITED_CREDENTIAL_KEYS = {
@@ -211,7 +211,7 @@ class LeakerBreachMetadataModule(OSINTModule):
             encoded = urllib.parse.quote(clean)
             hibp_url = f"https://haveibeenpwned.com/api/v3/breachedaccount/{encoded}?truncateResponse=false"
             try:
-                validate_safe_url(hibp_url)
+                await validate_safe_url_async(hibp_url)
                 async with create_safe_client(
                     timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                     headers={

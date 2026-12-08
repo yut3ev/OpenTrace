@@ -22,7 +22,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -82,7 +82,7 @@ class WaybackCdxModule(OSINTModule):
             "limitations": self.metadata.limitations,
         }
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": settings.user_agent},
@@ -204,7 +204,7 @@ class CommonCrawlIndexModule(OSINTModule):
             "limitations": self.metadata.limitations,
         }
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": settings.user_agent},
@@ -340,7 +340,7 @@ class SecEdgarCompanyModule(OSINTModule):
             "limitations": self.metadata.limitations,
         }
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0), headers=headers
             ) as client:
@@ -450,7 +450,7 @@ class WebRdapDomainModule(OSINTModule):
 
         url = f"https://rdap.org/domain/{clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=3.5),
                 follow_redirects=True,
@@ -540,7 +540,7 @@ class WebSecurityHeadersModule(OSINTModule):
         else:
             url = clean
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.head(url)
             headers = {k.lower(): v for k, v in res.headers.items()}
@@ -700,7 +700,7 @@ class WebDnssecValidatorModule(OSINTModule):
         url = f"https://cloudflare-dns.com/dns-query?name={clean}&type=DS"
         headers = {"Accept": "application/dns-json"}
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url, headers=headers)
             if res.status_code == 200:
@@ -772,7 +772,7 @@ class WebCrtShCertificateModule(OSINTModule):
         clean = _extract_clean_domain(target)
         url = f"https://crt.sh/?q={clean}&output=json"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=3.5),
                 follow_redirects=True,
@@ -866,7 +866,7 @@ class WebUrlscanIntelligenceModule(OSINTModule):
         clean = _extract_clean_domain(target)
         url = f"https://urlscan.io/api/v1/search/?q=domain:{clean}&size=3"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=3.5),
                 follow_redirects=True,
@@ -954,7 +954,7 @@ class WebHackerTargetDnsModule(OSINTModule):
         clean = _extract_clean_domain(target)
         url = f"https://api.hackertarget.com/dnslookup/?q={clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=3.5),
                 follow_redirects=True,
@@ -1028,7 +1028,7 @@ class WebAlienVaultOtxModule(OSINTModule):
         clean = _extract_clean_domain(target)
         url = f"https://otx.alienvault.com/api/v1/indicators/domain/{clean}/passive_dns"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=3.5),
                 follow_redirects=True,
@@ -1110,7 +1110,7 @@ class WebSecurityTxtModule(OSINTModule):
         clean = _extract_clean_domain(target)
         url = f"https://{clean}/.well-known/security.txt"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200 and "contact:" in res.text.lower():
@@ -1183,7 +1183,7 @@ class WebRobotsSitemapModule(OSINTModule):
         clean = _extract_clean_domain(target)
         url = f"https://{clean}/robots.txt"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200 and (

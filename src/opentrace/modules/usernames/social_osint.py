@@ -18,7 +18,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 logger = logging.getLogger("opentrace.modules.usernames.social_osint")
@@ -70,7 +70,7 @@ class MemoryLOLUsernameModule(OSINTModule):
         }
 
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": settings.user_agent},
@@ -232,7 +232,7 @@ class BlueskyUsernameModule(OSINTModule):
         }
 
         try:
-            validate_safe_url(api_url)
+            await validate_safe_url_async(api_url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": settings.user_agent},
@@ -360,7 +360,7 @@ class ProtonMailUsernameModule(OSINTModule):
         }
 
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": settings.user_agent},
@@ -497,7 +497,7 @@ class GitHubGistsUsernameModule(OSINTModule):
         }
 
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={

@@ -18,7 +18,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -358,7 +358,7 @@ class PubmedAuthorModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term={quote(clean_name)}[Author]&retmode=json"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -430,7 +430,7 @@ class OpenLibraryAuthorModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://openlibrary.org/search/authors.json?q={quote(clean_name)}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -508,7 +508,7 @@ class ZenodoAuthorModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://zenodo.org/api/records?q=metadata.creators.person_or_org.name:{quote(clean_name)}&size=3"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -592,7 +592,7 @@ class EuropePmcAuthorModule(OSINTModule):
             f"?query=AUTH:{quote(clean_name)}&format=json&pageSize=3"
         )
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -675,7 +675,7 @@ class HalScienceAuthorModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://api.archives-ouvertes.fr/search/?q=authFullName_t:{quote(clean_name)}&wt=json&rows=3"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -756,7 +756,7 @@ class OpenCorporatesOfficerModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://api.opencorporates.com/v1/officers/search?q={quote(clean_name)}&per_page=3"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -854,7 +854,7 @@ class CompaniesHouseOfficerModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://find-and-update.company-information.service.gov.uk/search/officers?q={quote(clean_name)}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200 and "results-list" in res.text:
@@ -926,7 +926,7 @@ class SecEdgarOfficerInsiderModule(OSINTModule):
         url = f'https://efts.sec.gov/LATEST/search-index?q="{quote(clean_name)}"&forms=3,4,5'
         headers = {"User-Agent": "OpenTrace-OSINT/1.0 (compliance@opentrace.dev)"}
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url, headers=headers)
             if res.status_code == 200:
@@ -1010,7 +1010,7 @@ class GleifLeiEntityOfficerModule(OSINTModule):
         clean_name = target.strip()
         url = f"https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]={quote(clean_name)}&page[size]=1"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:

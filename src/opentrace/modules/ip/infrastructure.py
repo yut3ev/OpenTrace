@@ -18,7 +18,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -118,7 +118,7 @@ class IpRdapAsnModule(OSINTModule):
         clean = target.strip()
         rdap_url = f"https://rdap.org/ip/{clean}"
         try:
-            validate_safe_url(rdap_url)
+            await validate_safe_url_async(rdap_url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(
                     rdap_url, headers={"Accept": "application/rdap+json, application/json"}
@@ -291,7 +291,7 @@ class IpGeolocationAsnModule(OSINTModule):
         clean = target.strip()
         api_url = f"https://freeipapi.com/api/json/{clean}"
         try:
-            validate_safe_url(api_url)
+            await validate_safe_url_async(api_url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(api_url)
             if res.status_code == 200:
@@ -370,7 +370,7 @@ class IpGreyNoiseCommunityModule(OSINTModule):
         clean = target.strip()
         url = f"https://api.greynoise.io/v3/community/{clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url, headers={"Accept": "application/json"})
             if res.status_code == 200:
@@ -455,7 +455,7 @@ class IpLeakIXInfrastructureModule(OSINTModule):
         clean = target.strip()
         url = f"https://leakix.net/host/{clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
                 res = await client.get(url, headers={"Accept": "application/json"})
             if res.status_code == 200:
@@ -530,7 +530,7 @@ class IpShodanInternetDbModule(OSINTModule):
         clean = target.strip()
         url = f"https://internetdb.shodan.io/{clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -613,7 +613,7 @@ class IpTorExitNodeModule(OSINTModule):
         clean = target.strip()
         url = f"https://check.torproject.org/torbulkexitlist?ip={clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:
@@ -683,7 +683,7 @@ class IpRipestatAsnModule(OSINTModule):
         clean = target.strip()
         url = f"https://stat.ripe.net/data/prefix-overview/data.json?resource={clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": get_settings().user_agent},
@@ -770,7 +770,7 @@ class IpBgpviewAsnModule(OSINTModule):
         # Use RIPEstat live BGP network-info API (bgpview.io API domain is offline)
         url = f"https://stat.ripe.net/data/network-info/data.json?resource={clean}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(
                 timeout=httpx.Timeout(self.metadata.timeout, connect=4.0),
                 headers={"User-Agent": get_settings().user_agent},

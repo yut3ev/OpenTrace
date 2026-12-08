@@ -19,7 +19,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 
@@ -624,7 +624,7 @@ class ProtonVerificationEmailModule(OSINTModule):
         clean_email = target.strip().lower()
         url = f"https://api.protonmail.ch/pks/lookup?op=get&search={clean_email}"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200 and "BEGIN PGP PUBLIC KEY BLOCK" in res.text:
@@ -693,7 +693,7 @@ class MicrosoftTenantEmailModule(OSINTModule):
         domain = clean_email.split("@")[-1] if "@" in clean_email else clean_email
         url = f"https://login.microsoftonline.com/{domain}/v2.0/.well-known/openid-configuration"
         try:
-            validate_safe_url(url)
+            await validate_safe_url_async(url)
             async with create_safe_client(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
                 res = await client.get(url)
             if res.status_code == 200:

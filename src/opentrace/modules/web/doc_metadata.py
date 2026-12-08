@@ -19,7 +19,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 _PDF_HREF_RE = re.compile(r'href=["\']([^"\']+\.pdf(?:\?[^"\']*)?)["\']', re.IGNORECASE)
@@ -57,7 +57,7 @@ class WebPdfMetadataModule(OSINTModule):
         inv_id = (context or {}).get("investigation_id", "")
 
         try:
-            validate_safe_url(base_url)
+            await validate_safe_url_async(base_url)
             async with create_safe_client(
                 timeout=httpx.Timeout(6.0, connect=3.0),
                 headers=headers,
@@ -98,7 +98,7 @@ class WebPdfMetadataModule(OSINTModule):
                 found_emails: list[str] = []
                 for p_url in pdf_urls:
                     try:
-                        validate_safe_url(p_url)
+                        await validate_safe_url_async(p_url)
                         p_res = await client.get(p_url)
                         if p_res.status_code != 200:
                             continue
@@ -252,7 +252,7 @@ class WebAnalyticsFaviconModule(OSINTModule):
         favicon_hash: int | None = None
 
         try:
-            validate_safe_url(base_url)
+            await validate_safe_url_async(base_url)
             async with create_safe_client(
                 timeout=httpx.Timeout(6.0, connect=3.0),
                 headers=headers,
@@ -267,7 +267,7 @@ class WebAnalyticsFaviconModule(OSINTModule):
                     pass
 
                 try:
-                    validate_safe_url(fav_url)
+                    await validate_safe_url_async(fav_url)
                     f_res = await client.get(fav_url)
                     if f_res.status_code == 200 and len(f_res.content) > 0:
                         favicon_hash = compute_shodan_favicon_hash(f_res.content[:262144])

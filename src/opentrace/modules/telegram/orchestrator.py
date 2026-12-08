@@ -21,7 +21,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 from opentrace.modules.telegram.analytics import analyze_posts
 from opentrace.modules.telegram.authorized import (
@@ -180,7 +180,7 @@ class TelegramIntelligenceOrchestrator:
         # 1. Public Profile Lookup (t.me/<username>)
         profile_url = f"https://t.me/{normalized}"
         try:
-            validate_safe_url(profile_url)
+            await validate_safe_url_async(profile_url)
             async with create_safe_client(
                 timeout=httpx.Timeout(8.0, connect=4.0), headers=headers
             ) as client:
@@ -255,7 +255,7 @@ class TelegramIntelligenceOrchestrator:
         # 2. Public Channel Preview & Posts (t.me/s/<channel>)
         preview_url = f"https://t.me/s/{normalized}"
         try:
-            validate_safe_url(preview_url)
+            await validate_safe_url_async(preview_url)
             async with create_safe_client(
                 timeout=httpx.Timeout(10.0, connect=4.0), headers=headers
             ) as client:
@@ -292,7 +292,7 @@ class TelegramIntelligenceOrchestrator:
                             oldest_id = min(numeric_ids)
                             page_url = f"https://t.me/s/{normalized}?before={oldest_id}"
                             try:
-                                validate_safe_url(page_url)
+                                await validate_safe_url_async(page_url)
                                 async with create_safe_client(
                                     timeout=httpx.Timeout(8.0, connect=4.0),
                                     headers=headers,
@@ -328,7 +328,7 @@ class TelegramIntelligenceOrchestrator:
         async def _fetch_fragment() -> None:
             frag_url = f"https://fragment.com/username/{normalized}"
             try:
-                validate_safe_url(frag_url)
+                await validate_safe_url_async(frag_url)
                 async with create_safe_client(
                     timeout=httpx.Timeout(6.0, connect=3.0), headers=headers
                 ) as f_client:
@@ -365,7 +365,7 @@ class TelegramIntelligenceOrchestrator:
         async def _fetch_lyzem() -> None:
             lyz_url = f"https://lyzem.com/search?q={normalized}"
             try:
-                validate_safe_url(lyz_url)
+                await validate_safe_url_async(lyz_url)
                 async with create_safe_client(
                     timeout=httpx.Timeout(6.0, connect=3.0), headers=headers
                 ) as l_client:

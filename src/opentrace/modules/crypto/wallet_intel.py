@@ -17,7 +17,7 @@ from opentrace.api.schemas.common import (
 )
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
-from opentrace.core.ssrf import create_safe_client, validate_safe_url
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 
 _BTC_RE = re.compile(r"\b(?:bc1[ac-hj-np-z02-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b")
 _ETH_RE = re.compile(r"\b0x[a-fA-F0-9]{40}\b")
@@ -63,7 +63,7 @@ async def lookup_wallet_finding(
         return None
 
     try:
-        validate_safe_url(api_url)
+        await validate_safe_url_async(api_url)
         async with create_safe_client(
             timeout=httpx.Timeout(6.0, connect=3.0),
             headers=headers,
