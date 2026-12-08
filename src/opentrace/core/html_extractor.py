@@ -115,8 +115,8 @@ UNIVERSAL_SOFT_404_PHRASES = (
     "there is no user with that name",
     "the requested member could not be found",
     ">not found<",
-    "\"notfound\":true",
-    "\"statuscode\":404",
+    '"notfound":true',
+    '"statuscode":404',
 )
 
 
@@ -480,9 +480,95 @@ def extract_html_metadata(html_content: str, base_url: str = "") -> dict[str, An
             if isinstance(u, str) and u.strip().startswith(("http://", "https://"))
         ]
 
+    # Extract numeric social/developer metrics from JSON-LD interactionStatistic or meta descriptions
+    def _parse_compact_int(num_raw: str, suffix: str) -> int | None:
+        try:
+            base = float(num_raw.replace(",", ""))
+            s = suffix.lower()
+            if s == "k":
+                return int(base * 1000)
+            if s == "m":
+                return int(base * 1_000_000)
+            if s == "b":
+                return int(base * 1_000_000_000)
+            return int(base)
+        except Exception:
+            return None
+
+    followers_val: int | None = None
+    following_val: int | None = None
+    repos_val: int | None = None
+    activity_val: int | None = None
+    joined_val: str | None = None
+
+    istats = json_ld_data.get("interactionStatistic")
+    if isinstance(istats, dict):
+        istats = [istats]
+    if isinstance(istats, list):
+        for st in istats:
+            if not isinstance(st, dict):
+                continue
+            itype = str(st.get("interactionType") or st.get("name") or "").lower()
+            cnt = st.get("userInteractionCount")
+            if isinstance(cnt, (int, float)):
+                if "follow" in itype and "following" not in itype:
+                    followers_val = int(cnt)
+                elif "following" in itype or "friend" in itype:
+                    following_val = int(cnt)
+                elif "like" in itype or "write" in itype or "post" in itype:
+                    activity_val = int(cnt)
+
+    meta_blob = " ".join(
+        x
+        for x in (
+            str(bio or ""),
+            raw_meta.get("og:description") or "",
+            raw_meta.get("twitter:description") or "",
+            raw_meta.get("description") or "",
+        )
+        if x
+    )
+    if meta_blob:
+        if followers_val is None:
+            m_f = re.search(r"(\d[\d,.]*)\s*([kmb])?\s+followers?\b", meta_blob, re.IGNORECASE)
+            if m_f:
+                followers_val = _parse_compact_int(m_f.group(1), m_f.group(2) or "")
+        if following_val is None:
+            m_fg = re.search(r"(\d[\d,.]*)\s*([kmb])?\s+following\b", meta_blob, re.IGNORECASE)
+            if m_fg:
+                following_val = _parse_compact_int(m_fg.group(1), m_fg.group(2) or "")
+        if repos_val is None:
+            m_rp = re.search(
+                r"(\d[\d,.]*)\s*([kmb])?\s+(?:public\s+)?repositor(?:y|ies)\b",
+                meta_blob,
+                re.IGNORECASE,
+            )
+            if m_rp:
+                repos_val = _parse_compact_int(m_rp.group(1), m_rp.group(2) or "")
+        if activity_val is None:
+            m_act = re.search(
+                r"(\d[\d,.]*)\s*([kmb])?\s+(?:posts?|tweets?|likes?|karma|reputation|edits?|tracks?|videos?)\b",
+                meta_blob,
+                re.IGNORECASE,
+            )
+            if m_act:
+                activity_val = _parse_compact_int(m_act.group(1), m_act.group(2) or "")
+        m_join = re.search(
+            r"(?:joined|member since|since)\s+([A-Z][a-z]{2,8}\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{4})",
+            meta_blob,
+            re.IGNORECASE,
+        )
+        if m_join:
+            joined_val = m_join.group(1).strip()
+
     # Filter out empty or placeholder data
     extracted: dict[str, Any] = {}
-    if isinstance(display_name, str) and display_name and len(display_name) <= 120:
+    if (
+        isinstance(display_name, str)
+        and display_name
+        and display_name.lower() not in ("undefined", "null", "none")
+        and len(display_name) <= 120
+    ):
         extracted["display_name"] = display_name
     if isinstance(bio, str) and len(bio) > 3:
         extracted["bio"] = bio[:500]
@@ -500,6 +586,16 @@ def extract_html_metadata(html_content: str, base_url: str = "") -> dict[str, An
         extracted["job_title"] = job_title[:120]
     if linked_socials:
         extracted["linked_socials"] = linked_socials
+    if followers_val is not None:
+        extracted["followers"] = followers_val
+    if following_val is not None:
+        extracted["following"] = following_val
+    if repos_val is not None:
+        extracted["public_repos"] = repos_val
+    if activity_val is not None:
+        extracted["activity_score"] = activity_val
+    if joined_val:
+        extracted["created_at"] = joined_val
 
     return extracted
 

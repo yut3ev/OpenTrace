@@ -404,7 +404,7 @@ def classify_maigret_response(
                 url_verif="ambiguous",
             )
 
-        # Confirmed account! Extract rich profile metadata (user_id, language, country, bio_links, etc.)
+        # Confirmed account! Extract rich profile metadata (user_id, language, country, bio_links, stats, avatar, etc.)
         content_type = response.headers.get("content-type", "").lower()
         extracted = extract_maigret_profile_metadata(
             body_text,
@@ -414,6 +414,23 @@ def classify_maigret_response(
             response_headers=dict(response.headers),
             is_json=("application/json" in content_type),
         )
+        try:
+            from opentrace.core.html_extractor import (
+                extract_html_metadata,
+                extract_json_profile_metadata,
+            )
+
+            if "json" in content_type or body_text.lstrip().startswith(("{", "[")):
+                deep_meta = extract_json_profile_metadata(
+                    response.json(), fallback_url=profile_url, username=username
+                )
+            else:
+                deep_meta = extract_html_metadata(body_text, base_url=profile_url)
+            for dk, dv in deep_meta.items():
+                if dv is not None and dv != "" and not extracted.get(dk):
+                    extracted[dk] = dv
+        except Exception:
+            pass
 
         handle_hit = bool(
             lower_user in lower_title
@@ -708,19 +725,31 @@ class MaigretEngineModule(OSINTModule):
         }
         for key in (
             "user_id",
+            "account_id",
             "language",
             "country",
             "location",
+            "company",
+            "job_title",
+            "website",
+            "email",
             "bio_links",
+            "linked_socials",
             "display_name",
             "bio",
             "avatar_url",
+            "followers",
+            "following",
+            "public_repos",
+            "activity_score",
+            "created_at",
+            "verified",
         ):
-            if meta.get(key):
+            if meta.get(key) is not None and meta.get(key) != "":
                 if key == "user_id":
                     data_payload["account_id"] = meta["user_id"]
                 data_payload[key] = meta[key]
-        if meta.get("bio_links"):
+        if meta.get("bio_links") and not data_payload.get("website"):
             data_payload["website"] = meta["bio_links"][0]
 
         return {

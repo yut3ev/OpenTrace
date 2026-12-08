@@ -248,6 +248,7 @@ class SherlockSiteCheckResult:
     matched_title: str | None = None
     url_verification_status: str = "unverified"
     snippet: str = ""
+    extracted_metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_summary_dict(self) -> dict[str, Any]:
         return {
@@ -787,6 +788,25 @@ class SherlockEngineModule(OSINTModule):
             elapsed_ms,
             ts,
         )
+        if result.status == "found":
+            try:
+                from opentrace.core.html_extractor import (
+                    extract_html_metadata,
+                    extract_json_profile_metadata,
+                )
+
+                ctype = str(response.headers.get("content-type", "")).lower()
+                body_str = response.text or ""
+                if "json" in ctype or body_str.lstrip().startswith(("{", "[")):
+                    meta = extract_json_profile_metadata(
+                        response.json(), fallback_url=result.canonical_url, username=username
+                    )
+                else:
+                    meta = extract_html_metadata(body_str, base_url=result.canonical_url)
+                if meta:
+                    result.extracted_metadata = meta
+            except Exception:
+                pass
         if result.status in ("rate_limited", "blocked", "timeout", "unavailable", "error"):
             host_failures[host] += 1
         elif host_failures[host] > 0:
@@ -806,8 +826,38 @@ class SherlockEngineModule(OSINTModule):
         catalog: SherlockDatasetCatalog,
     ) -> dict[str, Any]:
         is_found = res.status == "found"
-        raw_snippet = res.evidence_summary
-        ev_hash = compute_evidence_hash(res.canonical_url, res.http_status or 0, raw_snippet)
+        meta = res.extracted_metadata or {}
+        disp = str(meta.get("display_name") or "").strip()
+        bio_txt = str(meta.get("bio") or "").strip()
+        loc_txt = str(meta.get("location") or "").strip()
+        summary_parts: list[str] = []
+        if disp and disp.lower() != res.username.lower():
+            summary_parts.append(disp)
+        if loc_txt:
+            summary_parts.append(loc_txt)
+        if isinstance(meta.get("followers"), int):
+            summary_parts.append(f"{meta['followers']:,} followers")
+        if isinstance(meta.get("public_repos"), int):
+            summary_parts.append(f"{meta['public_repos']:,} repos")
+        if bio_txt:
+            summary_parts.append(bio_txt[:140])
+        rich_evidence = " · ".join(summary_parts) if summary_parts else res.evidence_summary
+        human_url = str(meta.get("profile_url") or res.canonical_url)
+        raw_snippet = rich_evidence
+        ev_hash = compute_evidence_hash(human_url, res.http_status or 0, raw_snippet)
+        data_dict: dict[str, Any] = {
+            "platform": res.site_name,
+            "username": res.username,
+            "profile_url": human_url,
+            "probe_url": res.probe_url,
+            "http_status": res.http_status,
+            "validation_rule": res.validation_rule,
+            "sherlock_status": res.status,
+            "sherlock_source_id": res.source_id,
+        }
+        for k, v in meta.items():
+            if v is not None and v != "":
+                data_dict[k] = v
         return {
             "id": f"sherlock-{res.source_id}-{res.username}".lower()[:64],
             "investigation_id": investigation_id,
@@ -815,13 +865,14 @@ class SherlockEngineModule(OSINTModule):
             "module_version": catalog.dataset_version,
             "source_id": res.source_id,
             "source_name": res.site_name,
-            "source_url": res.canonical_url,
+            "source_url": human_url,
             "target_type": TargetType.username.value,
             "search_type": TargetType.username.value,
             "matched_identifier": res.username,
+            "display_name": disp or None,
             "username": res.username,
-            "profile_url": res.canonical_url if is_found else None,
-            "public_evidence_url": res.canonical_url,
+            "profile_url": human_url if is_found else None,
+            "public_evidence_url": human_url,
             "status": FindingStatus.found.value if is_found else FindingStatus.unknown.value,
             "source_status": (
                 SourceStatus.succeeded.value if is_found else SourceStatus.unavailable.value
@@ -834,11 +885,13 @@ class SherlockEngineModule(OSINTModule):
             "finding_type": "verified_account" if is_found else "candidate_account",
             "url_verification_status": res.url_verification_status,
             "title": (
-                f"{res.site_name}: @{res.username}"
+                f"{disp} (@{res.username}) on {res.site_name}"
+                if is_found and disp and disp.lower() != res.username.lower()
+                else f"{res.site_name}: @{res.username}"
                 if is_found
                 else f"{res.site_name} Candidate: @{res.username}"
             ),
-            "evidence": res.evidence_summary,
+            "evidence": rich_evidence,
             "observed_at": res.timestamp,
             "confidence": res.confidence,
             "confidence_reasons": [
@@ -850,14 +903,7 @@ class SherlockEngineModule(OSINTModule):
             ],
             "evidence_hash": ev_hash,
             "data": {
-                "platform": res.site_name,
-                "username": res.username,
-                "profile_url": res.canonical_url,
-                "probe_url": res.probe_url,
-                "http_status": res.http_status,
-                "validation_rule": res.validation_rule,
-                "sherlock_status": res.status,
-                "sherlock_source_id": res.source_id,
+                **data_dict,
                 "category": res.category,
                 "category_source": res.category_source,
                 "category_inferred": res.category_inferred,
