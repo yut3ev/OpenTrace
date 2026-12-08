@@ -233,13 +233,12 @@ export function buildStandaloneHtmlReport(title: string, subtitle: string, bodyH
 </div>
 <main>
   <div class="brand">
-    <svg width="42" height="42" viewBox="0 0 512 512" fill="none">
-      <rect width="512" height="512" rx="112" fill="#0B0E13"/>
-      <rect x="104" y="104" width="304" height="304" rx="10" fill="none" stroke="#2DD4BF" stroke-width="16"/>
-      <path d="M150 340 V282 H208 V322 H338 V210" fill="none" stroke="#F4F6FA" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="150" cy="362" r="17" fill="none" stroke="#F4F6FA" stroke-width="10"/>
+    <svg width="40" height="40" viewBox="90 90 332 332" fill="none">
+      <rect x="104" y="104" width="304" height="304" rx="14" fill="none" stroke="#2DD4BF" stroke-width="18"/>
+      <path d="M150 340 V282 H208 V322 H338 V210" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="150" cy="362" r="18" fill="none" stroke="currentColor" stroke-width="12"/>
       <path d="M338 178 L370 219 A52 52 0 1 0 306 219 Z" fill="#2DD4BF" stroke="#2DD4BF" stroke-width="8" stroke-linejoin="round"/>
-      <circle cx="354" cy="158" r="6.5" fill="#0B0E13"/>
+      <circle cx="354" cy="158" r="7" fill="#041014"/>
     </svg>
     <div>
       <div class="brand-k">OPENTRACE OSINT · INTELLIGENCE REPORT · ${isoDate}</div>
