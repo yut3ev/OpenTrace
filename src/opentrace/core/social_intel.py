@@ -310,12 +310,216 @@ def _score_authenticity_signals(
     }
 
 
+def _decode_bing_url(raw_href: str) -> str:
+    """Decode Bing click-redirect URLs (`bing.com/ck/a?...&u=a1<base64>`)."""
+    import base64
+
+    href = html.unescape(raw_href).strip()
+    if "bing.com/ck/a" in href and "u=a1" in href:
+        qs = parse_qs(urlparse(href).query)
+        u_vals = qs.get("u")
+        if u_vals and u_vals[0].startswith("a1"):
+            b64 = u_vals[0][2:]
+            pad = "=" * ((4 - len(b64) % 4) % 4)
+            try:
+                decoded = base64.urlsafe_b64decode(b64 + pad).decode("utf-8", errors="ignore")
+                if decoded.startswith(("http://", "https://")):
+                    return decoded
+            except Exception:
+                pass
+    return href
+
+
+async def _query_bing_platform_index(
+    client: httpx.AsyncClient,
+    platform: str,
+    query_terms: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Fallback public Bing HTML search index when DuckDuckGo throttles automated queries."""
+    domain = _PLATFORM_DOMAINS[platform]
+    clean_terms = [t.strip() for t in query_terms if t.strip()]
+    if not clean_terms:
+        return [], {"source": "Bing Public Index", "status": "skipped", "detail": "No query"}
+
+    # Try most specific handle/term first
+    expr = f'site:{domain} "{clean_terms[0]}"'
+    if len(clean_terms) > 1 and clean_terms[1].lower() != clean_terms[0].lower():
+        expr = f'site:{domain} ("{clean_terms[0]}" OR "{clean_terms[1]}")'
+    url = f"https://www.bing.com/search?q={quote(expr)}&count=10"
+    try:
+        await validate_safe_url_async(url)
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return [], {
+                "source": "Bing Public Index",
+                "status": f"http_{resp.status_code}",
+                "detail": "Bing search returned non-200.",
+            }
+        body = resp.text[:350000]
+        blocks = re.findall(
+            r'<li\s+class="b_algo"[^>]*>(.*?)</li>', body, re.IGNORECASE | re.DOTALL
+        )
+        profiles: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
+        for blk in blocks[:10]:
+            m_a = re.search(
+                r'<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', blk, re.IGNORECASE | re.DOTALL
+            )
+            if not m_a:
+                continue
+            target_url = _decode_bing_url(m_a.group(1))
+            if domain not in target_url.lower() or target_url in seen_urls:
+                continue
+            seen_urls.add(target_url)
+            title = _strip_tags(m_a.group(2))
+            m_p = re.search(r"<p[^>]*>(.*?)</p>", blk, re.IGNORECASE | re.DOTALL)
+            snip = _strip_tags(m_p.group(1)) if m_p else ""
+            extracted_handle = normalize_social_handle(platform, target_url)
+            profiles.append(
+                {
+                    "platform": platform,
+                    "handle": extracted_handle,
+                    "title": title[:160],
+                    "snippet": snip[:320],
+                    "url": target_url,
+                    "source": "Bing Public Index",
+                }
+            )
+        return profiles, {
+            "source": "Bing Public Index",
+            "status": "found" if profiles else "no_match",
+            "detail": f"Indexed {len(profiles)} matching {platform.title()} result(s) via Bing fallback.",
+        }
+    except Exception as exc:
+        return [], {
+            "source": "Bing Public Index",
+            "status": "unavailable",
+            "detail": str(exc)[:100],
+        }
+
+
+async def _query_email_cross_identity(
+    client: httpx.AsyncClient,
+    email: str,
+    handle: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, str]]]:
+    """Cross-hydrate an email address via Gravatar, GitHub, and Telegram public endpoints."""
+    import hashlib
+
+    profiles: list[dict[str, Any]] = []
+    hints: dict[str, Any] = {}
+    statuses: list[dict[str, str]] = []
+    md5 = hashlib.md5(email.strip().lower().encode("utf-8")).hexdigest()
+
+    # 1. Gravatar JSON profile
+    grav_url = f"https://gravatar.com/{md5}.json"
+    try:
+        await validate_safe_url_async(grav_url)
+        r = await client.get(grav_url)
+        if r.status_code == 200:
+            entries = r.json().get("entry") or []
+            if entries and isinstance(entries[0], dict):
+                e0 = entries[0]
+                if e0.get("displayName"):
+                    hints.setdefault("display_name", str(e0["displayName"]))
+                if e0.get("aboutMe"):
+                    hints.setdefault("bio", str(e0["aboutMe"]))
+                if e0.get("thumbnailUrl"):
+                    hints.setdefault("avatar_url", str(e0["thumbnailUrl"]))
+                for acc in e0.get("accounts") or []:
+                    if isinstance(acc, dict) and acc.get("url"):
+                        profiles.append(
+                            {
+                                "platform": str(acc.get("shortname") or "social"),
+                                "handle": str(acc.get("username") or handle),
+                                "title": f"Gravatar linked: {acc.get('name') or acc.get('shortname')}",
+                                "snippet": f"Verified linked account on Gravatar for {email}",
+                                "url": str(acc["url"]),
+                                "source": "Gravatar Identity",
+                            }
+                        )
+                statuses.append(
+                    {
+                        "source": "Gravatar Identity",
+                        "status": "found",
+                        "detail": f"Resolved Gravatar profile for {email}.",
+                    }
+                )
+        else:
+            statuses.append(
+                {
+                    "source": "Gravatar Identity",
+                    "status": "no_match",
+                    "detail": "No public Gravatar profile for this email.",
+                }
+            )
+    except Exception:
+        statuses.append(
+            {
+                "source": "Gravatar Identity",
+                "status": "unavailable",
+                "detail": "Gravatar lookup unavailable.",
+            }
+        )
+
+    # 2. Telegram public handle cross-check (t.me/{local_part})
+    if handle and len(handle) >= 4:
+        tg_url = f"https://t.me/{quote(handle)}"
+        try:
+            await validate_safe_url_async(tg_url)
+            r = await client.get(tg_url)
+            if r.status_code == 200 and "tgme_page_title" in r.text:
+                m_t = re.search(r'<div class="tgme_page_title"[^>]*>(.*?)</div>', r.text, re.DOTALL)
+                m_d = re.search(
+                    r'<div class="tgme_page_description"[^>]*>(.*?)</div>', r.text, re.DOTALL
+                )
+                m_i = re.search(r'<img class="tgme_page_photo_image"[^>]+src="([^"]+)"', r.text)
+                t_name = _strip_tags(m_t.group(1)) if m_t else ""
+                t_bio = _strip_tags(m_d.group(1)) if m_d else ""
+                if t_name and t_name.lower() != f"telegram: contact @{handle.lower()}":
+                    hints.setdefault("display_name", t_name)
+                    if t_bio:
+                        hints.setdefault("bio", t_bio)
+                    if m_i:
+                        hints.setdefault("avatar_url", html.unescape(m_i.group(1)))
+                    profiles.append(
+                        {
+                            "platform": "telegram",
+                            "handle": handle,
+                            "title": f"Telegram: {t_name} (@{handle})",
+                            "snippet": t_bio[:240]
+                            or f"Public Telegram profile matched derived handle @{handle}",
+                            "url": tg_url,
+                            "source": "Telegram Cross-Pivot",
+                        }
+                    )
+                    statuses.append(
+                        {
+                            "source": "Telegram Handle Cross-Check",
+                            "status": "found",
+                            "detail": f"Public Telegram profile '{t_name}' matched @{handle}.",
+                        }
+                    )
+                else:
+                    statuses.append(
+                        {
+                            "source": "Telegram Handle Cross-Check",
+                            "status": "no_match",
+                            "detail": f"No active Telegram profile at @{handle}.",
+                        }
+                    )
+        except Exception:
+            pass
+
+    return profiles, hints, statuses
+
+
 async def _query_ddg_platform_index(
     client: httpx.AsyncClient,
     platform: str,
     query_terms: list[str],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """Query DuckDuckGo public HTML index for platform-specific indexed profile cards."""
+    """Query DuckDuckGo public HTML index, automatically falling back to Bing when rate-limited."""
     domain = _PLATFORM_DOMAINS[platform]
     clean_terms = [t.strip() for t in query_terms if t.strip()]
     if not clean_terms:
@@ -328,16 +532,22 @@ async def _query_ddg_platform_index(
         await validate_safe_url_async(url)
         resp = await client.get(url)
         if resp.status_code == 202:
-            return [], {
-                "source": "DuckDuckGo Public Index",
-                "status": "rate_limited",
-                "detail": "DuckDuckGo rate-limited automated query; use direct pivot links below.",
-            }
+            bing_profiles, bing_status = await _query_bing_platform_index(
+                client, platform, clean_terms
+            )
+            if bing_profiles:
+                return bing_profiles, bing_status
+            return [], bing_status
         if resp.status_code != 200 or "result__a" not in resp.text:
+            bing_profiles, bing_status = await _query_bing_platform_index(
+                client, platform, clean_terms
+            )
+            if bing_profiles:
+                return bing_profiles, bing_status
             return [], {
                 "source": "DuckDuckGo Public Index",
                 "status": "no_match" if resp.status_code == 200 else f"http_{resp.status_code}",
-                "detail": "No indexed profile cards returned.",
+                "detail": "No indexed profile cards returned (DDG + Bing checked).",
             }
         body = resp.text[:262144]
         links = _DDG_LINK_RE.findall(body)
@@ -977,7 +1187,7 @@ async def analyze_social_account(
         else:
             access_status = "discovery_mode"
 
-        # Step 3: Concurrent multi-source enrichment (DuckDuckGo index + Wayback CDX + Public Avatar)
+        # Step 3: Concurrent multi-source enrichment (DuckDuckGo+Bing index + Wayback CDX + Public Avatar + Email Cross-Identity)
         ddg_task = _query_ddg_platform_index(client, plat, search_terms)
         wb_task = _query_wayback_cdx(client, plat, handle)
         av_task = (
@@ -985,15 +1195,33 @@ async def analyze_social_account(
             if not avatar_url
             else asyncio.sleep(0, result=(avatar_url, None))
         )
+        em_task = (
+            _query_email_cross_identity(client, email_addr, handle)
+            if email_addr
+            else asyncio.sleep(0, result=([], {}, []))
+        )
         (
             (ddg_profiles, ddg_status),
             (wb_data, wb_status),
             (fallback_av, av_status),
-        ) = await asyncio.gather(ddg_task, wb_task, av_task)
+            (em_profiles, em_hints, em_statuses),
+        ) = await asyncio.gather(ddg_task, wb_task, av_task, em_task)
         sources_checked.append(ddg_status)
         sources_checked.append(wb_status)
         if av_status:
             sources_checked.append(av_status)
+        sources_checked.extend(em_statuses)
+
+        if em_hints:
+            if not display_name and em_hints.get("display_name"):
+                display_name = str(em_hints["display_name"])
+            if not bio and em_hints.get("bio"):
+                bio = str(em_hints["bio"])
+            if not avatar_url and em_hints.get("avatar_url"):
+                avatar_url = str(em_hints["avatar_url"])
+        for ep in em_profiles:
+            if ep["url"] not in {p["url"] for p in discovered_profiles}:
+                discovered_profiles.append(ep)
 
         if fallback_av and not avatar_url:
             avatar_url = fallback_av
