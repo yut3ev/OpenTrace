@@ -54,9 +54,18 @@ const HIDDEN_KEYS = new Set([
   "profile_url",
   "site_name",
   "linked_socials",
+  "linked_accounts",
+  "verified_proofs",
   "social_handles",
+  "messaging_links",
+  "aboutMe",
+  "activity_summary",
   "verified",
   "followers_count",
+  "is_safe_metadata_only",
+  "is_inferred",
+  "byok_caller_id_configured",
+  "redacted",
 ]);
 
 const LABEL_MAP: Record<string, string> = {
@@ -152,22 +161,62 @@ function extractLinkedSocials(data: Record<string, unknown> | undefined): Array<
     out.push({ label, url: href });
   };
 
-  const ls = data.linked_socials;
-  if (Array.isArray(ls)) {
-    for (const entry of ls) {
+  const addFromArray = (arr: unknown) => {
+    if (!Array.isArray(arr)) return;
+    for (const entry of arr) {
       if (typeof entry === "string" && entry.trim()) {
         try {
-          const host = new URL(entry).hostname.replace(/^www\./, "");
+          const host = new URL(entry.startsWith("http") ? entry : `https://${entry}`).hostname.replace(/^www\./, "");
           pushLink(host, entry);
         } catch {
           pushLink("Link", entry);
         }
+      } else if (entry && typeof entry === "object") {
+        const obj = entry as Record<string, unknown>;
+        const u =
+          asCleanString(obj.url) ||
+          asCleanString(obj.service_url) ||
+          asCleanString(obj.profile_url) ||
+          asCleanString(obj.href) ||
+          asCleanString(obj.value);
+        const p =
+          asCleanString(obj.platform) ||
+          asCleanString(obj.service) ||
+          asCleanString(obj.proof_type) ||
+          asCleanString(obj.name) ||
+          asCleanString(obj.shortname) ||
+          asCleanString(obj.title) ||
+          "Profile";
+        if (u && (u.startsWith("http://") || u.startsWith("https://") || u.includes("."))) {
+          pushLink(p, u);
+        }
       }
     }
+  };
+
+  const ls = data.linked_socials;
+  if (Array.isArray(ls)) {
+    addFromArray(ls);
   } else if (ls && typeof ls === "object") {
     for (const [k, v] of Object.entries(ls as Record<string, unknown>)) {
       if (typeof v === "string" && v.trim()) pushLink(humanizeKey(k), v);
     }
+  }
+  addFromArray(data.linked_accounts);
+  addFromArray(data.verified_proofs);
+  addFromArray(data.urls);
+
+  const ml = data.messaging_links;
+  if (ml && typeof ml === "object" && !Array.isArray(ml)) {
+    for (const [k, v] of Object.entries(ml as Record<string, unknown>)) {
+      if (typeof v === "string" && v.startsWith("http")) {
+        pushLink(humanizeKey(k), v);
+      }
+    }
+  }
+  const wb = asCleanString(data.website) || asCleanString(data.blog);
+  if (wb && (wb.startsWith("http://") || wb.startsWith("https://") || wb.includes("."))) {
+    pushLink("Website", wb);
   }
 
   const sh = data.social_handles;
@@ -247,17 +296,25 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
     asCleanString(data.displayName) ||
     asCleanString(data.full_name) ||
     asCleanString(data.fullname) ||
+    asCleanString(data.discovered_name) ||
+    asCleanString(data.telegram_public_name) ||
+    asCleanString(data.author_name) ||
+    asCleanString(data.caller_id) ||
     asCleanString(data.name) ||
+    asCleanString(data.service_name) ||
     f?.title ||
     "";
   const handle =
     asCleanString(data.username) ||
+    asCleanString(data.telegram_username) ||
     asCleanString(data.handle) ||
     f?.matched_identifier ||
     "";
   const bio =
     asCleanString(data.bio) ||
+    asCleanString(data.aboutMe) ||
     asCleanString(data.description) ||
+    asCleanString(data.activity_summary) ||
     asCleanString(data.summary) ||
     null;
   const isVerified = data.verified === true;
