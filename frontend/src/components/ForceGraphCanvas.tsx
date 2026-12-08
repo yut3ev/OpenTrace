@@ -248,9 +248,9 @@ class ForceSimulation {
         q.vx -= fx;
         q.vy -= fy;
 
-        const mn = p.r + q.r + 18;
+        const mn = p.r + q.r + 64;
         if (d < mn) {
-          const pu = Math.min((mn - d) * 0.09, 14);
+          const pu = Math.min((mn - d) * 0.24, 26);
           p.vx += (dx / d) * pu;
           p.vy += (dy / d) * pu;
           q.vx -= (dx / d) * pu;
@@ -336,7 +336,7 @@ class ForceSimulation {
     target.vy = 0;
 
     const hubs = N.filter((n) => n.type === "h");
-    const hubRadius = Math.max(170, hubs.length * 26);
+    const hubRadius = Math.max(240, hubs.length * 46);
     hubs.forEach((h, i) => {
       const ang = (i / Math.max(1, hubs.length)) * Math.PI * 2 - Math.PI / 2;
       h.x = Math.cos(ang) * hubRadius;
@@ -363,13 +363,13 @@ class ForceSimulation {
 
     byHub.forEach((children, hub) => {
       const baseAngle = Math.atan2(hub.y, hub.x);
-      const spread = Math.min(Math.PI * 1.1, children.length * 0.24);
+      const spread = Math.min(Math.PI * 1.45, children.length * 0.34);
       children.forEach((ch, idx) => {
         const offset =
           children.length === 1
             ? 0
             : (idx / (children.length - 1) - 0.5) * spread;
-        const r = 105 + (idx % 3) * 34;
+        const r = 160 + (idx % 4) * 58;
         ch.x = hub.x + Math.cos(baseAngle + offset) * r;
         ch.y = hub.y + Math.sin(baseAngle + offset) * r;
         ch.vx = 0;
@@ -377,7 +377,7 @@ class ForceSimulation {
       });
     });
 
-    const outerR = hubRadius + 150;
+    const outerR = hubRadius + 240;
     unattached.forEach((nd, i) => {
       const ang = (i / Math.max(1, unattached.length)) * Math.PI * 2;
       nd.x = Math.cos(ang) * outerR;
@@ -385,6 +385,33 @@ class ForceSimulation {
       nd.vx = 0;
       nd.vy = 0;
     });
+
+    // Hard 14-pass pairwise collision separation so NO two nodes or labels overlap
+    for (let pass = 0; pass < 14; pass++) {
+      for (let i = 0; i < N.length; i++) {
+        for (let j = i + 1; j < N.length; j++) {
+          const a = N[i];
+          const b = N[j];
+          const dx = b.x - a.x || 0.5;
+          const dy = b.y - a.y || 0.5;
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const minDist = a.r + b.r + 68;
+          if (dist < minDist) {
+            const push = (minDist - dist) * 0.52;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            if (a !== target) {
+              a.x -= nx * push;
+              a.y -= ny * push;
+            }
+            if (b !== target) {
+              b.x += nx * push;
+              b.y += ny * push;
+            }
+          }
+        }
+      }
+    }
 
     this.alpha = 0;
     this.fit();

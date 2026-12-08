@@ -82,28 +82,71 @@ const NODE_COLORS: Record<string, string> = {
   note: "#fde047",
 };
 
-const CANVAS_W = 1040;
-const CANVAS_H = 580;
+const CANVAS_W = 1120;
+const CANVAS_H = 640;
+const NODE_W = 196;
+const NODE_H = 54;
 
-/** Collision-free concentric ring layout that prevents node/label overlap. */
+const TYPE_DISPLAY_LABELS: Record<string, string> = {
+  username: "USERNAME",
+  email: "EMAIL",
+  commit_email: "COMMIT EMAIL",
+  phone: "PHONE",
+  domain: "DOMAIN",
+  web: "DOMAIN",
+  ip: "IP ADDRESS",
+  name: "PERSON",
+  external_id: "EXTERNAL ID",
+  profile_url: "PROFILE",
+  platform: "PLATFORM",
+  note: "NOTE",
+};
+
+function formatTypeBadge(type: string): string {
+  const k = (type || "").toLowerCase();
+  return TYPE_DISPLAY_LABELS[k] || k.replace(/_/g, " ").toUpperCase().slice(0, 14);
+}
+
+/** Collision-free grouped radial ring layout tailored for 196x54 card nodes. */
 function computeAutoLayout(inputNodes: CanvasNode[]): CanvasNode[] {
   if (inputNodes.length === 0) return [];
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
-  const laidOut: CanvasNode[] = [];
-  laidOut.push({ ...inputNodes[0], x: cx, y: cy });
+  const root = inputNodes[0];
+  const rest = inputNodes.slice(1);
 
-  let idx = 1;
+  // Group by type so related entities sit in clean sectors (high-signal entities in inner ring)
+  const priorityOrder = [
+    "email",
+    "commit_email",
+    "phone",
+    "external_id",
+    "username",
+    "name",
+    "domain",
+    "ip",
+    "profile_url",
+    "platform",
+    "note",
+  ];
+  const sorted = [...rest].sort((a, b) => {
+    const ia = priorityOrder.indexOf(a.type);
+    const ib = priorityOrder.indexOf(b.type);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  const laidOut: CanvasNode[] = [{ ...root, x: cx, y: cy }];
+  let idx = 0;
   let ring = 1;
-  while (idx < inputNodes.length) {
-    const radius = ring * 165;
-    const capacity = Math.max(6, Math.floor((2 * Math.PI * radius) / 145));
-    const count = Math.min(capacity, inputNodes.length - idx);
+  while (idx < sorted.length) {
+    const radius = ring * 255;
+    const capacity = Math.max(6, Math.floor((2 * Math.PI * radius) / 235));
+    const count = Math.min(capacity, sorted.length - idx);
     const phase = (ring % 2) * (Math.PI / Math.max(1, count));
     for (let i = 0; i < count; i++) {
       const angle = phase + (i / count) * Math.PI * 2 - Math.PI / 2;
       laidOut.push({
-        ...inputNodes[idx],
+        ...sorted[idx],
         x: Math.round(cx + Math.cos(angle) * radius),
         y: Math.round(cy + Math.sin(angle) * radius),
       });
@@ -112,6 +155,47 @@ function computeAutoLayout(inputNodes: CanvasNode[]): CanvasNode[] {
     ring++;
   }
   return laidOut;
+}
+
+/** Zero-overlap left-to-right structured hierarchy columns layout. */
+function computeTreeLayout(inputNodes: CanvasNode[]): CanvasNode[] {
+  if (inputNodes.length === 0) return [];
+  const root = inputNodes[0];
+  const rest = inputNodes.slice(1);
+  const groups = new Map<string, CanvasNode[]>();
+  for (const n of rest) {
+    const list = groups.get(n.type) || [];
+    list.push(n);
+    groups.set(n.type, list);
+  }
+
+  const orderedEntries = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length);
+  const laidOut: CanvasNode[] = [];
+  const colGap = 250;
+  const rowGap = 76;
+  const maxPerCol = 8;
+
+  // Place groups across neat vertical columns to the right of root
+  let colIdx = 1;
+  let maxRowsUsed = 1;
+  for (const [, list] of orderedEntries) {
+    for (let start = 0; start < list.length; start += maxPerCol) {
+      const slice = list.slice(start, start + maxPerCol);
+      maxRowsUsed = Math.max(maxRowsUsed, slice.length);
+      const startY = CANVAS_H / 2 - ((slice.length - 1) * rowGap) / 2;
+      slice.forEach((n, rIdx) => {
+        laidOut.push({
+          ...n,
+          x: Math.round(140 + colIdx * colGap),
+          y: Math.round(startY + rIdx * rowGap),
+        });
+      });
+      colIdx++;
+    }
+  }
+
+  const rootY = CANVAS_H / 2;
+  return [{ ...root, x: 140, y: Math.round(rootY) }, ...laidOut];
 }
 
 export function PivotCanvasWhiteboard({
@@ -723,10 +807,22 @@ export function PivotCanvasWhiteboard({
                   const organized = computeAutoLayout(nodes);
                   setNodes(organized);
                   fitToView(organized);
-                  onToast("Graph organized into clean concentric rings");
+                  onToast("Organized into collision-free radial rings");
                 }}
               >
-                Organize Layout
+                Radial Rings
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  const tree = computeTreeLayout(nodes);
+                  setNodes(tree);
+                  fitToView(tree);
+                  onToast("Organized into structured column tree");
+                }}
+              >
+                Tree Columns
               </button>
               {selectedNode.value.startsWith("http") && (
                 <a
@@ -790,7 +886,7 @@ export function PivotCanvasWhiteboard({
           <svg
             ref={svgRef}
             width="100%"
-            height={560}
+            height={640}
             viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
             style={{
               display: "block",
@@ -897,11 +993,11 @@ export function PivotCanvasWhiteboard({
                     <path
                       d={`M ${s.x} ${s.y} Q ${cx} ${cy} ${t.x} ${t.y}`}
                       fill="none"
-                      stroke={isHighlighted ? "#2dd4bf" : "rgba(148,163,184,0.42)"}
-                      strokeWidth={isHighlighted ? 2.2 : 1.4}
-                      markerEnd={isHighlighted ? "url(#ot-arrow-hi)" : "url(#ot-arrow)"}
+                      stroke={isHighlighted ? "#2dd4bf" : "rgba(148,163,184,0.22)"}
+                      strokeWidth={isHighlighted ? 2.2 : 1.2}
+                      markerEnd={isHighlighted ? "url(#ot-arrow-hi)" : undefined}
                     />
-                    {ed.relation && (isHighlighted || edges.length <= 28) && (
+                    {ed.relation && isHighlighted && (
                       <g transform={`translate(${labelX}, ${labelY})`}>
                         <rect
                           x={-Math.min(72, ed.relation.length * 3.1 + 8)}
@@ -940,7 +1036,6 @@ export function PivotCanvasWhiteboard({
                   (connectedNodeIds !== null && !connectedNodeIds.has(n.id));
                 const shortLabel =
                   n.label.length > 26 ? `${n.label.slice(0, 24)}…` : n.label;
-                const pillW = Math.max(66, Math.min(176, shortLabel.length * 6.5 + 18));
 
                 return (
                   <g
@@ -984,75 +1079,91 @@ export function PivotCanvasWhiteboard({
                     }}
                   >
                     {isNote ? (
-                      <rect
-                        x={-80}
-                        y={-22}
-                        width={160}
-                        height={44}
-                        rx={8}
-                        fill="rgba(253,224,71,0.14)"
-                        stroke={isSel || isHov ? "#ffffff" : color}
-                        strokeWidth={isSel ? 2.4 : 1.5}
-                      />
+                      <>
+                        <rect
+                          x={-90}
+                          y={-24}
+                          width={180}
+                          height={48}
+                          rx={8}
+                          fill="rgba(253,224,71,0.12)"
+                          stroke={isSel || isHov ? "#ffffff" : color}
+                          strokeWidth={isSel ? 2.2 : 1.4}
+                        />
+                        <text
+                          y={-6}
+                          fill={color}
+                          fontSize={8.5}
+                          fontWeight={700}
+                          fontFamily="JetBrains Mono, monospace"
+                          textAnchor="middle"
+                        >
+                          ANALYST NOTE
+                        </text>
+                        <text y={11} fill="#fef9c3" fontSize={11} textAnchor="middle">
+                          {shortLabel}
+                        </text>
+                      </>
                     ) : (
                       <>
                         {(isSel || isHov || isMatch) && (
-                          <circle
-                            r={29}
+                          <rect
+                            x={-NODE_W / 2 - 4}
+                            y={-NODE_H / 2 - 4}
+                            width={NODE_W + 8}
+                            height={NODE_H + 8}
+                            rx={13}
                             fill="none"
                             stroke={isMatch ? "#facc15" : color}
                             strokeWidth={1.6}
                             strokeDasharray="4 3"
-                            opacity={0.8}
+                            opacity={0.85}
                           />
                         )}
-                        <circle
-                          r={isSel ? 23 : 20}
-                          fill="#0b111a"
-                          stroke={isSel ? "#ffffff" : color}
-                          strokeWidth={isSel ? 2.8 : 2.1}
+                        <rect
+                          x={-NODE_W / 2}
+                          y={-NODE_H / 2}
+                          width={NODE_W}
+                          height={NODE_H}
+                          rx={10}
+                          fill={isSel ? "#132030" : "#0e1520"}
+                          stroke={isSel ? "#ffffff" : isHov ? color : "rgba(148,163,184,0.24)"}
+                          strokeWidth={isSel ? 2 : 1.2}
                           filter={isSel || isHov ? "url(#ot-glow)" : undefined}
                         />
-                        <circle r={13} fill={color} opacity={0.14} />
-                      </>
-                    )}
-                    <text
-                      y={isNote ? -4 : 3.5}
-                      fill={color}
-                      fontSize={8.5}
-                      fontWeight={700}
-                      fontFamily="JetBrains Mono, monospace"
-                      textAnchor="middle"
-                    >
-                      {n.type.slice(0, 6).toUpperCase()}
-                    </text>
-
-                    {isNote ? (
-                      <text y={11} fill="#fef9c3" fontSize={10.5} textAnchor="middle">
-                        {shortLabel}
-                      </text>
-                    ) : (
-                      <g transform="translate(0, 32)">
+                        {/* Left color accent bar */}
                         <rect
-                          x={-pillW / 2}
-                          y={-11}
-                          width={pillW}
-                          height={18}
-                          rx={5}
-                          fill="rgba(8,12,18,0.88)"
-                          stroke={isSel ? "rgba(255,255,255,0.35)" : "rgba(148,163,184,0.18)"}
-                          strokeWidth={0.8}
+                          x={-NODE_W / 2}
+                          y={-NODE_H / 2}
+                          width={5}
+                          height={NODE_H}
+                          rx={2.5}
+                          fill={color}
                         />
+                        {/* Type badge */}
                         <text
-                          y={1.5}
-                          fill="#e2e8f0"
-                          fontSize={10.5}
-                          fontWeight={isSel ? 600 : 400}
-                          textAnchor="middle"
+                          x={-NODE_W / 2 + 14}
+                          y={-8}
+                          fill={color}
+                          fontSize={8.5}
+                          fontWeight={700}
+                          fontFamily="JetBrains Mono, monospace"
+                          letterSpacing="0.06em"
                         >
-                          {shortLabel}
+                          {formatTypeBadge(n.type)}
                         </text>
-                      </g>
+                        {/* Clean full-width value label */}
+                        <text
+                          x={-NODE_W / 2 + 14}
+                          y={11}
+                          fill="#f1f5f9"
+                          fontSize={11.5}
+                          fontWeight={isSel ? 600 : 500}
+                          fontFamily="Inter, system-ui, sans-serif"
+                        >
+                          {n.label.length > 23 ? `${n.label.slice(0, 21)}…` : n.label}
+                        </text>
+                      </>
                     )}
                   </g>
                 );
