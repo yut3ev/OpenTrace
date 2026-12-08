@@ -777,6 +777,45 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ query }),
       }),
+    archiveSnapshot: (payload: {
+      url: string;
+      source_name?: string;
+      investigation_id?: string;
+    }) =>
+      request<{
+        snapshot_id: string;
+        url: string;
+        final_url: string;
+        source_name: string;
+        http_status: number;
+        size_bytes: number;
+        captured_at: string;
+        content_sha256: string;
+        custody_sha256: string;
+        download_url: string;
+      }>("/analytics/snapshot-archive", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    documentMetadata: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${API_PREFIX}/analytics/document-metadata`, {
+        method: "POST",
+        body: form,
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Document metadata extraction failed (${res.status})`);
+      return res.json() as Promise<{
+        filename: string;
+        document_type: string;
+        size_bytes: number;
+        hashes: { sha256: string; sha1: string; md5: string };
+        metadata: Record<string, unknown>;
+        extracted_emails: string[];
+        extracted_urls: string[];
+      }>;
+    },
     nameVariants: (name: string, max_variants = 20) =>
       request<{
         input_name: string;

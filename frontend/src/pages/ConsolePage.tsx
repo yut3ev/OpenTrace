@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "../i18n/LocaleContext";
 import { API_PREFIX, api, authStorage } from "../api/client";
 import { Icon } from "../components/Icons";
 import { SourceFavicon } from "../components/SourceFavicon";
@@ -76,6 +77,7 @@ export function ConsolePage({
   onToast,
   defaultPreset = "std",
 }: ConsolePageProps) {
+  const { t } = useLocale();
   const [preset, setPreset] = useState<"quick" | "std" | "deep">(defaultPreset);
   const [mode, setMode] = useState<"unified" | "multi">("unified");
   const [targetType, setTargetType] = useState<TargetType>("username");
@@ -788,7 +790,7 @@ export function ConsolePage({
         <div className="pan lp">
           <div className="ph">
             <div>
-              <h3>Launch New Investigation</h3>
+              <h3>{t("Launch New Investigation")}</h3>
             </div>
             <div className="row">
               <div className="seg" style={{ width: "auto" }}>

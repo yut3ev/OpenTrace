@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
+import { useLocale } from "../i18n/LocaleContext";
 
 type VisualMatchItem = {
   title: string;
@@ -16,6 +17,7 @@ type VisualMatchItem = {
 
 type UploadResult = Awaited<ReturnType<typeof api.analytics.reverseImageUpload>>;
 type UrlResult = Awaited<ReturnType<typeof api.analytics.reverseImageSearch>>;
+type DocResult = Awaited<ReturnType<typeof api.analytics.documentMetadata>>;
 
 type EngineGroup = "web_social" | "face_identity" | "art_archives";
 
@@ -122,7 +124,8 @@ const ENGINE_CATALOG: Record<
 };
 
 export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void }) {
-  const [mode, setMode] = useState<"upload" | "url">("upload");
+  const { t } = useLocale();
+  const [mode, setMode] = useState<"upload" | "url" | "document">("upload");
   const [activeTab, setActiveTab] = useState<"matches" | "engines" | "forensics">("matches");
   const [matchFilter, setMatchFilter] = useState<"all" | "exact" | "similar">("all");
   const [imageUrl, setImageUrl] = useState("");
@@ -132,11 +135,28 @@ export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void })
   const [error, setError] = useState<string | null>(null);
   const [uploadRes, setUploadRes] = useState<UploadResult | null>(null);
   const [urlRes, setUrlRes] = useState<UrlResult | null>(null);
+  const [docRes, setDocRes] = useState<DocResult | null>(null);
   const [enableRelay, setEnableRelay] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const docInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasResult = Boolean(uploadRes || urlRes);
+
+  const handleDocFile = async (file: File) => {
+    setError(null);
+    setLoading(true);
+    setDocRes(null);
+    try {
+      const r = await api.analytics.documentMetadata(file);
+      setDocRes(r);
+      onToast?.(`Extracted ${Object.keys(r.metadata).length} forensic metadata fields`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to inspect document.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const copyText = (key: string, val: string) => {
     navigator.clipboard?.writeText(val).catch(() => {});
@@ -294,7 +314,7 @@ export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void })
             </span>
           </div>
           <h1 style={{ margin: "6px 0 0", fontSize: 20, fontWeight: 700, color: "#f8fafc" }}>
-            Reverse Image Intelligence
+            {t("Reverse Image Intelligence")}
           </h1>
         </div>
 
@@ -322,7 +342,7 @@ export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void })
                 color: mode === "upload" ? "#2dd4bf" : "#94a3b8",
               }}
             >
-              Upload Photo
+              {t("Upload Photo")}
             </button>
             <button
               type="button"
@@ -338,7 +358,23 @@ export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void })
                 color: mode === "url" ? "#2dd4bf" : "#94a3b8",
               }}
             >
-              Image URL
+              {t("Image URL")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("document")}
+              style={{
+                padding: "6px 12px",
+                borderRadius: 6,
+                border: "none",
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 600,
+                background: mode === "document" ? "rgba(56,189,248,0.18)" : "transparent",
+                color: mode === "document" ? "#38bdf8" : "#94a3b8",
+              }}
+            >
+              {t("Document (PDF/Office)")}
             </button>
           </div>
 
@@ -396,8 +432,202 @@ export function ImageOsintPage({ onToast }: { onToast?: (msg: string) => void })
         }}
       />
 
+      <input
+        ref={docInputRef}
+        type="file"
+        accept=".pdf,.docx,.xlsx,.pptx"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleDocFile(f);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Document Forensics Mode (PDF / DOCX / XLSX / PPTX) */}
+      {mode === "document" && (
+        <div
+          style={{
+            marginBottom: 18,
+            padding: 20,
+            borderRadius: 12,
+            background: "rgba(15,23,42,0.82)",
+            border: "1px solid rgba(56,189,248,0.22)",
+          }}
+        >
+          <div
+            onClick={() => docInputRef.current?.click()}
+            style={{
+              border: "1.5px dashed rgba(56,189,248,0.38)",
+              background: "rgba(2,6,23,0.5)",
+              borderRadius: 10,
+              padding: "26px 20px",
+              textAlign: "center",
+              cursor: "pointer",
+            }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#f8fafc" }}>
+              {loading
+                ? "Extracting document forensic metadata..."
+                : t("Drop a PDF, DOCX, XLSX or PPTX file here or click to inspect")}
+            </div>
+            <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 6 }}>
+              Extracts Author, Last Modified By, Software/Producer, Creation &amp; Edit Timestamps,
+              SHA-256/MD5 hashes, and embedded Emails &amp; URLs
+            </div>
+          </div>
+
+          {docRes && (
+            <div style={{ marginTop: 18 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  marginBottom: 12,
+                }}
+              >
+                <div>
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: "rgba(56,189,248,0.16)",
+                      color: "#38bdf8",
+                      marginRight: 8,
+                    }}
+                  >
+                    {docRes.document_type}
+                  </span>
+                  <b style={{ color: "#f8fafc", fontSize: 14 }}>{docRes.filename}</b>
+                  <span style={{ color: "#94a3b8", fontSize: 12, marginLeft: 8 }}>
+                    ({(docRes.size_bytes / 1024).toFixed(1)} KB)
+                  </span>
+                </div>
+                <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "#5eead4" }}>
+                  SHA-256: {docRes.hashes.sha256.slice(0, 24)}…
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+                  gap: 9,
+                  marginBottom: 14,
+                }}
+              >
+                {Object.entries(docRes.metadata).map(([k, v]) => (
+                  <div
+                    key={k}
+                    style={{
+                      padding: "9px 11px",
+                      borderRadius: 8,
+                      background: "rgba(2,6,23,0.6)",
+                      border: "1px solid rgba(148,163,184,0.15)",
+                    }}
+                  >
+                    <div style={{ fontSize: 10, color: "#64748b", fontWeight: 700 }}>
+                      {k.toUpperCase()}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        color: "#e2e8f0",
+                        marginTop: 3,
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {String(v)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {(docRes.extracted_emails.length > 0 || docRes.extracted_urls.length > 0) && (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                    gap: 12,
+                  }}
+                >
+                  {docRes.extracted_emails.length > 0 && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: 8,
+                        background: "rgba(2,6,23,0.55)",
+                        border: "1px solid rgba(45,212,191,0.22)",
+                      }}
+                    >
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: "#5eead4", marginBottom: 6 }}>
+                        EMBEDDED EMAILS ({docRes.extracted_emails.length})
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {docRes.extracted_emails.map((em) => (
+                          <span
+                            key={em}
+                            style={{
+                              fontSize: 11.5,
+                              fontFamily: "var(--mono)",
+                              padding: "3px 8px",
+                              borderRadius: 5,
+                              background: "rgba(45,212,191,0.12)",
+                              color: "#cbd5e1",
+                            }}
+                          >
+                            {em}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {docRes.extracted_urls.length > 0 && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: 8,
+                        background: "rgba(2,6,23,0.55)",
+                        border: "1px solid rgba(56,189,248,0.22)",
+                      }}
+                    >
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: "#7dd3fc", marginBottom: 6 }}>
+                        EMBEDDED URLS ({docRes.extracted_urls.length})
+                      </div>
+                      <div style={{ display: "grid", gap: 4 }}>
+                        {docRes.extracted_urls.map((u) => (
+                          <a
+                            key={u}
+                            href={u}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              fontSize: 11,
+                              fontFamily: "var(--mono)",
+                              color: "#38bdf8",
+                              wordBreak: "break-all",
+                            }}
+                          >
+                            {u}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Input Area: Expanded when empty, collapsed to compact URL bar if URL mode */}
-      {(!hasResult || mode === "url") && (
+      {mode !== "document" && (!hasResult || mode === "url") && (
         <div
           style={{
             marginBottom: 18,

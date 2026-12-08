@@ -1,9 +1,11 @@
 import React, { useState } from "react";
 import { api } from "../api/client";
+import { useLocale } from "../i18n/LocaleContext";
 
 type OrgReconResult = Awaited<ReturnType<typeof api.analytics.orgRecon>>;
 
 export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +56,14 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
               border: "1px solid rgba(56,189,248,0.3)",
             }}
           >
-            Organization &amp; Attack Surface
+            {t("Organization & Attack Surface")}
           </span>
           <span style={{ fontSize: 11, color: "#94a3b8" }}>
             Subdomains · GitHub Org &amp; Members · Tech Stack · DNS / SPF / DMARC · RDAP
           </span>
         </div>
         <h1 style={{ margin: "6px 0 12px", fontSize: 20, fontWeight: 700, color: "#f8fafc" }}>
-          Organization &amp; Domain Recon Studio
+          {t("Organization & Domain Recon Studio")}
         </h1>
 
         <form onSubmit={runRecon} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -96,7 +98,7 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
               cursor: "pointer",
             }}
           >
-            {loading ? "Mapping Surface..." : "Scan Organization"}
+            {loading ? t("Mapping Surface...") : t("Scan Organization")}
           </button>
         </form>
       </div>

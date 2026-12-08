@@ -888,3 +888,236 @@ async def run_org_attack_surface_recon(payload: OrgReconRequest) -> dict[str, An
         "http_surface": http_info,
         "rdap": rdap_info,
     }
+
+
+class SnapshotArchiveRequest(BaseModel):
+    """Request to archive a forensic SHA-256 snapshot of a public evidence URL."""
+
+    url: str = Field(..., min_length=8, max_length=2000)
+    source_name: str = Field(default="Public Evidence", max_length=120)
+    investigation_id: str | None = Field(default=None, max_length=100)
+
+
+@router.post("/snapshot-archive")
+async def archive_evidence_snapshot(payload: SnapshotArchiveRequest) -> dict[str, Any]:
+    """Capture and archive a timestamped SHA-256 forensic snapshot of a public evidence URL."""
+    import json as json_lib
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    url = payload.url.strip()
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=400, detail="Snapshot URL must start with http:// or https://"
+        )
+
+    await validate_safe_url_async(url)
+    captured_at = datetime.now(UTC).isoformat()
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(12.0, connect=4.0),
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                )
+            },
+            follow_redirects=True,
+        ) as client:
+            resp = await client.get(url)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not fetch target URL: {exc}") from exc
+
+    body_bytes = resp.content[: 5 * 1024 * 1024]
+    content_sha256 = hashlib.sha256(body_bytes).hexdigest()
+    receipt_payload = f"{url}|{resp.status_code}|{captured_at}|{content_sha256}"
+    custody_sha256 = hashlib.sha256(receipt_payload.encode("utf-8")).hexdigest()
+    snapshot_id = custody_sha256[:16]
+
+    snap_dir = Path("data/evidence_snapshots")
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    html_path = snap_dir / f"{snapshot_id}.html"
+    meta_path = snap_dir / f"{snapshot_id}.meta.json"
+
+    html_path.write_bytes(body_bytes)
+    meta_record = {
+        "snapshot_id": snapshot_id,
+        "url": url,
+        "final_url": str(resp.url),
+        "source_name": payload.source_name,
+        "investigation_id": payload.investigation_id,
+        "http_status": resp.status_code,
+        "content_type": resp.headers.get("content-type", ""),
+        "size_bytes": len(body_bytes),
+        "captured_at": captured_at,
+        "content_sha256": content_sha256,
+        "custody_sha256": custody_sha256,
+        "download_url": f"/api/v1/analytics/snapshot-archive/{snapshot_id}",
+    }
+    meta_path.write_text(json_lib.dumps(meta_record, indent=2), encoding="utf-8")
+    return meta_record
+
+
+@router.get("/snapshot-archive/{snapshot_id}")
+async def download_evidence_snapshot(snapshot_id: str) -> Any:
+    """Download a previously archived forensic HTML evidence snapshot."""
+    import re as re_lib
+    from pathlib import Path
+
+    from fastapi.responses import Response
+
+    if not re_lib.fullmatch(r"[a-f0-9]{16}", snapshot_id):
+        raise HTTPException(status_code=400, detail="Invalid snapshot ID.")
+    html_path = Path("data/evidence_snapshots") / f"{snapshot_id}.html"
+    if not html_path.exists():
+        raise HTTPException(status_code=404, detail="Archived snapshot not found.")
+    return Response(
+        content=html_path.read_bytes(),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="opentrace-snapshot-{snapshot_id}.html"'
+        },
+    )
+
+
+@router.post("/document-metadata")
+async def extract_document_metadata(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Extract forensic metadata (author, editor, software, timestamps, emails, URLs) from PDF, DOCX, XLSX, or PPTX."""
+    import io
+    import re as re_lib
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    raw = await file.read()
+    if not raw or len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Document must be non-empty and under 25MB.")
+
+    fname = file.filename or "document"
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    hashes = {
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "sha1": hashlib.sha1(raw).hexdigest(),
+        "md5": hashlib.md5(raw).hexdigest(),
+    }
+
+    fields: dict[str, Any] = {}
+    raw_text_for_iocs = ""
+    doc_kind = ext.upper() or "UNKNOWN"
+
+    # 1. Office Open XML (DOCX / XLSX / PPTX)
+    if ext in ("docx", "xlsx", "pptx") or raw[:4] == b"PK\x03\x04":
+        doc_kind = ext.upper() if ext in ("docx", "xlsx", "pptx") else "OFFICE_ZIP"
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                names = zf.namelist()
+                fields["archive_entries"] = len(names)
+                if "docProps/core.xml" in names:
+                    root = ET.fromstring(zf.read("docProps/core.xml"))
+                    for elem in root:
+                        tag = elem.tag.split("}")[-1]
+                        if elem.text and elem.text.strip():
+                            fields[tag] = elem.text.strip()
+                if "docProps/app.xml" in names:
+                    root = ET.fromstring(zf.read("docProps/app.xml"))
+                    for elem in root:
+                        tag = elem.tag.split("}")[-1]
+                        if elem.text and elem.text.strip():
+                            fields[tag] = elem.text.strip()
+                # Scan XML text for embedded emails & URLs (capped safely)
+                xml_parts = [n for n in names if n.endswith(".xml")][:25]
+                chunks: list[str] = []
+                for xp in xml_parts:
+                    try:
+                        chunks.append(zf.read(xp).decode("utf-8", errors="ignore")[:30000])
+                    except Exception:
+                        pass
+                raw_text_for_iocs = "\n".join(chunks)
+        except Exception as exc:
+            fields["parse_warning"] = f"Office XML parse note: {exc}"
+
+    # 2. PDF Forensic Metadata (/Info dictionary + XMP)
+    elif ext == "pdf" or raw[:5] == b"%PDF-":
+        doc_kind = "PDF"
+        text_latin = raw[: 3 * 1024 * 1024].decode("latin-1", errors="ignore")
+        ver_m = re_lib.match(r"%PDF-(\d+\.\d+)", text_latin[:20])
+        if ver_m:
+            fields["pdf_version"] = ver_m.group(1)
+        pages = len(re_lib.findall(r"/Type\s*/Page\b", text_latin))
+        if pages > 0:
+            fields["pages"] = pages
+
+        for key in (
+            "Author",
+            "Creator",
+            "Producer",
+            "Title",
+            "Subject",
+            "Keywords",
+            "CreationDate",
+            "ModDate",
+        ):
+            m = re_lib.search(rf"/{key}\s*\(([^)]{{1,220}})\)", text_latin)
+            if m:
+                val = m.group(1).strip()
+                if val:
+                    fields[key.lower()] = val
+
+        # XMP tags fallback
+        for xtag, out_key in (
+            ("dc:creator", "author"),
+            ("xmp:CreatorTool", "creator"),
+            ("pdf:Producer", "producer"),
+            ("xmp:CreateDate", "creationdate"),
+            ("xmp:ModifyDate", "moddate"),
+        ):
+            if out_key not in fields:
+                xm = re_lib.search(
+                    rf"<{xtag}[^>]*>(.*?)</{xtag}>", text_latin, re_lib.IGNORECASE | re_lib.DOTALL
+                )
+                if xm:
+                    cleaned = re_lib.sub(r"<[^>]+>", " ", xm.group(1)).strip()
+                    cleaned = re_lib.sub(r"\s+", " ", cleaned)
+                    if cleaned:
+                        fields[out_key] = cleaned[:200]
+        raw_text_for_iocs = text_latin[:300000]
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported document format. Please upload PDF, DOCX, XLSX, or PPTX.",
+        )
+
+    emails = sorted(
+        set(
+            re_lib.findall(
+                r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b",
+                raw_text_for_iocs,
+            )
+        )
+    )[:15]
+    urls = sorted(
+        {
+            u.rstrip(").,;\"'<>")
+            for u in re_lib.findall(r"https?://[^\s\"'<>]{6,140}", raw_text_for_iocs)
+            if not any(
+                ns in u.lower()
+                for ns in (
+                    "schemas.openxmlformats.org",
+                    "schemas.microsoft.com",
+                    "purl.org/dc/",
+                    "www.w3.org/",
+                    "ns.adobe.com/",
+                )
+            )
+        }
+    )[:15]
+
+    return {
+        "filename": fname,
+        "document_type": doc_kind,
+        "size_bytes": len(raw),
+        "hashes": hashes,
+        "metadata": fields,
+        "extracted_emails": emails,
+        "extracted_urls": urls,
+    }

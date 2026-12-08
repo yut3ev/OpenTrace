@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { api } from "../api/client";
+import { useLocale } from "../i18n/LocaleContext";
 import { Icon } from "./Icons";
 import { SourceFavicon } from "./SourceFavicon";
 import type { Finding } from "../types";
@@ -244,13 +246,36 @@ function extractLinkedSocials(data: Record<string, unknown> | undefined): Array<
 }
 
 export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) {
+  const { t } = useLocale();
   const [showRawJson, setShowRawJson] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [snapshotReceipt, setSnapshotReceipt] = useState<Awaited<
+    ReturnType<typeof api.analytics.archiveSnapshot>
+  > | null>(null);
 
   useEffect(() => {
     setShowRawJson(false);
     setAvatarFailed(false);
+    setSnapshotReceipt(null);
   }, [item?.finding?.id, item?.title]);
+
+  const handleArchiveSnapshot = async () => {
+    if (!url || !f) return;
+    setArchiving(true);
+    try {
+      const receipt = await api.analytics.archiveSnapshot({
+        url,
+        source_name: f.source_name,
+      });
+      setSnapshotReceipt(receipt);
+      onToast(`Archived forensic snapshot (${receipt.snapshot_id})`);
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : "Snapshot archive failed");
+    } finally {
+      setArchiving(false);
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -544,7 +569,7 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
                       className="btn sm pri"
                       style={{ textDecoration: "none" }}
                     >
-                      Open Profile ↗
+                      {t("Open Profile ↗")}
                     </a>
                   )}
                   <button
@@ -554,7 +579,7 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
                       onToast("Profile summary copied");
                     }}
                   >
-                    <Icon name="copy" /> Copy Summary
+                    <Icon name="copy" /> {t("Copy Summary")}
                   </button>
                   {url && (
                     <button
@@ -565,10 +590,61 @@ export function EvidenceDrawer({ item, onClose, onToast }: EvidenceDrawerProps) 
                         onToast("URL copied");
                       }}
                     >
-                      Copy URL
+                      {t("Copy URL")}
+                    </button>
+                  )}
+                  {url && (
+                    <button
+                      className="btn sm"
+                      disabled={archiving}
+                      onClick={() => void handleArchiveSnapshot()}
+                      style={{
+                        borderColor: "rgba(45,212,191,0.38)",
+                        color: "#5eead4",
+                      }}
+                    >
+                      {archiving ? t("Archiving...") : t("Archive Snapshot (SHA-256)")}
                     </button>
                   )}
                 </div>
+
+                {snapshotReceipt && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      background: "rgba(16,185,129,0.1)",
+                      border: "1px solid rgba(16,185,129,0.32)",
+                      fontSize: 11.5,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        marginBottom: 4,
+                      }}
+                    >
+                      <b style={{ color: "#34d399" }}>{t("Forensic Snapshot Archived")}</b>
+                      <a
+                        href={snapshotReceipt.download_url}
+                        style={{ color: "#5eead4", fontWeight: 700, textDecoration: "none" }}
+                      >
+                        {t("Download Snapshot (.html) ↗")}
+                      </a>
+                    </div>
+                    <div className="m mut" style={{ fontSize: 10.5, wordBreak: "break-all" }}>
+                      SHA-256: {snapshotReceipt.content_sha256}
+                    </div>
+                    <div className="m mut" style={{ fontSize: 10.5, wordBreak: "break-all" }}>
+                      Custody: {snapshotReceipt.custody_sha256.slice(0, 32)}… ·{" "}
+                      {(snapshotReceipt.size_bytes / 1024).toFixed(1)} KB
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 2. Key Metrics Strip */}
