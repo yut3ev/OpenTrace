@@ -243,8 +243,19 @@ class BaseUsernameAdapter(OSINTModule):
                 "avatar_url": meta.get("avatar_url"),
                 "site_name": meta.get("site_name") or self.metadata.source_name,
             }
-            for extra_key in ("location", "company", "job_title", "linked_socials"):
-                if meta.get(extra_key):
+            for extra_key in (
+                "location",
+                "company",
+                "job_title",
+                "linked_socials",
+                "followers",
+                "following",
+                "posts",
+                "public_repos",
+                "activity_score",
+                "created_at",
+            ):
+                if meta.get(extra_key) is not None and meta.get(extra_key) != "":
                     out[extra_key] = meta[extra_key]
             return out
         except Exception:

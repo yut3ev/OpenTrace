@@ -439,6 +439,19 @@ def extract_html_metadata(html_content: str, base_url: str = "") -> dict[str, An
         ):
             avatar_url = None
 
+    # Fallback: extract explicit profile/avatar <img> from HTML body when og:image is absent
+    if not avatar_url:
+        av_m = re.search(
+            r'<img[^>]+(?:class|id|alt)=["\'][^"\']*(?:avatar|profile[-_ ]?pic|user[-_ ]?photo|user[-_ ]?image)[^"\']*["\'][^>]+src=["\']([^"\']+)["\']'
+            r'|<img[^>]+src=["\']([^"\']+)["\'][^>]+(?:class|id|alt)=["\'][^"\']*(?:avatar|profile[-_ ]?pic|user[-_ ]?photo|user[-_ ]?image)[^"\']*["\']',
+            snippet,
+            re.IGNORECASE,
+        )
+        if av_m:
+            cand = (av_m.group(1) or av_m.group(2) or "").strip()
+            if cand and not cand.startswith("data:") and not cand.lower().endswith(".svg"):
+                avatar_url = cand
+
     # If avatar is relative, resolve with base_url
     if (
         isinstance(avatar_url, str)
