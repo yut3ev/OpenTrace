@@ -21,6 +21,7 @@ from opentrace.api.schemas.common import (
 from opentrace.config import get_settings
 from opentrace.core.evidence import compute_evidence_hash
 from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
+from opentrace.core.visual_osint import build_reverse_image_links
 from opentrace.modules.base import ModuleMetadata, OSINTModule
 
 # Accurate MENA & Arab Telecom Prefix Database (Mobile & Major Landline Area Codes)
@@ -747,19 +748,21 @@ class PhoneMessagingDeepBridgeModule(OSINTModule):
 
     _metadata = ModuleMetadata(
         id="phone.telegram_whatsapp_deep",
-        name="Messaging Platform Deep Bridge (WhatsApp · Telegram · Viber)",
-        version="1.0.0",
+        name="Messaging Platform Deep Bridge & Public Telegram Profile Check",
+        version="1.1.0",
         supported_targets=[TargetType.phone],
         source_name="Messaging OSINT Bridge",
-        source_url="https://wa.me/",
-        description="Builds direct verification links for WhatsApp (wa.me), Telegram (t.me/+), Viber, and Signal along with multi-format E.164 permutations.",
+        source_url="https://t.me/",
+        description="Checks publicly accessible Telegram web metadata (t.me/+phone) for public display name & avatar when user visibility is public, plus direct verification bridges for WhatsApp, Viber, and Signal.",
         category="phone",
-        access_type="local_analysis",
+        access_type="public_web",
         enabled=True,
         implementation_status="implemented",
-        limitations=["Generates lawful verification links without automated account probing."],
-        timeout=3.0,
-        max_requests=0,
+        limitations=[
+            "Only extracts Telegram name/avatar when the user has explicitly made their profile public on t.me; WhatsApp does not expose avatars without an authenticated session."
+        ],
+        timeout=5.5,
+        max_requests=1,
     )
 
     @property
@@ -777,19 +780,75 @@ class PhoneMessagingDeepBridgeModule(OSINTModule):
             "viber_link": f"viber://chat?number=%2B{digits}",
             "signal_link": f"https://signal.me/#p/+{digits}",
         }
+        tg_name: str | None = None
+        tg_avatar: str | None = None
+        try:
+            tg_url = bridges["telegram_direct"]
+            await validate_safe_url_async(tg_url)
+            async with create_safe_client(
+                timeout=httpx.Timeout(4.5, connect=2.5),
+                headers={"User-Agent": get_settings().user_agent},
+            ) as client:
+                resp = await client.get(tg_url)
+            if resp.status_code == 200 and resp.text:
+                body = resp.text[:65536]
+                m_title = re.search(
+                    r'<div[^>]+class=["\']tgme_page_title["\'][^>]*>(.*?)</div>',
+                    body,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                if m_title:
+                    clean_t = re.sub(r"<[^>]+>", " ", m_title.group(1)).strip()
+                    clean_t = re.sub(r"\s+", " ", clean_t)
+                    if clean_t and clean_t.lower() not in ("telegram", "telegram messenger"):
+                        tg_name = clean_t
+                m_img = re.search(
+                    r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+                    body,
+                    re.IGNORECASE,
+                )
+                if m_img:
+                    img_u = m_img.group(1).strip()
+                    if img_u and "telegram.org/img/t_logo" not in img_u.lower():
+                        tg_avatar = img_u
+        except Exception:
+            pass
+
+        found_public = bool(tg_name or tg_avatar)
+        data_obj: dict[str, Any] = {
+            "phone": e164,
+            "digits": digits,
+            "messaging_links": bridges,
+            "telegram_public_name": tg_name,
+            "avatar_url": tg_avatar,
+        }
+        if tg_avatar:
+            data_obj["reverse_image_links"] = build_reverse_image_links(tg_avatar)
+
         return [
             _make_phone_finding(
                 self,
                 target,
                 inv_id,
-                bridges["whatsapp_direct"],
-                FindingStatus.info,
+                bridges["telegram_direct"] if found_public else bridges["whatsapp_direct"],
+                FindingStatus.found if found_public else FindingStatus.info,
                 SourceStatus.succeeded,
-                f"Messaging Verification Bridges Ready ({e164})",
-                "Direct links ready for WhatsApp, Telegram, Viber, and Signal profile inspection.",
+                (
+                    f"Public Telegram Profile Found: {tg_name or e164}"
+                    if found_public
+                    else f"Messaging Verification Bridges Ready ({e164})"
+                ),
+                (
+                    f"Public Telegram metadata resolved on t.me/+{digits}"
+                    + (" (public avatar extracted)" if tg_avatar else "")
+                    if found_public
+                    else "Direct links ready for WhatsApp, Telegram, Viber, and Signal inspection."
+                ),
                 Confidence.high,
-                {"phone": e164, "digits": digits, "messaging_links": bridges},
-                profile_url=bridges["whatsapp_direct"],
+                data_obj,
+                profile_url=bridges["telegram_direct"]
+                if found_public
+                else bridges["whatsapp_direct"],
             )
         ]
 
