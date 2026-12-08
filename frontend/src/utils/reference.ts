@@ -185,40 +185,58 @@ export function escapeHtml(s: string): string {
 export function buildStandaloneHtmlReport(title: string, subtitle: string, bodyHtml: string): string {
   const isoDate = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC";
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
   :root{--bg:#070b10;--panel:#0e141d;--panel2:#121a26;--line:rgba(148,163,184,.16);--ink:#eef2f7;--mut:#94a3b8;--ac:#2dd4bf}
+  [data-theme="light"]{--bg:#f1f5f9;--panel:#ffffff;--panel2:#f8fafc;--line:rgba(15,23,42,.12);--ink:#0f172a;--mut:#475569;--ac:#0d9488}
   *{box-sizing:border-box}
-  body{font:14px/1.6 Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:radial-gradient(ellipse 80% 50% at 50% 0%,rgba(45,212,191,.08),transparent 60%),var(--bg);margin:0;padding:32px 18px}
-  main{max-width:980px;margin:auto;background:var(--panel);border:1px solid rgba(45,212,191,.24);border-radius:14px;padding:34px 38px}
+  body{font:14px/1.6 Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:radial-gradient(ellipse 80% 50% at 50% 0%,rgba(45,212,191,.08),transparent 60%),var(--bg);margin:0;padding:0 18px 36px}
+  .toolbar{position:sticky;top:0;z-index:20;max-width:1040px;margin:0 auto 18px;background:var(--panel);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .search-wrap{flex:1;min-width:220px;position:relative;display:flex;align-items:center}
+  .search-in{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 90px 8px 12px;font:13px inherit;outline:none}
+  .search-in:focus{border-color:var(--ac)}
+  .search-stat{position:absolute;right:10px;font:600 11px "JetBrains Mono",monospace;color:var(--ac)}
+  .tb-btn{background:var(--panel2);border:1px solid var(--line);color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer;font:600 12px inherit}
+  .tb-btn:hover{border-color:var(--ac);color:var(--ac)}
+  .tb-btn.pri{background:var(--ac);color:#041014;border-color:var(--ac)}
+  main{max-width:1040px;margin:auto;background:var(--panel);border:1px solid rgba(45,212,191,.24);border-radius:14px;padding:28px 34px}
   .brand{display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:20px}
   .brand-k{font:700 11px/1.2 "JetBrains Mono",monospace;letter-spacing:.16em;color:var(--ac);text-transform:uppercase}
-  h1{font-size:24px;margin:4px 0 2px;letter-spacing:-.02em}
-  h2{font:700 12px/1.3 "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ac);border-bottom:1px solid var(--line);padding-bottom:6px;margin:28px 0 12px}
+  h1{font-size:23px;margin:4px 0 2px;letter-spacing:-.02em}
+  h2{font:700 12px/1.3 "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ac);border-bottom:1px solid var(--line);padding-bottom:6px;margin:24px 0 12px}
   .m{font:12px "JetBrains Mono",monospace;color:var(--mut)}
   table{border-collapse:collapse;width:100%;font-size:13px}
   td,th{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
-  th{font:600 11px "JetBrains Mono",monospace;color:var(--mut);text-transform:uppercase;background:rgba(255,255,255,.02)}
+  th{font:600 11px "JetBrains Mono",monospace;color:var(--mut);text-transform:uppercase;background:var(--panel2)}
   .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
   .k div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px}
   .k b{display:block;font-size:22px;color:var(--ac)}
   .t{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font:11px "JetBrains Mono",monospace;margin:2px}
+  .is-hidden{display:none!important}
   a{color:var(--ac);text-decoration:none}
-  footer{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--mut);text-align:center}
-  @media print{body{background:#fff;color:#111;padding:0}main,.k div{background:#fff;border-color:#d1d5db;color:#111}.m,th,footer{color:#4b5563}}
+  footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--mut);text-align:center}
+  @media print{.toolbar{display:none!important}body{background:#fff;color:#111;padding:0}main,.k div{background:#fff;border-color:#d1d5db;color:#111}.m,th,footer{color:#4b5563}}
 </style>
 </head>
 <body>
+<div class="toolbar">
+  <div class="search-wrap">
+    <input id="rSearch" class="search-in" type="search" placeholder="Search report rows & findings... (Press /)" autocomplete="off">
+    <span id="rStat" class="search-stat"></span>
+  </div>
+  <button type="button" id="rTheme" class="tb-btn">Light Mode</button>
+  <button type="button" class="tb-btn pri" onclick="window.print()">Print / Save PDF</button>
+</div>
 <main>
   <div class="brand">
     <svg width="40" height="42" viewBox="0 0 62 66" fill="none" stroke-linecap="round" stroke-linejoin="round">
       <path d="M62 3H3V63H62" stroke="#2dd4bf" stroke-width="3.6"/>
-      <circle cx="14" cy="50" r="4.2" stroke="#eef2f7" stroke-width="2.8"/>
-      <path d="M14 46V33H31V46H50V24" stroke="#eef2f7" stroke-width="2.8"/>
+      <circle cx="14" cy="50" r="4.2" stroke="currentColor" stroke-width="2.8"/>
+      <path d="M14 46V33H31V46H50V24" stroke="currentColor" stroke-width="2.8"/>
       <circle cx="50" cy="17" r="4.6" fill="#2dd4bf"/>
     </svg>
     <div>
@@ -230,6 +248,18 @@ export function buildStandaloneHtmlReport(title: string, subtitle: string, bodyH
   ${bodyHtml}
   <footer>Generated by OpenTrace OSINT from public sources only. Findings are investigation leads, not proof of identity. Secrets and credentials are never included.</footer>
 </main>
+<script>
+(function(){
+  var inp=document.getElementById("rSearch"),stat=document.getElementById("rStat"),th=document.getElementById("rTheme");
+  function run(){
+    var q=(inp.value||"").trim().toLowerCase(),rows=Array.from(document.querySelectorAll("tbody tr, table tr:not(:first-child)")),m=0;
+    rows.forEach(function(r){var ok=!q||(r.textContent||"").toLowerCase().indexOf(q)!==-1;r.classList.toggle("is-hidden",!ok);if(ok)m++;});
+    stat.textContent=q?(m+" match"+(m===1?"":"es")):"";
+  }
+  if(inp){inp.addEventListener("input",run);window.addEventListener("keydown",function(e){if(e.key==="/"&&document.activeElement!==inp){e.preventDefault();inp.focus();}});}
+  if(th){th.addEventListener("click",function(){var c=document.documentElement.getAttribute("data-theme")||"dark",n=c==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);th.textContent=n==="dark"?"Light Mode":"Dark Mode";});}
+})();
+</script>
 </body>
 </html>`;
 }
