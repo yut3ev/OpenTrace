@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
@@ -14,6 +16,7 @@ from opentrace.core.email_forensics import (
 )
 from opentrace.core.name_intel import generate_name_variants
 from opentrace.core.social_intel import analyze_social_account
+from opentrace.core.ssrf import create_safe_client, validate_safe_url_async
 from opentrace.core.stylometry import compare_stylometry, generate_username_permutations
 from opentrace.core.visual_osint import (
     build_reverse_image_links,
@@ -118,6 +121,73 @@ async def reverse_image_lookup(payload: ReverseImageRequest) -> dict[str, Any]:
         "image_url": payload.image_url,
         "reverse_search_links": links,
         "serpapi": serpapi_res,
+    }
+
+
+@router.post("/reverse-image-upload")
+async def reverse_image_upload(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Analyze an uploaded image: EXIF/GPS/dHash forensics + live Wikimedia SHA-1 match + reverse search engines."""
+    raw = await file.read()
+    if not raw or len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image must be non-empty and under 25MB.")
+    try:
+        meta = extract_visual_metadata_from_bytes(raw)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
+
+    sha1_hex = hashlib.sha1(raw).hexdigest()
+    sha256_hex = hashlib.sha256(raw).hexdigest()
+    md5_hex = hashlib.md5(raw).hexdigest()
+
+    # Live Wikimedia Commons exact SHA-1 match lookup
+    wikimedia_matches: list[dict[str, Any]] = []
+    wm_url = (
+        f"https://commons.wikimedia.org/w/api.php?action=query&list=allimages"
+        f"&aisha1={sha1_hex}&ailimit=5&format=json"
+    )
+    try:
+        await validate_safe_url_async(wm_url)
+        async with create_safe_client(
+            timeout=httpx.Timeout(6.0, connect=3.0),
+            headers={
+                "User-Agent": "OpenTrace-OSINT/1.0 (https://github.com/yut3ev/OpenTrace; public-osint)"
+            },
+        ) as client:
+            r = await client.get(wm_url)
+        if r.status_code == 200:
+            items = ((r.json().get("query") or {}).get("allimages")) or []
+            for it in items:
+                if isinstance(it, dict):
+                    wikimedia_matches.append(
+                        {
+                            "title": str(it.get("name") or ""),
+                            "url": str(it.get("descriptionurl") or it.get("url") or ""),
+                            "image_url": str(it.get("url") or ""),
+                            "timestamp": str(it.get("timestamp") or ""),
+                        }
+                    )
+    except Exception:
+        pass
+
+    return {
+        "filename": file.filename or "uploaded_image",
+        "size_bytes": len(raw),
+        "hashes": {
+            "sha256": sha256_hex,
+            "sha1": sha1_hex,
+            "md5": md5_hex,
+            "dhash": meta.get("dhash"),
+        },
+        "metadata": meta,
+        "wikimedia_matches": wikimedia_matches,
+        "upload_engines": {
+            "google_lens": "https://lens.google.com/",
+            "yandex_images": "https://yandex.com/images/",
+            "bing_visual": "https://www.bing.com/visualsearch",
+            "tineye": "https://tineye.com/",
+            "saucenao": "https://saucenao.com/",
+            "baidu_image": "https://graph.baidu.com/",
+        },
     }
 
 

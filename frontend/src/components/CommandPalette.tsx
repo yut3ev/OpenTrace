@@ -47,6 +47,7 @@ export function CommandPalette({
       ["dossier", "Dossier", "user"],
       ["telegram", "Telegram", "send"],
       ["leaks", "Leaks", "unlock"],
+      ["images", "Image OSINT & Reverse Search", "image"],
       ["sources", "Sources & Modules", "db"],
       ["reports", "Reports", "file"],
       ["health", "System Health", "shield"],

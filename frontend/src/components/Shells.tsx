@@ -21,6 +21,7 @@ export const APP_NAV_GROUPS: Array<{
       { id: "social", label: "Social Intel" },
       { id: "telegram", label: "Telegram" },
       { id: "leaks", label: "Leaks" },
+      { id: "images", label: "Image OSINT" },
     ],
   },
   {
@@ -50,6 +51,7 @@ export const VIEW_TITLES: Record<string, string> = {
   social: "SOCIAL INTEL",
   telegram: "TELEGRAM",
   leaks: "LEAKS",
+  images: "IMAGE OSINT",
   sources: "SOURCES & MODULES",
   reports: "REPORTS",
   health: "SYSTEM HEALTH",

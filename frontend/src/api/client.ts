@@ -624,6 +624,34 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ image_url, run_serpapi }),
       }),
+    reverseImageUpload: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${API_PREFIX}/analytics/reverse-image-upload`, {
+        method: "POST",
+        body: form,
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Image upload analysis failed (${res.status})`);
+      return res.json() as Promise<{
+        filename: string;
+        size_bytes: number;
+        hashes: {
+          sha256: string;
+          sha1: string;
+          md5: string;
+          dhash?: string | null;
+        };
+        metadata: Record<string, unknown>;
+        wikimedia_matches: Array<{
+          title: string;
+          url: string;
+          image_url: string;
+          timestamp: string;
+        }>;
+        upload_engines: Record<string, string>;
+      }>;
+    },
     nameVariants: (name: string, max_variants = 20) =>
       request<{
         input_name: string;
