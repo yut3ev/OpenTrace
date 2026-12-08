@@ -76,6 +76,13 @@ export function DossierPage({
   } | null>(null);
   const [rawEmailHeaders, setRawEmailHeaders] = useState("");
   const [showWorkbenches, setShowWorkbenches] = useState(false);
+  const [overviewSubTab, setOverviewSubTab] = useState<"verified" | "candidates" | "analysis">("verified");
+  const [verifiedSearch, setVerifiedSearch] = useState("");
+  const [verifiedCategory, setVerifiedCategory] = useState("All");
+  const [verifiedView, setVerifiedView] = useState<"cards" | "table">("cards");
+  const [verifiedPage, setVerifiedPage] = useState(1);
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [candidatePage, setCandidatePage] = useState(1);
   const [socPlat, setSocPlat] = useState<"facebook" | "instagram" | "telegram">("telegram");
   const [socHandle, setSocHandle] = useState("");
   const [socFollowers, setSocFollowers] = useState("");
@@ -942,230 +949,573 @@ export function DossierPage({
               </div>
             )}
 
-          <div className="pan">
-            <div className="ph">
-              <h3>Verified Profiles</h3>
-              <span className="tag ok">
-                {verifiedFindings.length} verified
-              </span>
+          {/* Organized Dossier Section Switcher — prevents endless vertical scrolling */}
+          <div
+            className="row"
+            style={{
+              gap: 8,
+              marginBottom: 16,
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <div className="seg" style={{ width: "auto" }}>
+              <button
+                type="button"
+                className={overviewSubTab === "verified" ? "on" : ""}
+                onClick={() => setOverviewSubTab("verified")}
+              >
+                Verified Profiles ({verifiedFindings.length})
+              </button>
+              <button
+                type="button"
+                className={overviewSubTab === "candidates" ? "on" : ""}
+                onClick={() => setOverviewSubTab("candidates")}
+              >
+                Candidates ({candidateFindings.length})
+              </button>
+              <button
+                type="button"
+                className={overviewSubTab === "analysis" ? "on" : ""}
+                onClick={() => setOverviewSubTab("analysis")}
+              >
+                Deep Analysis &amp; Pivots
+              </button>
             </div>
-            <div className="tw">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Platform</th>
-                    <th>Handle &amp; Details</th>
-                    <th>Category</th>
-                    <th>Profile URL</th>
-                    <th>Confidence</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {verifiedFindings.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="mut"
-                        style={{ textAlign: "center", padding: 24 }}
+          </div>
+
+          {overviewSubTab === "verified" && (() => {
+            const catCounts = new Map<string, number>();
+            const enrichedVerified = verifiedFindings.map((f) => {
+              const cat =
+                moduleCategoryMap.get(f.module_id) ||
+                mapToReferenceCategory(
+                  typeof f.data?.category === "string" ? f.data.category : undefined,
+                  f.target_type
+                );
+              catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+              return { f, cat };
+            });
+            const q = verifiedSearch.trim().toLowerCase();
+            const filteredVerified = enrichedVerified.filter(({ f, cat }) => {
+              if (verifiedCategory !== "All" && cat !== verifiedCategory) return false;
+              if (!q) return true;
+              const hay = `${f.source_name} ${f.matched_identifier || ""} ${f.title || ""} ${f.evidence || ""} ${String(f.data?.display_name || "")}`.toLowerCase();
+              return hay.includes(q);
+            });
+            const vPageSize = 12;
+            const vTotalPages = Math.max(1, Math.ceil(filteredVerified.length / vPageSize));
+            const vSafePage = Math.min(verifiedPage, vTotalPages);
+            const vSlice = filteredVerified.slice((vSafePage - 1) * vPageSize, vSafePage * vPageSize);
+
+            return (
+              <div className="pan">
+                <div className="ph" style={{ flexWrap: "wrap", gap: 10 }}>
+                  <div className="row" style={{ gap: 10 }}>
+                    <h3>Verified Profiles</h3>
+                    <span className="tag ok">{filteredVerified.length} verified</span>
+                  </div>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <input
+                      className="in"
+                      style={{ width: 220, height: 32, fontSize: 12.5 }}
+                      placeholder="Filter platform, handle, bio..."
+                      value={verifiedSearch}
+                      onChange={(e) => {
+                        setVerifiedSearch(e.target.value);
+                        setVerifiedPage(1);
+                      }}
+                    />
+                    <div className="seg" style={{ width: "auto" }}>
+                      <button
+                        type="button"
+                        className={verifiedView === "cards" ? "on" : ""}
+                        onClick={() => setVerifiedView("cards")}
                       >
-                        No verified profile hits in this investigation.
-                      </td>
-                    </tr>
-                  ) : (
-                    verifiedFindings.map((f) => {
-                      const cat =
-                        moduleCategoryMap.get(f.module_id) ||
-                        mapToReferenceCategory(
-                          typeof f.data?.category === "string"
-                            ? f.data.category
-                            : undefined,
-                          f.target_type
-                        );
-                      const url =
-                        f.profile_url ||
-                        f.public_evidence_url ||
-                        f.source_url ||
-                        "—";
-                      const disp =
-                        typeof f.data?.display_name === "string"
-                          ? f.data.display_name
-                          : "";
-                      return (
-                        <tr
-                          key={f.id}
-                          className="click"
-                          onClick={() => onSelectFinding(f)}
+                        Cards
+                      </button>
+                      <button
+                        type="button"
+                        className={verifiedView === "table" ? "on" : ""}
+                        onClick={() => setVerifiedView("table")}
+                      >
+                        Table
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Category Filter Pills */}
+                {catCounts.size > 1 && (
+                  <div
+                    className="row"
+                    style={{
+                      gap: 6,
+                      flexWrap: "wrap",
+                      padding: "10px 18px",
+                      borderBottom: "1px solid var(--line)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={`chip ${verifiedCategory === "All" ? "on" : ""}`}
+                      onClick={() => {
+                        setVerifiedCategory("All");
+                        setVerifiedPage(1);
+                      }}
+                    >
+                      All ({verifiedFindings.length})
+                    </button>
+                    {Array.from(catCounts.entries())
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([catName, cnt]) => (
+                        <button
+                          key={catName}
+                          type="button"
+                          className={`chip ${verifiedCategory === catName ? "on" : ""}`}
+                          onClick={() => {
+                            setVerifiedCategory(catName);
+                            setVerifiedPage(1);
+                          }}
                         >
-                          <td>
-                            <SourceFavicon
-                              url={f.profile_url || f.public_evidence_url}
-                              fallbackUrl={f.source_url}
-                              name={f.source_name}
-                              color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
-                              size={22}
-                              showDomain
-                            />
-                          </td>
-                          <td>
-                            <code>
-                              {f.matched_identifier || targetDisplay}
-                            </code>
-                            {disp && <small>{disp}</small>}
-                            {Boolean(
-                              f.data?.account_id ||
-                                f.data?.language ||
-                                f.data?.country
-                            ) && (
-                              <div className="m mut" style={{ fontSize: 11, marginTop: 2 }}>
-                                {f.data?.account_id ? `ID:${String(f.data.account_id)} ` : ""}
-                                {f.data?.language ? `Lang:${String(f.data.language)} ` : ""}
-                                {f.data?.country ? `Country:${String(f.data.country)}` : ""}
-                              </div>
+                          {catName} ({cnt})
+                        </button>
+                      ))}
+                  </div>
+                )}
+
+                {vSlice.length === 0 ? (
+                  <div className="mut" style={{ textAlign: "center", padding: 28 }}>
+                    No verified profile hits match this filter.
+                  </div>
+                ) : verifiedView === "cards" ? (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))",
+                      gap: 12,
+                      padding: 16,
+                    }}
+                  >
+                    {vSlice.map(({ f, cat }) => {
+                      const d = (f.data && typeof f.data === "object" ? f.data : {}) as Record<string, unknown>;
+                      const url =
+                        (typeof d.profile_url === "string" && !d.profile_url.includes("api.github.com")
+                          ? d.profile_url
+                          : f.profile_url || f.public_evidence_url || f.source_url) || "";
+                      const disp =
+                        typeof d.display_name === "string" && d.display_name.trim() && d.display_name !== "undefined"
+                          ? d.display_name.trim()
+                          : "";
+                      const bio =
+                        typeof d.bio === "string" && d.bio.trim() ? d.bio.trim() : "";
+                      const avatar =
+                        typeof d.avatar_url === "string" && d.avatar_url.startsWith("http")
+                          ? d.avatar_url
+                          : null;
+                      return (
+                        <div
+                          key={f.id}
+                          onClick={() => onSelectFinding(f)}
+                          style={{
+                            background: "var(--pan2)",
+                            border: "1px solid var(--line)",
+                            borderRadius: 10,
+                            padding: 14,
+                            cursor: "pointer",
+                            display: "grid",
+                            gap: 8,
+                            transition: "border-color 0.15s",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                            {avatar ? (
+                              <img
+                                src={avatar}
+                                alt=""
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = "none";
+                                }}
+                                style={{
+                                  width: 38,
+                                  height: 38,
+                                  borderRadius: "50%",
+                                  objectFit: "cover",
+                                  border: "1px solid var(--line2)",
+                                  flexShrink: 0,
+                                }}
+                              />
+                            ) : (
+                              <SourceFavicon
+                                url={url}
+                                fallbackUrl={f.source_url}
+                                name={f.source_name}
+                                color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                                size={28}
+                              />
                             )}
-                          </td>
-                          <td>
-                            <span
-                              className="cdot"
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                                <b
+                                  style={{
+                                    fontSize: 13.5,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {f.source_name}
+                                </b>
+                                <span className="st st-found" style={{ fontSize: 10 }}>
+                                  {f.confidence}
+                                </span>
+                              </div>
+                              <div
+                                className="m mut"
+                                style={{
+                                  fontSize: 11.5,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {disp ? `${disp} · ` : ""}
+                                {f.matched_identifier || targetDisplay}
+                              </div>
+                            </div>
+                          </div>
+
+                          {bio && (
+                            <div
+                              className="mut"
                               style={{
-                                background:
-                                  CATEGORY_COLOR_MAP[cat] || "#60a5fa",
+                                fontSize: 12,
+                                lineHeight: 1.45,
+                                display: "-webkit-box",
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
                               }}
-                            />
-                            {cat}
-                          </td>
-                          <td
-                            className="m mut"
+                            >
+                              {bio}
+                            </div>
+                          )}
+
+                          <div
                             style={{
-                              fontSize: 12,
-                              maxWidth: 280,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 8,
+                              paddingTop: 6,
+                              borderTop: "1px solid var(--line)",
+                              fontSize: 11.5,
                             }}
                           >
-                            {url.startsWith("http") ? (
+                            <span className="mut">
+                              <span
+                                className="cdot"
+                                style={{
+                                  background: CATEGORY_COLOR_MAP[cat] || "#60a5fa",
+                                  marginRight: 5,
+                                }}
+                              />
+                              {cat}
+                            </span>
+                            {url.startsWith("http") && (
                               <a
                                 href={url}
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
+                                className="m"
+                                style={{ fontSize: 11 }}
                               >
-                                {url.replace(/^https?:\/\//, "")}
+                                Open ↗
                               </a>
-                            ) : (
-                              url
                             )}
-                          </td>
-                          <td>
-                            <span className="st st-found">{f.confidence}</span>
-                          </td>
-                          <td>
-                            <Icon name="chev" className="ic dim" />
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {candidateFindings.length > 0 && (
-            <div className="pan" style={{ marginTop: 22 }}>
-              <div className="ph">
-                <h3>Candidate &amp; Unverified Profiles</h3>
-                <span className="tag warn">
-                  {candidateFindings.length} candidates
-                </span>
-              </div>
-              <div className="tw">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Platform</th>
-                      <th>Handle</th>
-                      <th>Category</th>
-                      <th>Profile URL</th>
-                      <th>Confidence</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {candidateFindings.map((f) => {
-                      const cat =
-                        moduleCategoryMap.get(f.module_id) ||
-                        mapToReferenceCategory(
-                          typeof f.data?.category === "string"
-                            ? f.data.category
-                            : undefined,
-                          f.target_type
-                        );
-                      const url =
-                        f.profile_url ||
-                        f.public_evidence_url ||
-                        f.source_url ||
-                        "—";
-                      return (
-                        <tr
-                          key={f.id}
-                          className="click"
-                          onClick={() => onSelectFinding(f)}
-                        >
-                          <td>
-                            <SourceFavicon
-                              url={f.profile_url || f.public_evidence_url}
-                              fallbackUrl={f.source_url}
-                              name={f.source_name}
-                              color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
-                              size={22}
-                              showDomain
-                            />
-                          </td>
-                          <td>
-                            <code>
-                              {f.matched_identifier || targetDisplay}
-                            </code>
-                          </td>
-                          <td>
-                            <span
-                              className="cdot"
-                              style={{
-                                background:
-                                  CATEGORY_COLOR_MAP[cat] || "#60a5fa",
-                              }}
-                            />
-                            {cat}
-                          </td>
-                          <td
-                            className="m mut"
-                            style={{
-                              fontSize: 12,
-                              maxWidth: 280,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {url.replace(/^https?:\/\//, "")}
-                          </td>
-                          <td>
-                            <span className="st st-unknown">
-                              {f.confidence}
-                            </span>
-                          </td>
-                          <td>
-                            <Icon name="chev" className="ic dim" />
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </div>
+                ) : (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Platform</th>
+                          <th>Handle &amp; Details</th>
+                          <th>Category</th>
+                          <th>Profile URL</th>
+                          <th>Confidence</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vSlice.map(({ f, cat }) => {
+                          const url =
+                            f.profile_url ||
+                            f.public_evidence_url ||
+                            f.source_url ||
+                            "—";
+                          const disp =
+                            typeof f.data?.display_name === "string" && f.data.display_name !== "undefined"
+                              ? f.data.display_name
+                              : "";
+                          return (
+                            <tr
+                              key={f.id}
+                              className="click"
+                              onClick={() => onSelectFinding(f)}
+                            >
+                              <td>
+                                <SourceFavicon
+                                  url={f.profile_url || f.public_evidence_url}
+                                  fallbackUrl={f.source_url}
+                                  name={f.source_name}
+                                  color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                                  size={22}
+                                  showDomain
+                                />
+                              </td>
+                              <td>
+                                <code>
+                                  {f.matched_identifier || targetDisplay}
+                                </code>
+                                {disp && <small style={{ marginLeft: 6 }}>{disp}</small>}
+                              </td>
+                              <td>
+                                <span
+                                  className="cdot"
+                                  style={{
+                                    background:
+                                      CATEGORY_COLOR_MAP[cat] || "#60a5fa",
+                                  }}
+                                />
+                                {cat}
+                              </td>
+                              <td
+                                className="m mut"
+                                style={{
+                                  fontSize: 12,
+                                  maxWidth: 260,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {url.startsWith("http") ? (
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {url.replace(/^https?:\/\//, "")}
+                                  </a>
+                                ) : (
+                                  url
+                                )}
+                              </td>
+                              <td>
+                                <span className="st st-found">{f.confidence}</span>
+                              </td>
+                              <td>
+                                <Icon name="chev" className="ic dim" />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {filteredVerified.length > vPageSize && (
+                  <div className="pg">
+                    <span>
+                      Showing {(vSafePage - 1) * vPageSize + 1}–
+                      {Math.min(vSafePage * vPageSize, filteredVerified.length)} of{" "}
+                      {filteredVerified.length} verified profiles
+                    </span>
+                    <div className="b">
+                      <button
+                        type="button"
+                        disabled={vSafePage <= 1}
+                        onClick={() => setVerifiedPage((p) => Math.max(1, p - 1))}
+                      >
+                        Prev
+                      </button>
+                      <button type="button" className="on">
+                        {vSafePage} / {vTotalPages}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={vSafePage >= vTotalPages}
+                        onClick={() => setVerifiedPage((p) => Math.min(vTotalPages, p + 1))}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
+
+          {overviewSubTab === "candidates" && (() => {
+            const cq = candidateSearch.trim().toLowerCase();
+            const filteredCands = candidateFindings.filter((f) => {
+              if (!cq) return true;
+              const hay = `${f.source_name} ${f.matched_identifier || ""} ${f.title || ""} ${f.evidence || ""}`.toLowerCase();
+              return hay.includes(cq);
+            });
+            const cPageSize = 12;
+            const cTotalPages = Math.max(1, Math.ceil(filteredCands.length / cPageSize));
+            const cSafePage = Math.min(candidatePage, cTotalPages);
+            const cSlice = filteredCands.slice((cSafePage - 1) * cPageSize, cSafePage * cPageSize);
+
+            return (
+              <div className="pan">
+                <div className="ph" style={{ flexWrap: "wrap", gap: 10 }}>
+                  <div className="row" style={{ gap: 10 }}>
+                    <h3>Candidate &amp; Unverified Profiles</h3>
+                    <span className="tag warn">{filteredCands.length} candidates</span>
+                  </div>
+                  <input
+                    className="in"
+                    style={{ width: 220, height: 32, fontSize: 12.5 }}
+                    placeholder="Filter candidates..."
+                    value={candidateSearch}
+                    onChange={(e) => {
+                      setCandidateSearch(e.target.value);
+                      setCandidatePage(1);
+                    }}
+                  />
+                </div>
+                <div className="tw">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Platform</th>
+                        <th>Handle</th>
+                        <th>Category</th>
+                        <th>Profile URL</th>
+                        <th>Confidence</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cSlice.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="mut" style={{ textAlign: "center", padding: 24 }}>
+                            No candidate profiles match this filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        cSlice.map((f) => {
+                          const cat =
+                            moduleCategoryMap.get(f.module_id) ||
+                            mapToReferenceCategory(
+                              typeof f.data?.category === "string"
+                                ? f.data.category
+                                : undefined,
+                              f.target_type
+                            );
+                          const url =
+                            f.profile_url ||
+                            f.public_evidence_url ||
+                            f.source_url ||
+                            "—";
+                          return (
+                            <tr
+                              key={f.id}
+                              className="click"
+                              onClick={() => onSelectFinding(f)}
+                            >
+                              <td>
+                                <SourceFavicon
+                                  url={f.profile_url || f.public_evidence_url}
+                                  fallbackUrl={f.source_url}
+                                  name={f.source_name}
+                                  color={CATEGORY_COLOR_MAP[cat] || "#2dd4bf"}
+                                  size={22}
+                                  showDomain
+                                />
+                              </td>
+                              <td>
+                                <code>{f.matched_identifier || targetDisplay}</code>
+                              </td>
+                              <td>
+                                <span
+                                  className="cdot"
+                                  style={{
+                                    background: CATEGORY_COLOR_MAP[cat] || "#60a5fa",
+                                  }}
+                                />
+                                {cat}
+                              </td>
+                              <td
+                                className="m mut"
+                                style={{
+                                  fontSize: 12,
+                                  maxWidth: 260,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {url.replace(/^https?:\/\//, "")}
+                              </td>
+                              <td>
+                                <span className="st st-unknown">{f.confidence}</span>
+                              </td>
+                              <td>
+                                <Icon name="chev" className="ic dim" />
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                {filteredCands.length > cPageSize && (
+                  <div className="pg">
+                    <span>
+                      Showing {(cSafePage - 1) * cPageSize + 1}–
+                      {Math.min(cSafePage * cPageSize, filteredCands.length)} of{" "}
+                      {filteredCands.length} candidates
+                    </span>
+                    <div className="b">
+                      <button
+                        type="button"
+                        disabled={cSafePage <= 1}
+                        onClick={() => setCandidatePage((p) => Math.max(1, p - 1))}
+                      >
+                        Prev
+                      </button>
+                      <button type="button" className="on">
+                        {cSafePage} / {cTotalPages}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cSafePage >= cTotalPages}
+                        onClick={() => setCandidatePage((p) => Math.min(cTotalPages, p + 1))}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {overviewSubTab === "analysis" && (
+            <>
 
           {findings.some((f) => f.module_id === "phone.messaging_caller_id") && (
             <div className="pan" style={{ marginTop: 22 }}>
@@ -1493,6 +1843,8 @@ export function DossierPage({
                 ))}
               </div>
             </div>
+          )}
+            </>
           )}
 
           <div className="pan" style={{ marginTop: 22 }}>
