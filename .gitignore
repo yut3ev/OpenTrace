@@ -29,3 +29,4 @@ scratch/
 
 # Encrypted BYOK API credentials vault
 .opentrace_vault.json
+.opentrace_full_osint.vault

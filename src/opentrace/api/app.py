@@ -235,6 +235,7 @@ def create_app() -> FastAPI:
     from opentrace.api.routes.cases import router as cases_router
     from opentrace.api.routes.cti import router as cti_router
     from opentrace.api.routes.custom_sources import router as custom_sources_router
+    from opentrace.api.routes.full_osint import router as full_osint_router
     from opentrace.api.routes.geoint import router as geoint_router
     from opentrace.api.routes.maigret import router as maigret_router
     from opentrace.api.routes.monitoring import router as monitoring_router
@@ -265,6 +266,7 @@ def create_app() -> FastAPI:
     v1_router.include_router(breach_router)
     v1_router.include_router(exports_router)
     v1_router.include_router(vault_router)
+    v1_router.include_router(full_osint_router)
 
     app.include_router(v1_router)
 

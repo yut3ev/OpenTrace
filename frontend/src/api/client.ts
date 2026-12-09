@@ -1082,4 +1082,102 @@ export const api = {
       }>(`/cti/threat-directory?${params.toString()}`);
     },
   },
+  fullOsint: {
+    status: () =>
+      request<{
+        unlocked: boolean;
+        revoked?: boolean;
+        offline?: boolean;
+        error?: string;
+        key_label?: string;
+        expires_at?: string | null;
+        limits?: {
+          max_results: number;
+          rate_limit_per_min: number;
+          daily_limit: number;
+          requests_today: number;
+          remaining_today: number | null;
+        } | null;
+        databases: Array<{
+          slug: string;
+          display_name: string;
+          description: string;
+          record_count: number;
+          file_count: number;
+          fields: string[];
+          api_enabled: boolean;
+          default_limit: number;
+          updated_at: string | null;
+        }>;
+      }>("/full-osint/status"),
+    activate: (activation_token: string) =>
+      request<{
+        unlocked: boolean;
+        key_label: string;
+        expires_at: string | null;
+        limits: {
+          max_results: number;
+          rate_limit_per_min: number;
+          daily_limit: number;
+          requests_today: number;
+          remaining_today: number | null;
+        };
+        databases: Array<{
+          slug: string;
+          display_name: string;
+          description: string;
+          record_count: number;
+          file_count: number;
+          fields: string[];
+          api_enabled: boolean;
+          default_limit: number;
+          updated_at: string | null;
+        }>;
+      }>("/full-osint/activate", {
+        method: "POST",
+        body: JSON.stringify({ activation_token }),
+      }),
+    deactivate: () =>
+      request<{ unlocked: boolean; status: string }>("/full-osint/deactivate", {
+        method: "DELETE",
+      }),
+    search: (payload: {
+      query: string;
+      databases?: string[] | null;
+      field?: string | null;
+      exact?: boolean;
+      limit?: number;
+      offset?: number;
+    }) =>
+      request<{
+        query: string;
+        field: string | null;
+        exact: boolean;
+        databases_searched: number;
+        total_matches: number;
+        quota: {
+          requests_today: number;
+          daily_limit: number;
+          max_results: number;
+          remaining_today: number | null;
+        };
+        results: Array<{
+          database: string;
+          display_name: string;
+          total: number;
+          count: number;
+          limit: number;
+          offset: number;
+          fields: string[];
+          results: Array<{
+            id: number;
+            source: string;
+            record: Record<string, string>;
+          }>;
+        }>;
+      }>("/full-osint/search", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+  },
 };

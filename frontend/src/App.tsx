@@ -20,6 +20,7 @@ import { InvestigationsPage } from "./pages/InvestigationsPage";
 import { ImageOsintPage } from "./pages/ImageOsintPage";
 import { OrgReconPage } from "./pages/OrgReconPage";
 import { LeaksPage } from "./pages/LeaksPage";
+import { FullOsintPage } from "./pages/FullOsintPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { NotFoundPage } from "./pages/PublicPages";
 import { SourcesModulesPage } from "./pages/SourcesModulesPage";
@@ -58,6 +59,7 @@ const APP_VIEWS = new Set([
   "app/social",
   "app/telegram",
   "app/leaks",
+  "app/full-osint",
   "app/images",
   "app/sources",
   "app/reports",
@@ -76,6 +78,7 @@ const BARE_APP_VIEWS = new Set([
   "social",
   "telegram",
   "leaks",
+  "full-osint",
   "images",
   "sources",
   "reports",
@@ -551,6 +554,7 @@ export default function App() {
         {route === "app/social" && <SocialIntelPage onToast={showToast} />}
         {route === "app/telegram" && <TelegramPage onToast={showToast} />}
         {route === "app/leaks" && <LeaksPage onToast={showToast} />}
+        {route === "app/full-osint" && <FullOsintPage onToast={showToast} />}
         {route === "app/images" && <ImageOsintPage onToast={showToast} />}
         {route === "app/org" && <OrgReconPage onToast={showToast} />}
         {route === "app/sources" && (
