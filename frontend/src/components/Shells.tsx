@@ -56,6 +56,7 @@ export const VIEW_TITLES: Record<string, string> = {
   leaks: "LEAKS",
   "full-osint": "FULL OSINT",
   images: "IMAGE OSINT",
+  org: "ORG SURFACE",
   sources: "SOURCES & MODULES",
   reports: "REPORTS",
   health: "SYSTEM HEALTH",

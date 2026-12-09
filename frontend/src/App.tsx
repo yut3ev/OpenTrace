@@ -61,6 +61,7 @@ const APP_VIEWS = new Set([
   "app/leaks",
   "app/full-osint",
   "app/images",
+  "app/org",
   "app/sources",
   "app/reports",
   "app/audit",
