@@ -26,7 +26,9 @@ from opentrace.config import get_settings
 
 TOKEN_PREFIX = "OT-FULL-"
 KEY_DOMAIN_SEP = b"opentrace-full-osint-v1:"
-_VAULT_PATH = Path(".opentrace_full_osint.vault")
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+_VAULT_PATH = _PROJECT_ROOT / ".opentrace_full_osint.vault"
+_HTTP_TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 
 
 class FullOsintError(Exception):
@@ -135,7 +137,7 @@ def _clear_token() -> None:
 async def _verify_remote(api_url: str, raw_key: str) -> dict[str, Any]:
     envelope = encrypt_transport({"action": "verify", "ts": int(time.time())}, raw_key)
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
             resp = await client.post(
                 f"{api_url}/api/v1/full-osint/verify",
                 headers={"X-API-Key": raw_key, "Content-Type": "application/json"},
@@ -155,7 +157,12 @@ async def _verify_remote(api_url: str, raw_key: str) -> dict[str, Any]:
             pass
         raise FullOsintError(detail or "Activation key rejected or revoked by bot server", status_code=resp.status_code)
     if resp.status_code != 200:
-        raise FullOsintError(f"Bot server error ({resp.status_code})", status_code=502)
+        detail = ""
+        try:
+            detail = resp.json().get("detail", "")
+        except Exception:
+            pass
+        raise FullOsintError(detail or f"Bot server error ({resp.status_code})", status_code=502)
 
     return decrypt_transport(resp.json(), raw_key)
 
@@ -228,7 +235,7 @@ async def search_full_osint(
     envelope = encrypt_transport(req_plain, raw_key)
 
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
             resp = await client.post(
                 f"{api_url}/api/v1/full-osint/search",
                 headers={"X-API-Key": raw_key, "Content-Type": "application/json"},
@@ -248,6 +255,14 @@ async def search_full_osint(
         raise FullOsintError(detail or "Access denied or rate limit reached", status_code=resp.status_code)
 
     if resp.status_code != 200:
-        raise FullOsintError(f"Bot search failed ({resp.status_code})", status_code=502)
+        detail = ""
+        try:
+            detail = resp.json().get("detail", "")
+        except Exception:
+            pass
+        raise FullOsintError(
+            detail or f"Bot search failed ({resp.status_code})",
+            status_code=resp.status_code if resp.status_code in (400, 504) else 502,
+        )
 
     return decrypt_transport(resp.json(), raw_key)

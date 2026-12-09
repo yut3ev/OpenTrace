@@ -328,7 +328,7 @@ export function FullOsintPage({ onToast }: FullOsintPageProps) {
         style={{
           padding: "1.25rem",
           display: "grid",
-          gridTemplateColumns: "1fr 180px 110px auto",
+          gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
           gap: "0.75rem",
           alignItems: "end",
         }}
@@ -424,11 +424,17 @@ export function FullOsintPage({ onToast }: FullOsintPageProps) {
                   </span>
                 </h3>
                 <span className="muted" style={{ fontSize: "0.85rem" }}>
-                  Showing {dbRes.count} of {dbRes.total.toLocaleString()}
+                  {dbRes.timed_out
+                    ? "⏱ Timed out"
+                    : `Showing ${dbRes.count}${dbRes.has_more ? "+" : ` of ${dbRes.total.toLocaleString()}`}`}
                 </span>
               </div>
 
-              {dbRes.results.length === 0 ? (
+              {dbRes.error ? (
+                <p style={{ margin: 0, fontSize: "0.85rem", color: "#fca5a5" }}>
+                  ⚠️ {dbRes.error}
+                </p>
+              ) : dbRes.results.length === 0 ? (
                 <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
                   No matches in this database.
                 </p>

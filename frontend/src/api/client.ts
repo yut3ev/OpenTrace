@@ -1166,6 +1166,9 @@ export const api = {
           display_name: string;
           total: number;
           count: number;
+          has_more?: boolean;
+          timed_out?: boolean;
+          error?: string;
           limit: number;
           offset: number;
           fields: string[];
