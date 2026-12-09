@@ -10,6 +10,17 @@ echo ==================================================
 set "OPENBLAS_NUM_THREADS=1"
 set "OMP_NUM_THREADS=1"
 
+:: Free ports 8000 and 5173 if an older instance is already running
+for /f "tokens=5" %%a in ('netstat -ano 2^>nul ^| findstr ":8000 " ^| findstr "LISTENING"') do (
+    echo Stopping previous Backend process on port 8000 ^(PID %%a^)...
+    taskkill /F /PID %%a >nul 2>&1
+)
+for /f "tokens=5" %%a in ('netstat -ano 2^>nul ^| findstr ":5173 " ^| findstr "LISTENING"') do (
+    echo Stopping previous Frontend process on port 5173 ^(PID %%a^)...
+    taskkill /F /PID %%a >nul 2>&1
+)
+timeout /t 1 /nobreak >nul
+
 :: Detect Python 3.13 launcher or fallback to python
 set "PY_CMD=py -3.13"
 py -3.13 --version >nul 2>&1
