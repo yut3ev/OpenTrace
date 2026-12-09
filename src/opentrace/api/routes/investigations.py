@@ -203,7 +203,8 @@ async def stream_events(
                             "type": event.type.value,
                             "timestamp": event.timestamp.isoformat(),
                             "data": event.data,
-                        }
+                        },
+                        default=str,
                     )
                     yield f"event: {event.type.value}\ndata: {payload}\n\n"
                 except TimeoutError:

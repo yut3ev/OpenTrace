@@ -655,7 +655,7 @@ class MaigretEngineModule(OSINTModule):
                     profile_u=profile_url,
                     probe_u=probe_url,
                 )
-            except httpx.HTTPError as exc:
+            except (httpx.HTTPError, UnicodeError) as exc:
                 host_failures[host] += 1
                 return _err_res(
                     "error",
