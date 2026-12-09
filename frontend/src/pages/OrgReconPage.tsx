@@ -10,7 +10,7 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [res, setRes] = useState<OrgReconResult | null>(null);
-  const [tab, setTab] = useState<"overview" | "subdomains" | "github" | "dns">("overview");
+  const [tab, setTab] = useState<"overview" | "findings" | "live" | "subdomains" | "github" | "dns">("overview");
 
   const runRecon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,8 +143,18 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
                       : "#fbbf24",
               },
               {
-                label: "Subdomains Found",
-                value: String(res.subdomains.length),
+                label: "Risk Score",
+                value: res.extended ? `${res.extended.risk_score}/100` : "—",
+                color:
+                  (res.extended?.risk_score ?? 0) >= 60
+                    ? "#f87171"
+                    : (res.extended?.risk_score ?? 0) >= 25
+                      ? "#fbbf24"
+                      : "#34d399",
+              },
+              {
+                label: "Live Hosts / Subs",
+                value: `${res.extended?.live_hosts.length ?? 0} / ${res.subdomains.length}`,
                 color: "#5eead4",
               },
               {
@@ -212,12 +222,14 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
             >
               {[
                 { id: "overview" as const, label: "Tech Stack & Security" },
+                { id: "findings" as const, label: `Findings (${res.extended?.findings.length ?? 0})` },
+                { id: "live" as const, label: `Live Hosts (${res.extended?.live_hosts.length ?? 0})` },
                 { id: "subdomains" as const, label: `Subdomains (${res.subdomains.length})` },
                 {
                   id: "github" as const,
                   label: `GitHub Org & Members (${res.github.repos.length})`,
                 },
-                { id: "dns" as const, label: "DNS, SPF/DMARC & RDAP" },
+                { id: "dns" as const, label: "DNS, TLS, Wayback & RDAP" },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -343,6 +355,156 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
                       </div>
                     ))}
                   </div>
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      TLS CERTIFICATE &amp; IP INTEL
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>
+                        TLS: {res.extended?.tls.valid ? `Valid (${res.extended.tls.protocol})` : res.extended?.tls.error || "—"}
+                      </div>
+                      <div>Issuer: {res.extended?.tls.issuer || "—"}</div>
+                      <div>Expires: {res.extended?.tls.not_after || "—"}</div>
+                      <div>
+                        Location: {[res.extended?.ip_intel.city, res.extended?.ip_intel.country].filter(Boolean).join(", ") || "—"}
+                      </div>
+                      <div>ISP / AS: {res.extended?.ip_intel.as || res.extended?.ip_intel.isp || "—"}</div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      WAYBACK &amp; ROBOTS.TXT
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>Wayback Archived URLs: {res.extended?.wayback.total_urls ?? 0}</div>
+                      <div>
+                        robots.txt: {res.extended?.robots.robots_found ? `Found (${res.extended.robots.disallowed.length} disallowed)` : "Not found"}
+                      </div>
+                      <div>
+                        HTTPS Redirect: {res.extended?.deep_http.https_redirect === true ? "Yes" : res.extended?.deep_http.https_redirect === false ? "No" : "—"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {tab === "findings" && (
+                <div>
+                  {!res.extended || res.extended.findings.length === 0 ? (
+                    <div style={{ fontSize: 12.5, color: "#34d399" }}>
+                      No security findings or misconfigurations detected.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {res.extended.findings.map((f, i) => {
+                        const sevColor =
+                          f.severity === "critical"
+                            ? "#ef4444"
+                            : f.severity === "high"
+                              ? "#f87171"
+                              : f.severity === "medium"
+                                ? "#fbbf24"
+                                : f.severity === "low"
+                                  ? "#38bdf8"
+                                  : "#94a3b8";
+                        return (
+                          <div
+                            key={i}
+                            style={{
+                              padding: "10px 14px",
+                              borderRadius: 8,
+                              background: "rgba(2,6,23,0.55)",
+                              border: `1px solid ${sevColor}44`,
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: 12,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+                                {f.title}
+                              </div>
+                              <div style={{ fontSize: 11.5, color: "#94a3b8", marginTop: 2, fontFamily: "var(--mono)" }}>
+                                {f.detail}
+                              </div>
+                            </div>
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                textTransform: "uppercase",
+                                padding: "3px 8px",
+                                borderRadius: 6,
+                                background: `${sevColor}22`,
+                                color: sevColor,
+                              }}
+                            >
+                              {f.severity}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {tab === "live" && (
+                <div>
+                  {!res.extended || res.extended.live_hosts.length === 0 ? (
+                    <div style={{ fontSize: 12.5, color: "#94a3b8" }}>
+                      No live HTTP/HTTPS hosts responded during probing.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ borderBottom: "1px solid rgba(148,163,184,0.2)", color: "#64748b", textAlign: "left" }}>
+                            <th style={{ padding: "8px 10px" }}>HOST</th>
+                            <th style={{ padding: "8px 10px" }}>STATUS</th>
+                            <th style={{ padding: "8px 10px" }}>TITLE</th>
+                            <th style={{ padding: "8px 10px" }}>SERVER / TECH</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {res.extended.live_hosts.map((h, i) => (
+                            <tr key={i} style={{ borderBottom: "1px solid rgba(148,163,184,0.08)" }}>
+                              <td style={{ padding: "8px 10px", fontFamily: "var(--mono)" }}>
+                                <a href={h.url} target="_blank" rel="noreferrer" style={{ color: "#5eead4", textDecoration: "none" }}>
+                                  {h.host}
+                                </a>
+                              </td>
+                              <td style={{ padding: "8px 10px", fontWeight: 700, color: h.status < 400 ? "#34d399" : "#fbbf24" }}>
+                                {h.status}
+                              </td>
+                              <td style={{ padding: "8px 10px", color: "#cbd5e1", maxWidth: 300 }}>
+                                {h.title || "—"}
+                              </td>
+                              <td style={{ padding: "8px 10px", color: "#94a3b8", fontFamily: "var(--mono)" }}>
+                                {[h.server, h.powered_by].filter(Boolean).join(" · ") || "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -395,6 +557,50 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
                       ))}
                     </div>
                   )}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      TLS CERTIFICATE &amp; IP INTEL
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>
+                        TLS: {res.extended?.tls.valid ? `Valid (${res.extended.tls.protocol})` : res.extended?.tls.error || "—"}
+                      </div>
+                      <div>Issuer: {res.extended?.tls.issuer || "—"}</div>
+                      <div>Expires: {res.extended?.tls.not_after || "—"}</div>
+                      <div>
+                        Location: {[res.extended?.ip_intel.city, res.extended?.ip_intel.country].filter(Boolean).join(", ") || "—"}
+                      </div>
+                      <div>ISP / AS: {res.extended?.ip_intel.as || res.extended?.ip_intel.isp || "—"}</div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      WAYBACK &amp; ROBOTS.TXT
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>Wayback Archived URLs: {res.extended?.wayback.total_urls ?? 0}</div>
+                      <div>
+                        robots.txt: {res.extended?.robots.robots_found ? `Found (${res.extended.robots.disallowed.length} disallowed)` : "Not found"}
+                      </div>
+                      <div>
+                        HTTPS Redirect: {res.extended?.deep_http.https_redirect === true ? "Yes" : res.extended?.deep_http.https_redirect === false ? "No" : "—"}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -542,6 +748,50 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
                       </div>
                     </>
                   )}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      TLS CERTIFICATE &amp; IP INTEL
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>
+                        TLS: {res.extended?.tls.valid ? `Valid (${res.extended.tls.protocol})` : res.extended?.tls.error || "—"}
+                      </div>
+                      <div>Issuer: {res.extended?.tls.issuer || "—"}</div>
+                      <div>Expires: {res.extended?.tls.not_after || "—"}</div>
+                      <div>
+                        Location: {[res.extended?.ip_intel.city, res.extended?.ip_intel.country].filter(Boolean).join(", ") || "—"}
+                      </div>
+                      <div>ISP / AS: {res.extended?.ip_intel.as || res.extended?.ip_intel.isp || "—"}</div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      WAYBACK &amp; ROBOTS.TXT
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>Wayback Archived URLs: {res.extended?.wayback.total_urls ?? 0}</div>
+                      <div>
+                        robots.txt: {res.extended?.robots.robots_found ? `Found (${res.extended.robots.disallowed.length} disallowed)` : "Not found"}
+                      </div>
+                      <div>
+                        HTTPS Redirect: {res.extended?.deep_http.https_redirect === true ? "Yes" : res.extended?.deep_http.https_redirect === false ? "No" : "—"}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -601,6 +851,50 @@ export function OrgReconPage({ onToast }: { onToast?: (msg: string) => void }) {
                       <div>A: {res.dns.a.join(", ") || "—"}</div>
                       <div style={{ marginTop: 4 }}>MX: {res.dns.mx.join(", ") || "—"}</div>
                       <div style={{ marginTop: 4 }}>NS: {res.dns.ns.join(", ") || "—"}</div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      TLS CERTIFICATE &amp; IP INTEL
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>
+                        TLS: {res.extended?.tls.valid ? `Valid (${res.extended.tls.protocol})` : res.extended?.tls.error || "—"}
+                      </div>
+                      <div>Issuer: {res.extended?.tls.issuer || "—"}</div>
+                      <div>Expires: {res.extended?.tls.not_after || "—"}</div>
+                      <div>
+                        Location: {[res.extended?.ip_intel.city, res.extended?.ip_intel.country].filter(Boolean).join(", ") || "—"}
+                      </div>
+                      <div>ISP / AS: {res.extended?.ip_intel.as || res.extended?.ip_intel.isp || "—"}</div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(2,6,23,0.55)",
+                      border: "1px solid rgba(148,163,184,0.14)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginBottom: 8 }}>
+                      WAYBACK &amp; ROBOTS.TXT
+                    </div>
+                    <div style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.7 }}>
+                      <div>Wayback Archived URLs: {res.extended?.wayback.total_urls ?? 0}</div>
+                      <div>
+                        robots.txt: {res.extended?.robots.robots_found ? `Found (${res.extended.robots.disallowed.length} disallowed)` : "Not found"}
+                      </div>
+                      <div>
+                        HTTPS Redirect: {res.extended?.deep_http.https_redirect === true ? "Yes" : res.extended?.deep_http.https_redirect === false ? "No" : "—"}
+                      </div>
                     </div>
                   </div>
                 </div>

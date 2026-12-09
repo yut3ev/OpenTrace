@@ -644,7 +644,7 @@ async def run_org_attack_surface_recon(payload: OrgReconRequest) -> dict[str, An
     import asyncio
     from urllib.parse import urlparse
 
-    raw = payload.query.strip().lower()
+    raw = payload.query.strip().lower().replace(",", ".")
     if raw.startswith(("http://", "https://")):
         raw = (urlparse(raw).hostname or raw).removeprefix("www.")
     raw = raw.strip("/").removeprefix("www.")
@@ -870,13 +870,409 @@ async def run_org_attack_surface_recon(payload: OrgReconRequest) -> dict[str, An
             pass
         return out
 
-    gh, subs, dns_info, http_info, rdap_info = await asyncio.gather(
+    import re as _re
+    import socket as _socket
+    import ssl as _ssl
+
+    async def _fetch_ct_subdomains() -> list[str]:
+        """Certificate Transparency (crt.sh) passive subdomain enumeration."""
+        found: set[str] = set()
+        u = f"https://crt.sh/?q=%25.{domain}&output=json"
+        try:
+            await validate_safe_url_async(u)
+            async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0), headers=ua) as c:
+                r = await c.get(u)
+                if r.status_code == 200:
+                    for row in r.json() or []:
+                        for name in str(row.get("name_value") or "").splitlines():
+                            n = name.strip().lower().lstrip("*.")
+                            if n.endswith(domain) and " " not in n:
+                                found.add(n)
+        except Exception:
+            pass
+        return sorted(found)[:400]
+
+    async def _fetch_tls() -> dict[str, Any]:
+        def _grab() -> dict[str, Any]:
+            ctx = _ssl.create_default_context()
+            with _socket.create_connection((domain, 443), timeout=6) as sock:
+                with ctx.wrap_socket(sock, server_hostname=domain) as ss:
+                    cert = ss.getpeercert() or {}
+                    issuer: dict[str, str] = {}
+                    for rdn in cert.get("issuer") or ():
+                        if isinstance(rdn, tuple):
+                            for pair in rdn:
+                                if isinstance(pair, tuple) and len(pair) == 2:
+                                    issuer[str(pair[0])] = str(pair[1])
+                    subject: dict[str, str] = {}
+                    for rdn in cert.get("subject") or ():
+                        if isinstance(rdn, tuple):
+                            for pair in rdn:
+                                if isinstance(pair, tuple) and len(pair) == 2:
+                                    subject[str(pair[0])] = str(pair[1])
+                    sans: list[str] = [
+                        str(item[1])
+                        for item in (cert.get("subjectAltName") or ())
+                        if isinstance(item, tuple) and len(item) == 2 and item[0] == "DNS"
+                    ]
+                    return {
+                        "valid": True,
+                        "protocol": ss.version(),
+                        "cipher": (ss.cipher() or [None])[0],
+                        "subject": subject.get("commonName"),
+                        "issuer": issuer.get("organizationName") or issuer.get("commonName"),
+                        "not_before": cert.get("notBefore"),
+                        "not_after": cert.get("notAfter"),
+                        "sans": sans[:60],
+                    }
+
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(_grab), timeout=8)
+        except _ssl.SSLCertVerificationError as exc:
+            return {
+                "valid": False,
+                "error": f"Certificate verification failed: {exc.verify_message}",
+            }
+        except Exception as exc:
+            return {"valid": False, "error": str(exc)[:160]}
+
+    async def _fetch_wayback() -> dict[str, Any]:
+        out: dict[str, Any] = {"total_urls": 0, "interesting": {}, "sample": []}
+        u = (
+            f"https://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=json"
+            f"&fl=original&collapse=urlkey&limit=3000"
+        )
+        buckets = {
+            "admin_panels": _re.compile(
+                r"/(admin|administrator|wp-admin|cpanel|dashboard|manage|panel)\b", _re.I
+            ),
+            "login_pages": _re.compile(r"(login|signin|auth|sso|account)", _re.I),
+            "api_endpoints": _re.compile(r"/(api|rest|graphql|v1|v2|webservice|ws)/", _re.I),
+            "file_uploads": _re.compile(r"(upload|filemanager|attachments)", _re.I),
+            "documents": _re.compile(r"\.(pdf|docx?|xlsx?|pptx?|csv)(\?|$)", _re.I),
+            "backups_configs": _re.compile(
+                r"\.(sql|bak|zip|rar|tar|gz|7z|old|config|env|ini|log)(\?|$)", _re.I
+            ),
+            "parameterized_urls": _re.compile(r"\?[a-z_]+=\d+", _re.I),
+        }
+        try:
+            await validate_safe_url_async(u)
+            async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0), headers=ua) as c:
+                r = await c.get(u)
+                if r.status_code == 200:
+                    rows = r.json() or []
+                    urls = [row[0] for row in rows[1:] if row]
+                    out["total_urls"] = len(urls)
+                    for key, rx in buckets.items():
+                        hits = [x for x in urls if rx.search(x)]
+                        if hits:
+                            out["interesting"][key] = {"count": len(hits), "samples": hits[:12]}
+                    out["sample"] = urls[:15]
+        except Exception:
+            pass
+        return out
+
+    async def _fetch_robots_sitemap() -> dict[str, Any]:
+        out: dict[str, Any] = {"robots_found": False, "disallowed": [], "sitemaps": []}
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(6.0, connect=3.0),
+                headers=ua,
+                follow_redirects=True,
+                verify=False,
+            ) as c:
+                r = await c.get(f"https://{domain}/robots.txt")
+                if r.status_code == 200 and "user-agent" in r.text.lower():
+                    out["robots_found"] = True
+                    for line in r.text.splitlines():
+                        ls = line.strip()
+                        if ls.lower().startswith("disallow:"):
+                            p = ls.split(":", 1)[1].strip()
+                            if p and p not in out["disallowed"]:
+                                out["disallowed"].append(p)
+                        elif ls.lower().startswith("sitemap:"):
+                            out["sitemaps"].append(ls.split(":", 1)[1].strip())
+                    out["disallowed"] = out["disallowed"][:40]
+        except Exception:
+            pass
+        return out
+
+    async def _fetch_deep_http() -> dict[str, Any]:
+        """Extended headers, cookies, CORS, redirects, version disclosure & tech fingerprinting."""
+        out: dict[str, Any] = {
+            "https_redirect": None,
+            "extra_headers": {},
+            "cookies": [],
+            "cors": None,
+            "version_disclosure": [],
+            "tech": [],
+            "title": None,
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(7.0, connect=3.5),
+                headers=ua,
+                follow_redirects=False,
+                verify=False,
+            ) as c:
+                try:
+                    rh = await c.get(f"http://{domain}")
+                    loc = rh.headers.get("location", "")
+                    out["https_redirect"] = rh.status_code in (
+                        301,
+                        302,
+                        307,
+                        308,
+                    ) and loc.startswith("https://")
+                except Exception:
+                    out["https_redirect"] = None
+
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(8.0, connect=3.5),
+                headers={**ua, "Origin": "https://evil-origin.example"},
+                follow_redirects=True,
+                verify=False,
+            ) as c:
+                r = await c.get(f"https://{domain}")
+                hdrs = {k.lower(): v for k, v in r.headers.items()}
+                for h in (
+                    "permissions-policy",
+                    "cross-origin-opener-policy",
+                    "cross-origin-resource-policy",
+                    "x-xss-protection",
+                ):
+                    out["extra_headers"][h] = bool(hdrs.get(h))
+                acao = hdrs.get("access-control-allow-origin")
+                if acao:
+                    out["cors"] = {
+                        "allow_origin": acao,
+                        "allow_credentials": hdrs.get("access-control-allow-credentials"),
+                        "reflects_origin": acao == "https://evil-origin.example",
+                    }
+                for raw_cookie in r.headers.get_list("set-cookie"):
+                    name = raw_cookie.split("=", 1)[0].strip()
+                    low = raw_cookie.lower()
+                    out["cookies"].append(
+                        {
+                            "name": name,
+                            "secure": "secure" in low,
+                            "httponly": "httponly" in low,
+                            "samesite": "samesite" in low,
+                        }
+                    )
+                for h in (
+                    "server",
+                    "x-powered-by",
+                    "x-aspnet-version",
+                    "x-aspnetmvc-version",
+                    "x-generator",
+                ):
+                    v = hdrs.get(h)
+                    if v and _re.search(r"\d", v):
+                        out["version_disclosure"].append(f"{h}: {v}")
+
+                html = r.text[:200000]
+                low = html.lower()
+                tm = _re.search(r"<title[^>]*>(.*?)</title>", html, _re.I | _re.S)
+                if tm:
+                    out["title"] = " ".join(tm.group(1).split())[:160]
+                gen = _re.search(
+                    r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']([^"\']+)', html, _re.I
+                )
+                if gen:
+                    out["tech"].append(f"Generator: {gen.group(1)}")
+                jq = _re.search(r"jquery[.-]?(\d+\.\d+(?:\.\d+)?)", low)
+                if jq:
+                    out["tech"].append(f"jQuery {jq.group(1)}")
+                bs = _re.search(r"bootstrap[.-]?(\d+\.\d+(?:\.\d+)?)", low)
+                if bs:
+                    out["tech"].append(f"Bootstrap {bs.group(1)}")
+                for marker, label in (
+                    ("__viewstate", "ASP.NET WebForms (ViewState)"),
+                    ("/_next/", "Next.js"),
+                    ("ng-version", "Angular"),
+                    ("data-reactroot", "React"),
+                    ("vue", "Vue.js"),
+                    ("wp-content", "WordPress"),
+                    ("joomla", "Joomla"),
+                    ("drupal", "Drupal"),
+                    ("moodle", "Moodle LMS"),
+                    ("laravel", "Laravel"),
+                    ("recaptcha", "Google reCAPTCHA"),
+                    ("googletagmanager", "Google Tag Manager"),
+                    ("gtag(", "Google Analytics"),
+                    ("facebook.net", "Facebook Pixel"),
+                    ("cloudflare", "Cloudflare"),
+                    ("font-awesome", "Font Awesome"),
+                ):
+                    if marker in low and label not in out["tech"]:
+                        out["tech"].append(label)
+        except Exception:
+            pass
+        return out
+
+    async def _fetch_ip_intel(ip: str) -> dict[str, Any]:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), headers=ua) as c:
+                r = await c.get(
+                    f"http://ip-api.com/json/{ip}?fields=status,country,city,isp,org,as,hosting"
+                )
+                if r.status_code == 200:
+                    ip_data = r.json()
+                    if isinstance(ip_data, dict) and ip_data.get("status") == "success":
+                        return ip_data
+        except Exception:
+            pass
+        return {}
+
+    async def _probe_hosts(hosts: list[str]) -> list[dict[str, Any]]:
+        sem = asyncio.Semaphore(12)
+
+        async def _one(h: str) -> dict[str, Any] | None:
+            async with sem:
+                for scheme in ("https", "http"):
+                    try:
+                        await validate_safe_url_async(f"{scheme}://{h}")
+                        async with httpx.AsyncClient(
+                            timeout=httpx.Timeout(5.0, connect=3.0),
+                            headers=ua,
+                            follow_redirects=True,
+                            verify=False,
+                        ) as c:
+                            r = await c.get(f"{scheme}://{h}")
+                            tm = _re.search(
+                                r"<title[^>]*>(.*?)</title>", r.text[:30000], _re.I | _re.S
+                            )
+                            return {
+                                "host": h,
+                                "url": str(r.url),
+                                "scheme": scheme,
+                                "status": r.status_code,
+                                "title": " ".join(tm.group(1).split())[:100] if tm else None,
+                                "server": r.headers.get("server"),
+                                "powered_by": r.headers.get("x-powered-by"),
+                                "size": len(r.content),
+                            }
+                    except Exception:
+                        continue
+                return None
+
+        res_list = await asyncio.gather(*[_one(h) for h in hosts[:60]])
+        return [x for x in res_list if x]
+
+    gather_res: list[Any] = await asyncio.gather(
         _fetch_github_org(),
         _fetch_subdomains(),
         _fetch_dns(),
         _fetch_http_surface(),
         _fetch_rdap(),
+        _fetch_ct_subdomains(),
+        _fetch_tls(),
+        _fetch_wayback(),
+        _fetch_robots_sitemap(),
+        _fetch_deep_http(),
     )
+    gh: dict[str, Any] = gather_res[0]
+    subs: list[dict[str, str]] = gather_res[1]
+    dns_info: dict[str, Any] = gather_res[2]
+    http_info: dict[str, Any] = gather_res[3]
+    rdap_info: dict[str, Any] = gather_res[4]
+    ct_subs: list[str] = gather_res[5]
+    tls_info: dict[str, Any] = gather_res[6]
+    wayback_info: dict[str, Any] = gather_res[7]
+    robots_info: dict[str, Any] = gather_res[8]
+    deep_http: dict[str, Any] = gather_res[9]
+
+    # Merge HackerTarget + Certificate Transparency subdomains
+    known = {s["host"].lower() for s in subs}
+    for h in ct_subs:
+        if h not in known:
+            subs.append({"host": h, "ip": ""})
+            known.add(h)
+
+    main_ip = (dns_info.get("a") or [""])[0]
+    live_hosts, ip_intel = await asyncio.gather(
+        _probe_hosts([s["host"] for s in subs]),
+        _fetch_ip_intel(main_ip) if main_ip else asyncio.sleep(0, result={}),
+    )
+
+    # Merge tech fingerprints
+    for t_item in deep_http.get("tech", []):
+        if t_item not in http_info["tech_stack"]:
+            http_info["tech_stack"].append(t_item)
+
+    # ── Risk Findings Engine ──────────────────────────────────────
+    findings: list[dict[str, str]] = []
+
+    def _add(sev: str, title: str, detail: str) -> None:
+        findings.append({"severity": sev, "title": title, "detail": detail})
+
+    missing_hdrs = [k for k, v in (http_info.get("security_headers") or {}).items() if not v]
+    if missing_hdrs:
+        _add(
+            "high" if len(missing_hdrs) >= 4 else "medium",
+            f"{len(missing_hdrs)} critical security headers missing",
+            ", ".join(missing_hdrs),
+        )
+    if deep_http.get("version_disclosure"):
+        _add("medium", "Server version disclosure", " | ".join(deep_http["version_disclosure"]))
+    if deep_http.get("https_redirect") is False:
+        _add(
+            "medium",
+            "HTTP does not redirect to HTTPS",
+            f"http://{domain} serves content without forcing TLS",
+        )
+    if not tls_info.get("valid", False):
+        _add("high", "TLS certificate problem", str(tls_info.get("error") or "Invalid certificate"))
+    cors = deep_http.get("cors") or {}
+    if cors.get("reflects_origin") and str(cors.get("allow_credentials")).lower() == "true":
+        _add(
+            "critical",
+            "CORS misconfiguration",
+            "Arbitrary Origin reflected with credentials allowed",
+        )
+    elif cors.get("allow_origin") == "*":
+        _add("low", "Wildcard CORS policy", "Access-Control-Allow-Origin: *")
+    insecure_cookies = [
+        ck["name"] for ck in deep_http.get("cookies", []) if not (ck["secure"] and ck["httponly"])
+    ]
+    if insecure_cookies:
+        _add("medium", "Cookies without Secure/HttpOnly flags", ", ".join(insecure_cookies[:10]))
+    if not dns_info.get("spf"):
+        _add("medium", "No SPF record", "Domain is exposed to email spoofing")
+    if not dns_info.get("dmarc"):
+        _add("medium", "No DMARC policy", "Spoofed emails will not be rejected/quarantined")
+    elif "p=none" in str(dns_info.get("dmarc")).lower():
+        _add("low", "DMARC policy set to none", "Monitoring only — no enforcement")
+    wb_int = wayback_info.get("interesting") or {}
+    if wb_int.get("backups_configs"):
+        _add(
+            "high",
+            "Archived backup / config files",
+            f"{wb_int['backups_configs']['count']} archived URLs with sensitive extensions",
+        )
+    if wb_int.get("admin_panels"):
+        _add(
+            "medium",
+            "Archived admin panel paths",
+            f"{wb_int['admin_panels']['count']} admin-related URLs",
+        )
+    exposed_admin_hosts = [
+        h["host"]
+        for h in live_hosts
+        if _re.search(
+            r"(admin|dev|test|staging|backup|old|cpanel|webmail|vpn|portal)", h["host"], _re.I
+        )
+    ]
+    if exposed_admin_hosts:
+        _add("medium", "Sensitive subdomains reachable", ", ".join(exposed_admin_hosts[:12]))
+    if robots_info.get("disallowed"):
+        _add("info", "robots.txt discloses hidden paths", ", ".join(robots_info["disallowed"][:12]))
+
+    sev_weight = {"critical": 30, "high": 18, "medium": 8, "low": 3, "info": 1}
+    risk_score = min(100, sum(sev_weight.get(f["severity"], 0) for f in findings))
+    sev_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    findings.sort(key=lambda f: sev_order.get(f["severity"], 9))
 
     return {
         "query": payload.query.strip(),
@@ -887,6 +1283,17 @@ async def run_org_attack_surface_recon(payload: OrgReconRequest) -> dict[str, An
         "dns": dns_info,
         "http_surface": http_info,
         "rdap": rdap_info,
+        "extended": {
+            "risk_score": risk_score,
+            "findings": findings,
+            "live_hosts": live_hosts,
+            "tls": tls_info,
+            "wayback": wayback_info,
+            "robots": robots_info,
+            "deep_http": deep_http,
+            "ip_intel": ip_intel,
+            "ct_subdomain_count": len(ct_subs),
+        },
     }
 
 

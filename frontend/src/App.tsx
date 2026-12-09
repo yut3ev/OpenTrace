@@ -81,6 +81,7 @@ const BARE_APP_VIEWS = new Set([
   "leaks",
   "full-osint",
   "images",
+  "org",
   "sources",
   "reports",
   "audit",

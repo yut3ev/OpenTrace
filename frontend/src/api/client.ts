@@ -773,6 +773,68 @@ export const api = {
           expires?: string | null;
           status: string[];
         };
+        extended?: {
+          risk_score: number;
+          findings: Array<{ severity: string; title: string; detail: string }>;
+          live_hosts: Array<{
+            host: string;
+            url: string;
+            scheme: string;
+            status: number;
+            title?: string | null;
+            server?: string | null;
+            powered_by?: string | null;
+            size: number;
+          }>;
+          tls: {
+            valid: boolean;
+            protocol?: string | null;
+            cipher?: string | null;
+            subject?: string | null;
+            issuer?: string | null;
+            not_before?: string | null;
+            not_after?: string | null;
+            sans?: string[];
+            error?: string | null;
+          };
+          wayback: {
+            total_urls: number;
+            interesting: Record<string, { count: number; samples: string[] }>;
+            sample: string[];
+          };
+          robots: {
+            robots_found: boolean;
+            disallowed: string[];
+            sitemaps: string[];
+          };
+          deep_http: {
+            https_redirect?: boolean | null;
+            extra_headers: Record<string, boolean>;
+            cookies: Array<{
+              name: string;
+              secure: boolean;
+              httponly: boolean;
+              samesite: boolean;
+            }>;
+            cors?: {
+              allow_origin?: string;
+              allow_credentials?: string;
+              reflects_origin?: boolean;
+            } | null;
+            version_disclosure: string[];
+            tech: string[];
+            title?: string | null;
+          };
+          ip_intel: {
+            country?: string;
+            city?: string;
+            isp?: string;
+            org?: string;
+            as?: string;
+            hosting?: boolean;
+          };
+          ct_subdomain_count: number;
+        };
       }>("/analytics/org-recon", {
         method: "POST",
         body: JSON.stringify({ query }),
