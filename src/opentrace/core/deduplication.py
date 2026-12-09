@@ -53,6 +53,51 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
 
             ex_data = existing.setdefault("data", {})
             if isinstance(ex_data, dict):
+                # Merge rich profile metadata from duplicate findings so a fast sparse
+                # bulk check (Sherlock/WMN) NEVER discards avatar, bio, followers,
+                # activity stats, joined date, or linked socials from a native API hit!
+                if isinstance(data, dict):
+                    raw_user = str(
+                        existing.get("matched_identifier")
+                        or ex_data.get("username")
+                        or data.get("username")
+                        or ""
+                    ).lower()
+                    for k, v in data.items():
+                        if k in (
+                            "originating_engine",
+                            "originating_engines",
+                            "platform_definition",
+                            "platform_definitions",
+                            "_execution_meta",
+                        ):
+                            continue
+                        if v is None or v == "" or v == [] or v == {}:
+                            continue
+                        cur = ex_data.get(k)
+                        if cur is None or cur == "" or cur == [] or cur == {}:
+                            ex_data[k] = v
+                        elif k == "display_name" and isinstance(v, str) and isinstance(cur, str):
+                            if cur.strip().lower() == raw_user and v.strip().lower() != raw_user:
+                                ex_data[k] = v
+                        elif k == "bio" and isinstance(v, str) and isinstance(cur, str):
+                            if len(v.strip()) > len(cur.strip()):
+                                ex_data[k] = v
+                        elif (
+                            k == "linked_socials" and isinstance(v, list) and isinstance(cur, list)
+                        ):
+                            merged_links = list(cur)
+                            for item in v:
+                                if item not in merged_links:
+                                    merged_links.append(item)
+                            ex_data[k] = merged_links
+
+                    # Also enrich top-level display_name if existing was blank or raw username
+                    new_dn = finding.get("display_name") or data.get("display_name")
+                    ex_dn = existing.get("display_name")
+                    if new_dn and (not ex_dn or str(ex_dn).strip().lower() == raw_user):
+                        existing["display_name"] = new_dn
+
                 engines = list(ex_data.get("originating_engines", []))
                 if (
                     ex_data.get("originating_engine")
