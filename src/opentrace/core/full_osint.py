@@ -217,6 +217,7 @@ async def search_full_osint(
     exact: bool = False,
     limit: int = 50,
     offset: int = 0,
+    after_id: int | None = None,
 ) -> dict[str, Any]:
     """Execute an AES-256-GCM encrypted search against the Bot's isolated databases."""
     token = _load_token_encrypted()
@@ -224,7 +225,7 @@ async def search_full_osint(
         raise FullOsintError("Full OSINT is locked. Activate with a key from the Telegram Bot.", status_code=403)
 
     api_url, raw_key = parse_activation_token(token)
-    req_plain = {
+    req_plain: dict[str, Any] = {
         "query": query.strip(),
         "databases": databases or None,
         "field": field or None,
@@ -232,6 +233,8 @@ async def search_full_osint(
         "limit": limit,
         "offset": offset,
     }
+    if after_id is not None:
+        req_plain["after_id"] = after_id
     envelope = encrypt_transport(req_plain, raw_key)
 
     try:

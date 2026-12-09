@@ -1148,6 +1148,7 @@ export const api = {
       exact?: boolean;
       limit?: number;
       offset?: number;
+      after_id?: number | null;
     }) =>
       request<{
         query: string;
@@ -1167,6 +1168,7 @@ export const api = {
           total: number;
           count: number;
           has_more?: boolean;
+          next_cursor?: number | null;
           timed_out?: boolean;
           error?: string;
           limit: number;

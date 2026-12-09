@@ -30,6 +30,7 @@ class FullOsintSearchRequest(BaseModel):
     exact: bool = False
     limit: int = Field(default=50, ge=1, le=5000)
     offset: int = Field(default=0, ge=0)
+    after_id: int | None = Field(default=None, ge=1)
 
 
 @router.get("/status")
@@ -74,6 +75,7 @@ async def full_osint_search(
             exact=payload.exact,
             limit=payload.limit,
             offset=payload.offset,
+            after_id=payload.after_id,
         )
     except FullOsintError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

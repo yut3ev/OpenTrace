@@ -139,6 +139,44 @@ export function FullOsintPage({ onToast }: FullOsintPageProps) {
     }
   };
 
+  const handleLoadMoreDb = async (slug: string, nextCursor: number) => {
+    if (!query.trim()) return;
+    setSearching(true);
+    try {
+      const res = await api.fullOsint.search({
+        query: query.trim(),
+        databases: [slug],
+        field: field || null,
+        exact,
+        limit,
+        after_id: nextCursor,
+      });
+      const moreDb = res.results.find((d) => d.database === slug);
+      if (moreDb && searchResp) {
+        setSearchResp({
+          ...searchResp,
+          total_matches: searchResp.total_matches + moreDb.count,
+          quota: res.quota,
+          results: searchResp.results.map((d) =>
+            d.database === slug
+              ? {
+                  ...d,
+                  count: d.count + moreDb.count,
+                  has_more: moreDb.has_more,
+                  next_cursor: moreDb.next_cursor,
+                  results: [...d.results, ...moreDb.results],
+                }
+              : d
+          ),
+        });
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Failed to load more");
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const handleExportJson = () => {
     if (!searchResp) return;
     downloadTextFile(
@@ -470,6 +508,17 @@ export function FullOsintPage({ onToast }: FullOsintPageProps) {
                       </div>
                     </div>
                   ))}
+                  {dbRes.has_more && dbRes.next_cursor && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={searching}
+                      onClick={() => void handleLoadMoreDb(dbRes.database, dbRes.next_cursor!)}
+                      style={{ alignSelf: "flex-start", marginTop: "0.35rem" }}
+                    >
+                      {searching ? "Loading..." : "Load More Results →"}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
